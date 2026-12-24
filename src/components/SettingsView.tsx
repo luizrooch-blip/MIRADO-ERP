@@ -42,14 +42,22 @@ import {
   Palette,
   Upload,
   RotateCcw,
+  Users,
+  ScrollText,
 } from 'lucide-react';
 import { toast } from './Toast';
 import { PageHeader, ConfirmDialog, Button, BrandMark, renderBrandIcon } from './ui';
 import { MotionReveal } from './ui/MotionPrimitives';
 import { SubscriptionBillingView } from './subscription/SubscriptionBillingView';
+import { OrganizationsTab } from './settings/OrganizationsTab';
+import { TeamInvitationsTab } from './settings/TeamInvitationsTab';
+import { AuditLogsTab } from './settings/AuditLogsTab';
 
 export type SettingsTabId =
   | 'atelier'
+  | 'organizations'
+  | 'team'
+  | 'audit'
   | 'financial'
   | 'documents'
   | 'system'
@@ -611,6 +619,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     }> = canManageSettings
       ? [
           { id: 'atelier', label: 'Identidade & Tema', icon: Building },
+          { id: 'organizations', label: 'Empresas & Ateliês', icon: Building2 },
+          { id: 'team', label: 'Equipe & Convites', icon: Users },
+          { id: 'audit', label: 'Auditoria & Logs', icon: ScrollText },
           { id: 'financial', label: 'Motor Financeiro', icon: DollarSign },
           { id: 'documents', label: 'Documentos Emitidos', icon: FileText },
           { id: 'system', label: 'Preferências da Conta', icon: Sliders },
@@ -2147,6 +2158,21 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           {/* TAB 7: ASSINATURA & PLANO */}
           {activeTab === 'subscription' && canManageSubscription && (
             <SubscriptionBillingView onNavigate={onViewChange} />
+          )}
+
+          {/* TAB 8: EMPRESAS & ATELIÊS */}
+          {activeTab === 'organizations' && canManageSettings && (
+            <OrganizationsTab />
+          )}
+
+          {/* TAB 9: EQUIPE & CONVITES */}
+          {activeTab === 'team' && canManageSettings && (
+            <TeamInvitationsTab />
+          )}
+
+          {/* TAB 10: AUDITORIA & LOGS */}
+          {activeTab === 'audit' && canManageSettings && (
+            <AuditLogsTab />
           )}
         </div>
       </MotionReveal>

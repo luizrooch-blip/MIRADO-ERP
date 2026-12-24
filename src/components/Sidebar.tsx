@@ -17,6 +17,7 @@ import {
   X,
   ShoppingBag,
   Wand2,
+  FileBarChart2,
   PanelLeftClose,
   PanelLeftOpen,
   type LucideIcon,
@@ -104,6 +105,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
           title: 'Gestão & Sistema',
           items: [
             { id: 'financial', label: 'Financeiro', icon: TrendingUp },
+            { id: 'reports', label: 'Relatórios', icon: FileBarChart2 },
             { id: 'settings', label: 'Configurações', icon: Settings },
           ],
         },
@@ -144,24 +146,24 @@ export const Sidebar: React.FC<SidebarProps> = ({
         aria-label="Menu principal do ERP"
         onMouseEnter={() => setIsHovered(true)}
         onMouseLeave={() => setIsHovered(false)}
-        className={`fixed inset-y-0 left-0 bg-[var(--surface)] border-r border-[var(--border)] z-40 transition-all duration-200 ease-out transform print:hidden flex flex-col h-full max-h-full overflow-hidden ${
+        className={`fixed inset-y-0 left-0 bg-[var(--bg-canvas)]/90 lg:bg-[var(--surface)]/75 backdrop-blur-md border-r border-[var(--border)] z-40 transition-all duration-200 ease-out transform print:hidden flex flex-col h-dvh max-h-dvh overflow-hidden ${
           isOpen
-            ? 'translate-x-0 w-72 sm:w-64 z-50 shadow-[var(--shadow-elevated)]'
+            ? 'translate-x-0 w-64 z-50 bg-[var(--surface)] shadow-[var(--shadow-elevated)]'
             : '-translate-x-full lg:translate-x-0'
         } ${
           isExpanded
-            ? 'lg:w-64 lg:shadow-[var(--shadow-elevated)]'
-            : 'lg:w-20'
+            ? 'lg:w-60 lg:bg-[var(--surface)]/95 lg:shadow-[var(--shadow-card)]'
+            : 'lg:w-16'
         } ${!isPinned && isHovered ? 'lg:z-50' : ''}`}
       >
-        <div className="shrink-0 h-16 flex items-center justify-between px-4 border-b border-[var(--border-subtle)] overflow-hidden gap-2">
-          <div className="flex items-center gap-3 min-w-0">
+        <div className="shrink-0 h-14 flex items-center justify-between px-3 border-b border-[var(--border-subtle)] overflow-hidden gap-2">
+          <div className="flex items-center gap-2.5 min-w-0">
             <BrandMark
               logo={settings?.logo}
               brandIcon={settings?.brandIcon}
               name={brandName}
-              size="md"
-              variant="soft"
+              size="sm"
+              variant="solid"
             />
 
             <div
@@ -169,10 +171,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 isExpanded ? 'opacity-100' : 'lg:opacity-0 lg:w-0 lg:pointer-events-none'
               }`}
             >
-              <h1 className="font-sans font-bold text-sm text-[var(--fg)] tracking-tight truncate">
+              <h1 className="font-sans font-bold text-[13px] text-[var(--fg)] tracking-[-0.02em] truncate">
                 {brandName}
               </h1>
-              <span className="text-[11px] text-[var(--fg-muted)] font-medium block truncate">
+              <span className="text-[10px] text-[var(--fg-muted)] font-medium block truncate">
                 {brandTagline}
               </span>
             </div>
@@ -182,10 +184,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
             <button
               type="button"
               onClick={onClose}
-              className="w-9 h-9 rounded-xl hover:bg-[var(--surface-hover)] lg:hidden text-[var(--fg-muted)] hover:text-[var(--fg)] flex items-center justify-center shrink-0 cursor-pointer active:scale-95"
+              className="w-8 h-8 rounded-lg hover:bg-[var(--surface-hover)] lg:hidden text-[var(--fg-muted)] hover:text-[var(--fg)] flex items-center justify-center shrink-0 cursor-pointer active:scale-95"
               aria-label="Fechar menu"
             >
-              <X size={18} />
+              <X size={16} />
             </button>
           )}
 
@@ -193,70 +195,82 @@ export const Sidebar: React.FC<SidebarProps> = ({
             <button
               type="button"
               onClick={onTogglePin}
-              className={`hidden lg:flex w-8 h-8 rounded-lg hover:bg-[var(--surface-hover)] text-[var(--fg-muted)] hover:text-[var(--fg)] items-center justify-center shrink-0 cursor-pointer transition-all ${
+              className={`hidden lg:flex w-6 h-6 rounded-md hover:bg-[var(--surface-hover)] text-[var(--fg-muted)] hover:text-[var(--fg)] items-center justify-center shrink-0 cursor-pointer transition-all ${
                 isExpanded ? 'opacity-100' : 'opacity-0 pointer-events-none w-0 overflow-hidden'
               }`}
               title={isPinned ? 'Recolher menu lateral' : 'Fixar menu lateral aberto'}
               aria-label={isPinned ? 'Recolher menu lateral' : 'Fixar menu lateral aberto'}
             >
-              {isPinned ? <PanelLeftClose size={16} /> : <PanelLeftOpen size={16} />}
+              {isPinned ? <PanelLeftClose size={14} /> : <PanelLeftOpen size={14} />}
             </button>
           )}
         </div>
 
-        <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-4 min-h-0">
-          {visibleGroups.map((group, groupIndex) => (
-            <div key={group.id} className="space-y-1">
-              {groupIndex > 0 && !isExpanded && (
-                <div className="hidden lg:block mx-3 my-2 border-t border-[var(--border)]" />
-              )}
-              {isExpanded && (
-                <div className="px-3 pt-1 pb-1 text-[11px] font-semibold text-[var(--fg-subtle)] truncate select-none">
-                  {group.title}
-                </div>
-              )}
-
-              {group.items.map((item) => {
-                const Icon = item.icon;
-                const isActive = currentView === item.id;
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    id={`nav-item-${item.id}`}
-                    onClick={() => handleNav(item.id)}
-                    className={`w-full flex items-center rounded-xl text-[13px] transition-all duration-150 cursor-pointer select-none overflow-hidden min-h-[44px] lg:min-h-[40px] active:scale-[0.98] ${
-                      isActive
-                        ? 'bento-lavender border font-semibold shadow-2xs'
-                        : 'text-[var(--fg-muted)] hover:text-[var(--fg)] hover:bg-[var(--surface-hover)] border border-transparent font-medium'
-                    } ${isExpanded ? 'px-3.5 py-2 gap-3 justify-start' : 'lg:p-2 lg:justify-center'}`}
-                    title={!isExpanded ? item.label : undefined}
-                    aria-current={isActive ? 'page' : undefined}
-                  >
-                    <Icon
-                      size={17}
-                      className={`shrink-0 transition-colors ${
-                        isActive ? 'text-[var(--bento-lavender-ink)]' : 'text-[var(--fg-subtle)]'
-                      }`}
-                    />
-                    <span
-                      className={`font-sans whitespace-nowrap truncate transition-all duration-200 ${
-                        isExpanded ? 'opacity-100 block' : 'lg:opacity-0 lg:hidden lg:w-0'
-                      }`}
+        <nav className="flex-1 overflow-y-auto overflow-x-hidden px-2.5 py-3 min-h-0 no-scrollbar">
+          <div className="space-y-3">
+            {visibleGroups.map((group, groupIndex) => (
+              <div key={group.id} className="space-y-0.5">
+                {groupIndex > 0 && !isExpanded && (
+                  <div className="mx-2 my-2 border-t border-[var(--border-subtle)]" />
+                )}
+                {isExpanded && (
+                  <p className="px-2.5 pt-1 pb-1 text-[10px] font-bold uppercase tracking-[0.08em] text-[var(--fg-subtle)] truncate select-none">
+                    {group.title}
+                  </p>
+                )}
+                {group.items.map((item) => {
+                  const Icon = item.icon;
+                  const isActive = currentView === item.id;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      id={`nav-item-${item.id}`}
+                      onClick={() => handleNav(item.id)}
+                      className={`relative w-full flex items-center rounded-xl text-[12.5px] transition-all duration-150 cursor-pointer select-none overflow-hidden h-9 active:scale-[0.98] ${
+                        isActive
+                          ? 'bg-[var(--primary-soft)] text-[var(--primary)] font-semibold'
+                          : 'text-[var(--fg-muted)] hover:text-[var(--fg)] hover:bg-[var(--surface-hover)]/80 font-medium'
+                      } ${isExpanded ? 'px-2.5 gap-2.5 justify-start' : 'lg:justify-center px-0'}`}
+                      title={!isExpanded ? item.label : undefined}
+                      aria-current={isActive ? 'page' : undefined}
                     >
-                      {item.label}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          ))}
+                      {isActive && (
+                        <span
+                          aria-hidden="true"
+                          className="absolute left-0 top-1.5 bottom-1.5 w-[3px] rounded-full bg-[var(--primary)]"
+                        />
+                      )}
+                      <Icon
+                        size={17}
+                        strokeWidth={isActive ? 2.15 : 1.8}
+                        className="shrink-0"
+                      />
+                      <span
+                        className={`font-sans whitespace-nowrap truncate transition-all duration-200 ${
+                          isExpanded ? 'opacity-100 block' : 'lg:opacity-0 lg:hidden lg:w-0'
+                        }`}
+                      >
+                        {item.label}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            ))}
+          </div>
         </nav>
 
-        <div className="shrink-0 border-t border-[var(--border-subtle)] bg-[var(--surface-subtle)] p-3 overflow-hidden">
-          <div
-            className={`flex items-center gap-2.5 ${
-              isExpanded ? 'justify-start px-1' : 'lg:justify-center'
+        <div className="shrink-0 border-t border-[var(--border-subtle)] p-2.5 overflow-hidden">
+          <button
+            type="button"
+            onClick={() => {
+              onViewChange('settings', { tab: 'profile' });
+              onClose();
+            }}
+            title={!isExpanded ? `${userName} · Meu Perfil` : 'Abrir Meu Perfil'}
+            className={`w-full flex items-center gap-2.5 rounded-xl p-1.5 hover:bg-[var(--surface-hover)]/80 transition-colors cursor-pointer text-left ${
+              isExpanded ? 'justify-start' : 'lg:justify-center'
             }`}
           >
             {user?.photoUrl ? (
@@ -264,7 +278,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 src={user.photoUrl}
                 alt={userName}
                 referrerPolicy="no-referrer"
-                className="w-8 h-8 rounded-full object-cover border border-[var(--primary-soft-border)] shrink-0 shadow-2xs"
+                className="w-8 h-8 rounded-full object-cover border border-[var(--border)] shrink-0"
                 onError={(e) => {
                   e.currentTarget.style.display = 'none';
                   const parent = e.currentTarget.parentElement;
@@ -276,7 +290,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
               />
             ) : null}
             <div
-              className={`photo-fallback w-8 h-8 rounded-full bg-[var(--primary-soft)] items-center justify-center font-bold text-[var(--primary)] text-[11px] shrink-0 border border-[var(--primary-soft-border)] ${
+              className={`photo-fallback w-8 h-8 rounded-full bg-[var(--primary-soft)] items-center justify-center font-bold text-[var(--primary)] text-[10px] shrink-0 ${
                 user?.photoUrl ? 'hidden' : 'flex'
               }`}
             >
@@ -287,14 +301,14 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 isExpanded ? 'opacity-100 block' : 'lg:opacity-0 lg:hidden lg:w-0'
               }`}
             >
-              <p className="text-xs font-bold text-[var(--fg)] truncate leading-none">
+              <p className="text-[12px] font-semibold text-[var(--fg)] truncate leading-none">
                 {userName}
               </p>
               <p className="text-[10px] text-[var(--fg-muted)] truncate mt-1 leading-none">
                 {userRoleLabel}
               </p>
             </div>
-          </div>
+          </button>
         </div>
       </aside>
     </>

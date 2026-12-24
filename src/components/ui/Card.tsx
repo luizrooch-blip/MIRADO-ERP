@@ -118,17 +118,18 @@ export interface StatCardProps {
     positive?: boolean;
     label?: string;
   };
-  variant?: 'default' | 'gold' | 'emerald' | 'rose' | 'sky' | 'warning' | 'lavender' | 'lime' | 'obsidian';
+  variant?: 'default' | 'gold' | 'emerald' | 'rose' | 'sky' | 'warning' | 'lavender' | 'lime' | 'obsidian' | 'amber';
   onClick?: () => void;
   className?: string;
 }
 
 const statVariantStyles = {
   default: 'border-[var(--border)] bg-[var(--surface)] text-[var(--fg)]',
-  gold: 'border-[var(--primary-soft-border)] bg-[var(--surface)] text-[var(--fg)]',
-  warning: 'border-amber-500/20 bg-[var(--surface)] text-[var(--fg)]',
-  emerald: 'border-emerald-500/20 bg-[var(--surface)] text-[var(--fg)]',
-  rose: 'border-rose-500/20 bg-[var(--surface)] text-[var(--fg)]',
+  gold: 'bento-amber',
+  warning: 'bento-amber',
+  amber: 'bento-amber',
+  emerald: 'bento-lime',
+  rose: 'bento-rose',
   sky: 'bento-sky',
   lavender: 'bento-lavender',
   lime: 'bento-lime',
@@ -137,13 +138,14 @@ const statVariantStyles = {
 
 const statIconStyles = {
   default: 'bg-[var(--surface-subtle)] text-[var(--fg-secondary)] border border-[var(--border-subtle)]',
-  gold: 'bg-[var(--primary-soft)] text-[var(--primary)] border border-[var(--primary-soft-border)]',
-  warning: 'bg-amber-500/12 text-amber-600 dark:text-amber-400',
-  emerald: 'bg-emerald-500/12 text-emerald-600 dark:text-emerald-400',
-  rose: 'bg-rose-500/12 text-rose-600 dark:text-rose-400',
-  sky: 'bg-white/80 dark:bg-white/10 text-[var(--primary)]',
-  lavender: 'bg-white/80 dark:bg-white/10 text-violet-700 dark:text-violet-300',
-  lime: 'bg-white/80 dark:bg-white/10 text-lime-800 dark:text-lime-300',
+  gold: 'bg-[var(--primary-soft)] text-[var(--primary)]',
+  warning: 'bg-amber-500/12 text-amber-700 dark:text-amber-300',
+  amber: 'bg-amber-500/12 text-amber-700 dark:text-amber-300',
+  emerald: 'bg-emerald-500/12 text-emerald-700 dark:text-emerald-300',
+  rose: 'bg-rose-500/12 text-rose-700 dark:text-rose-300',
+  sky: 'bg-sky-500/12 text-sky-700 dark:text-sky-300',
+  lavender: 'bg-[var(--primary-soft)] text-[var(--primary)]',
+  lime: 'bg-emerald-500/12 text-emerald-700 dark:text-emerald-300',
   obsidian: 'bg-white/12 text-white',
 };
 

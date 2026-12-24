@@ -101,6 +101,46 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
       action: () => { onNavigate('financial'); onClose(); }
     },
     {
+      id: 'action-gateway-pix',
+      title: 'Pagamentos Online & PIX',
+      subtitle: 'Gerar cobranças PIX, gerenciar gateway e webhooks',
+      icon: CreditCard,
+      category: 'Navegação do Sistema',
+      action: () => { onNavigate('financial', { tab: 'gateway' }); onClose(); }
+    },
+    {
+      id: 'action-reports',
+      title: 'Relatórios & Inteligência Gerencial',
+      subtitle: 'Estoque, vendas, produção, rentabilidade e exportação CSV/PDF',
+      icon: TrendingUp,
+      category: 'Navegação do Sistema',
+      action: () => { onNavigate('reports'); onClose(); }
+    },
+    {
+      id: 'action-organizations',
+      title: 'Empresas & Ateliês (Multiempresa)',
+      subtitle: 'Alternar ou cadastrar empresas e unidades operacionais',
+      icon: Settings,
+      category: 'Configurações & Conta',
+      action: () => { onNavigate('settings', { tab: 'organizations' }); onClose(); }
+    },
+    {
+      id: 'action-team-invites',
+      title: 'Equipe & Convites',
+      subtitle: 'Convidar colaboradores por e-mail e gerenciar acessos',
+      icon: Users,
+      category: 'Configurações & Conta',
+      action: () => { onNavigate('settings', { tab: 'team' }); onClose(); }
+    },
+    {
+      id: 'action-audit-logs',
+      title: 'Auditoria & Logs do Sistema',
+      subtitle: 'Histórico completo de operações e alterações',
+      icon: FileText,
+      category: 'Configurações & Conta',
+      action: () => { onNavigate('settings', { tab: 'audit' }); onClose(); }
+    },
+    {
       id: 'action-pricing-engine',
       title: 'Motor de Precificação',
       subtitle: 'Calcular margem de contribuição, taxas e custos diretos',

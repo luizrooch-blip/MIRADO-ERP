@@ -23,7 +23,7 @@ export const viewport: Viewport = {
   width: 'device-width',
   initialScale: 1,
   viewportFit: 'cover',
-  themeColor: '#F4F5F8',
+  themeColor: '#F7F8FC',
 };
 
 const themeInitScript = `

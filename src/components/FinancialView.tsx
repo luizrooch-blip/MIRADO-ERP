@@ -14,6 +14,7 @@ import {
   Check,
   ArrowLeft,
   FileDown,
+  QrCode,
 } from 'lucide-react';
 import { toast } from './Toast';
 import {
@@ -28,6 +29,7 @@ import {
 import { Pagination } from './Pagination';
 import { PayablesTab } from './financial/PayablesTab';
 import { ReceivablesTab } from './financial/ReceivablesTab';
+import { GatewayTab } from './financial/GatewayTab';
 import {
   PageHeader,
   EmptyState,
@@ -53,7 +55,7 @@ import {
 } from '../utils/pdf';
 
 type PaymentMethod = 'pix' | 'credit_card' | 'debit_card' | 'cash' | 'bank_slip' | 'bank_transfer';
-type ActiveTab = 'dashboard' | 'payables' | 'receivables';
+type ActiveTab = 'dashboard' | 'payables' | 'receivables' | 'gateway';
 
 export interface FinancialViewProps {
   initialFilter?: {
@@ -599,6 +601,18 @@ export const FinancialView: React.FC<FinancialViewProps> = ({ initialFilter }) =
               <ArrowUpRight size={14} />
               <span>Contas a Receber</span>
             </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('gateway')}
+              className={`shrink-0 whitespace-nowrap min-h-[36px] px-3.5 py-1.5 text-xs font-bold rounded-lg transition-all flex items-center gap-2 cursor-pointer ${
+                activeTab === 'gateway'
+                  ? 'bg-[var(--primary)] text-[var(--primary-foreground)] shadow-xs'
+                  : 'text-[var(--fg-muted)] hover:text-[var(--fg)]'
+              }`}
+            >
+              <QrCode size={14} />
+              <span>Pagamentos &amp; PIX</span>
+            </button>
           </div>
         }
       />
@@ -954,6 +968,13 @@ export const FinancialView: React.FC<FinancialViewProps> = ({ initialFilter }) =
       {activeTab === 'receivables' && (
         <div className="animate-slide-in-up">
           <ReceivablesTab />
+        </div>
+      )}
+
+      {/* ABA 4: GATEWAY DE PAGAMENTOS & PIX */}
+      {activeTab === 'gateway' && (
+        <div className="animate-slide-in-up">
+          <GatewayTab />
         </div>
       )}
 

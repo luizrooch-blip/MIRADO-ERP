@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { motion } from 'motion/react';
 import { Sidebar } from '../Sidebar';
 import { Header } from '../Header';
 import { MobileBottomNav } from '../MobileBottomNav';
@@ -63,7 +64,7 @@ export const AppShell: React.FC<AppShellProps> = ({
 
       <div
         className={`flex-1 flex flex-col min-h-screen min-w-0 relative z-10 transition-[padding] duration-200 print:pl-0 ${
-          sidebarPinned ? 'lg:pl-64' : 'lg:pl-20'
+          sidebarPinned ? 'lg:pl-60' : 'lg:pl-16'
         }`}
       >
         <Header
@@ -73,9 +74,15 @@ export const AppShell: React.FC<AppShellProps> = ({
           onQuickAction={onQuickAction}
         />
 
-        <main className="p-3 sm:p-4 md:p-6 max-w-[1600px] w-full mx-auto flex-1 pb-24 lg:pb-12 print:p-0 print:max-w-none">
+        <motion.main
+          key={currentView}
+          initial={{ opacity: 0, y: 6 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+          className="px-3.5 sm:px-5 md:px-6 py-4 sm:py-5 max-w-[1440px] w-full mx-auto flex-1 pb-24 lg:pb-10 print:p-0 print:max-w-none"
+        >
           {children}
-        </main>
+        </motion.main>
       </div>
 
       {!isFirstSetup && (

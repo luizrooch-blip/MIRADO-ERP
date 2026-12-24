@@ -100,7 +100,7 @@ export const BRAND_THEME_PRESETS: BrandThemePreset[] = [
 
 export const DEFAULT_BRAND_COLORS = {
   primaryColor: '#2D5BE3',
-  secondaryColor: '#111318',
+  secondaryColor: '#14161F',
   accentColor: '#10B981',
 };
 

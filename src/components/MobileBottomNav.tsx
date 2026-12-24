@@ -16,6 +16,7 @@ import {
   Plus,
   Wand2,
   Sparkles,
+  FileBarChart2,
   type LucideIcon,
 } from 'lucide-react';
 import { useAuth } from '../hooks/useAuth';
@@ -186,6 +187,13 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
           desc: 'Caixa, DRE e PIX',
           icon: TrendingUp,
           color: 'bg-emerald-500/12 text-emerald-600 dark:text-emerald-400 border-emerald-500/25',
+        },
+        {
+          id: 'reports',
+          label: 'Relatórios',
+          desc: 'Análises e exportação CSV/PDF',
+          icon: FileBarChart2,
+          color: 'bg-indigo-500/12 text-indigo-600 dark:text-indigo-400 border-indigo-500/25',
         },
         {
           id: 'settings',

@@ -94,7 +94,7 @@ export const Header: React.FC<HeaderProps> = ({
 
   return (
     <>
-      <header className="h-16 border-b border-[var(--border)] bg-[var(--surface)]/92 backdrop-blur-md px-3 sm:px-6 flex items-center justify-between gap-3 sticky top-0 z-30 print:hidden transition-colors">
+      <header className="h-14 border-b border-[var(--border)] bg-[var(--bg-canvas)]/80 backdrop-blur-md px-3 sm:px-5 flex items-center justify-between gap-2.5 sticky top-0 z-30 print:hidden transition-colors">
         {/* Left Area: Mobile Drawer Toggle + Institutional Identification + Home */}
         <div className="flex items-center gap-2 sm:gap-3 min-w-0">
           <button
@@ -153,15 +153,15 @@ export const Header: React.FC<HeaderProps> = ({
             <button
               type="button"
               onClick={() => setShowCommandPalette(true)}
-              className="min-h-[38px] px-3 sm:px-3.5 sm:min-w-[190px] lg:min-w-[240px] inline-flex items-center justify-between gap-2 rounded-xl border border-[var(--border)] bg-[var(--surface-subtle)] hover:bg-[var(--surface-hover)] text-[var(--fg-muted)] hover:text-[var(--fg)] text-xs font-medium transition-all cursor-pointer whitespace-nowrap shrink-0"
+              className="h-9 px-3 sm:min-w-[200px] lg:min-w-[240px] inline-flex items-center justify-between gap-2 rounded-full border border-[var(--border)] bg-[var(--surface)]/90 hover:border-[var(--border-strong)] text-[var(--fg-muted)] hover:text-[var(--fg)] text-xs font-medium transition-all cursor-pointer whitespace-nowrap shrink-0"
               title="Busca rápida (Ctrl+K)"
               aria-label="Busca rápida"
             >
               <span className="inline-flex items-center gap-2">
-                <Search size={14} className="shrink-0" />
-                <span className="hidden md:inline">Buscar módulos, pedidos...</span>
+                <Search size={14} className="text-[var(--primary)] shrink-0" />
+                <span className="hidden md:inline">Buscar...</span>
               </span>
-              <kbd className="hidden lg:inline-flex items-center px-1.5 py-0.5 text-[10px] font-mono rounded-md bg-[var(--surface)] border border-[var(--border)] text-[var(--fg-subtle)]">
+              <kbd className="hidden lg:inline-flex items-center px-1.5 py-0.5 text-[10px] font-mono rounded-full bg-[var(--surface-subtle)] border border-[var(--border)] text-[var(--fg-subtle)]">
                 ⌘K
               </kbd>
             </button>
@@ -170,16 +170,15 @@ export const Header: React.FC<HeaderProps> = ({
           <button
             type="button"
             onClick={handleToggleTheme}
-            className="min-h-[38px] w-[38px] sm:w-auto sm:px-3 inline-flex items-center justify-center gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--surface-subtle)] hover:bg-[var(--surface-hover)] text-[var(--fg-secondary)] hover:text-[var(--fg)] text-xs font-semibold transition-all cursor-pointer whitespace-nowrap shrink-0 active:scale-95"
+            className="h-9 w-9 inline-flex items-center justify-center rounded-full border border-[var(--border)] bg-[var(--surface)]/90 hover:bg-[var(--surface-hover)] text-[var(--fg-secondary)] hover:text-[var(--fg)] transition-all cursor-pointer whitespace-nowrap shrink-0 active:scale-95"
             title={isDark ? 'Alternar para tema claro' : 'Alternar para tema escuro'}
             aria-label={isDark ? 'Alternar para tema claro' : 'Alternar para tema escuro'}
           >
             {isDark ? (
-              <Sun size={16} className="text-[var(--primary)] shrink-0" />
+              <Sun size={15} className="text-[var(--primary)] shrink-0" />
             ) : (
-              <Moon size={16} className="text-[var(--fg-muted)] shrink-0" />
+              <Moon size={15} className="shrink-0" />
             )}
-            <span className="hidden xl:inline">{isDark ? 'Claro' : 'Escuro'}</span>
           </button>
 
           {!settings?.firstSetup && (
@@ -187,20 +186,17 @@ export const Header: React.FC<HeaderProps> = ({
               <button
                 type="button"
                 onClick={() => setShowNotifications((prev) => !prev)}
-                className={`min-h-[38px] px-2.5 sm:px-3 flex items-center justify-center gap-2 rounded-xl border transition-all cursor-pointer relative active:scale-95 whitespace-nowrap shrink-0 ${
+                className={`h-9 w-9 flex items-center justify-center rounded-full border transition-all cursor-pointer relative active:scale-95 whitespace-nowrap shrink-0 ${
                   showNotifications
-                    ? 'bg-[var(--primary-soft)] border-[var(--primary-soft-border)] text-[var(--fg)]'
-                    : 'border-[var(--border)] bg-[var(--surface-subtle)] hover:bg-[var(--surface-hover)] text-[var(--fg-secondary)] hover:text-[var(--fg)]'
+                    ? 'bg-[var(--primary-soft)] border-[var(--primary-soft-border)] text-[var(--primary)]'
+                    : 'border-[var(--border)] bg-[var(--surface)]/90 hover:bg-[var(--surface-hover)] text-[var(--fg-secondary)] hover:text-[var(--fg)]'
                 }`}
                 aria-label="Central de notificações"
                 title="Notificações e alertas do sistema"
               >
-                <Bell size={16} className="shrink-0" />
-                <span className="hidden sm:inline text-xs font-semibold">
-                  Notificações
-                </span>
+                <Bell size={15} className="shrink-0" />
                 {unreadCount > 0 && (
-                  <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-rose-500 text-white text-[10px] font-bold font-mono tabular-nums flex items-center justify-center leading-none">
+                  <span className="absolute -top-0.5 -right-0.5 min-w-[16px] h-[16px] px-1 rounded-full bg-[var(--primary)] text-[var(--primary-foreground)] text-[9px] font-bold font-mono tabular-nums flex items-center justify-center leading-none">
                     {unreadCount > 99 ? '99+' : unreadCount}
                   </span>
                 )}
@@ -352,7 +348,7 @@ export const Header: React.FC<HeaderProps> = ({
             disabled={loggingOut}
             aria-label="Encerrar sessão com segurança"
             title="Encerrar sessão com segurança"
-            className="min-h-[38px] px-2.5 sm:px-3 inline-flex items-center justify-center gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--surface-subtle)] hover:bg-rose-500/10 hover:border-rose-500/30 text-[var(--fg-secondary)] hover:text-rose-600 dark:hover:text-rose-400 text-xs font-semibold transition-all cursor-pointer select-none whitespace-nowrap shrink-0 active:scale-[0.98] disabled:opacity-60"
+            className="h-9 px-3 inline-flex items-center justify-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--surface)]/90 hover:bg-rose-500/10 hover:border-rose-500/30 text-[var(--fg-secondary)] hover:text-rose-600 dark:hover:text-rose-400 text-xs font-medium transition-all cursor-pointer select-none whitespace-nowrap shrink-0 active:scale-[0.98] disabled:opacity-60"
           >
             <LogOut size={15} className="shrink-0" />
             <span className="hidden min-[420px]:inline">Sair</span>

@@ -41,11 +41,11 @@ export const buttonVariants = cva(
           'bg-[var(--primary-soft)] text-[var(--fg)] hover:brightness-95 border border-[var(--primary-soft-border)]',
       },
       size: {
-        xs: 'text-[11px] px-2.5 py-1 rounded-lg gap-1.5 min-h-[28px]',
-        sm: 'text-xs px-3 py-1.5 rounded-lg gap-1.5 min-h-[32px]',
-        md: 'text-xs sm:text-sm px-4 py-2 rounded-xl gap-2 min-h-[40px]',
-        lg: 'text-sm px-5 py-2.5 rounded-xl gap-2.5 min-h-[46px]',
-        icon: 'h-9 w-9 rounded-xl',
+        xs: 'text-[11px] px-2.5 py-1 rounded-full gap-1 min-h-[26px]',
+        sm: 'text-xs px-3 py-1 rounded-full gap-1.5 min-h-[30px]',
+        md: 'text-xs px-4 py-1.5 rounded-full gap-1.5 min-h-[36px]',
+        lg: 'text-sm px-5 py-2 rounded-full gap-2 min-h-[42px]',
+        icon: 'h-8 w-8 rounded-full',
       },
     },
     defaultVariants: {

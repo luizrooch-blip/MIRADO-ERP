@@ -52,50 +52,50 @@
 :root {
   color-scheme: light;
 
-  /* Light Mode Semantic Surfaces & Ink (Cool Architectural Neutral) */
-  --bg-canvas: #F4F5F8;
-  --background: #F4F5F8;
-  --foreground: #111318;
-  --fg: #111318;
+  /* Light Mode Semantic Surfaces & Ink (Minimalist Clean & Dynamic Brand Driven) */
+  --bg-canvas: #F7F8FC;
+  --background: #F7F8FC;
+  --foreground: #14161F;
+  --fg: #14161F;
   --fg-secondary: #374151;
-  --fg-muted: #647084;
-  --fg-subtle: #94A0B2;
+  --fg-muted: #6B7280;
+  --fg-subtle: #9CA3AF;
 
   --surface: #FFFFFF;
   --surface-elevated: #FFFFFF;
-  --surface-subtle: #F7F8FB;
-  --surface-hover: #EFF1F6;
+  --surface-subtle: #F3F4F8;
+  --surface-hover: #ECEEF4;
 
   --card: #FFFFFF;
-  --card-foreground: #111318;
+  --card-foreground: #14161F;
   --popover: #FFFFFF;
-  --popover-foreground: #111318;
+  --popover-foreground: #14161F;
 
-  /* Bento Accent Surfaces */
-  --bento-lavender-bg: #EAE6FD;
-  --bento-lavender-border: rgba(109, 91, 227, 0.18);
-  --bento-lavender-ink: #1C1642;
-  --bento-lime-bg: #E6F5C8;
-  --bento-lime-border: rgba(94, 148, 34, 0.18);
-  --bento-lime-ink: #1B2C0A;
-  --bento-sky-bg: #EBF2FF;
-  --bento-sky-border: rgba(45, 91, 227, 0.16);
-  --bento-sky-ink: #0F2357;
-  --bento-obsidian-bg: #111318;
+  /* Subtle Minimal Accent Surfaces (Calibrated & Low-Noise) */
+  --bento-lavender-bg: color-mix(in srgb, var(--primary) 8%, #FFFFFF);
+  --bento-lavender-border: color-mix(in srgb, var(--primary) 16%, transparent);
+  --bento-lavender-ink: var(--fg);
+  --bento-lime-bg: #F0F9F4;
+  --bento-lime-border: rgba(16, 185, 129, 0.16);
+  --bento-lime-ink: #064E3B;
+  --bento-sky-bg: #F1F5FF;
+  --bento-sky-border: rgba(45, 91, 227, 0.14);
+  --bento-sky-ink: #1E3A8A;
+  --bento-obsidian-bg: #14161F;
   --bento-obsidian-fg: #F8FAFC;
-  --bento-obsidian-muted: #A1A9B8;
+  --bento-obsidian-muted: #9CA3AF;
 
-  --border: rgba(17, 19, 24, 0.08);
-  --border-subtle: rgba(17, 19, 24, 0.05);
-  --border-strong: rgba(17, 19, 24, 0.14);
+  --border: rgba(20, 22, 31, 0.07);
+  --border-subtle: rgba(20, 22, 31, 0.045);
+  --border-strong: rgba(20, 22, 31, 0.13);
   --input-bg: #FFFFFF;
-  --input-border: rgba(17, 19, 24, 0.12);
+  --input-border: rgba(20, 22, 31, 0.11);
 
-  --table-header: #F7F8FB;
-  --table-hover: #F5F7FC;
-  --overlay: rgba(11, 15, 25, 0.42);
+  --table-header: #F7F8FC;
+  --table-hover: #F5F6FA;
+  --overlay: rgba(20, 22, 31, 0.36);
 
-  /* Brand & Interactive Tokens (Overridden dynamically via applyThemeColors) */
+  /* Brand & Interactive Tokens (100% overridden dynamically via Configurações → Cores) */
   --primary: #2D5BE3;
   --primary-hover: #2349BD;
   --primary-foreground: #FFFFFF;
@@ -103,26 +103,26 @@
   --primary-soft: rgba(45, 91, 227, 0.09);
   --primary-soft-border: rgba(45, 91, 227, 0.22);
 
-  --secondary: #111318;
-  --secondary-hover: #222733;
+  --secondary: #14161F;
+  --secondary-hover: #272B3A;
   --secondary-foreground: #FFFFFF;
-  --secondary-rgb: 17, 19, 24;
-  --secondary-soft: rgba(17, 19, 24, 0.07);
+  --secondary-rgb: 20, 22, 31;
+  --secondary-soft: rgba(20, 22, 31, 0.06);
 
   --accent: #10B981;
   --accent-hover: #059669;
   --accent-foreground: #FFFFFF;
   --accent-rgb: 16, 185, 129;
-  --accent-soft: rgba(16, 185, 129, 0.11);
+  --accent-soft: rgba(16, 185, 129, 0.10);
 
-  --ring: rgba(45, 91, 227, 0.34);
-  --focus-ring: rgba(45, 91, 227, 0.18);
+  --ring: rgba(var(--primary-rgb), 0.32);
+  --focus-ring: rgba(var(--primary-rgb), 0.16);
 
-  --chart-1: #2D5BE3;
-  --chart-2: #10B981;
-  --chart-3: #111318;
+  --chart-1: var(--primary);
+  --chart-2: var(--accent);
+  --chart-3: #14161F;
   --chart-4: #7C6FF0;
-  --chart-5: #84CC16;
+  --chart-5: #0EA5E9;
 
   --radius: 1.25rem;
   --success: #059669;
@@ -303,27 +303,27 @@
 }
 
 .bento-amber {
-  background-color: #FEF3C7;
-  border-color: rgba(217, 119, 6, 0.18);
-  color: #451A03;
+  background-color: #FFFBEB;
+  border-color: rgba(217, 119, 6, 0.14);
+  color: #78350F;
 }
 
 .dark .bento-amber {
-  background-color: rgba(217, 119, 6, 0.16);
-  border-color: rgba(245, 158, 11, 0.28);
+  background-color: rgba(217, 119, 6, 0.14);
+  border-color: rgba(245, 158, 11, 0.24);
   color: #FEF3C7;
 }
 
 .bento-rose {
-  background-color: #FCE7F3;
-  border-color: rgba(219, 39, 119, 0.16);
-  color: #500724;
+  background-color: #FFF1F2;
+  border-color: rgba(225, 29, 72, 0.14);
+  color: #881337;
 }
 
 .dark .bento-rose {
-  background-color: rgba(219, 39, 119, 0.16);
-  border-color: rgba(244, 114, 182, 0.28);
-  color: #FCE7F3;
+  background-color: rgba(225, 29, 72, 0.14);
+  border-color: rgba(251, 113, 133, 0.24);
+  color: #FFE4E6;
 }
 
 /* Dashboard White Inspired Glass & Elevation Utilities (Light & Dark Calibrated) */

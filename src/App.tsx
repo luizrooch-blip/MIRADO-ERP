@@ -73,6 +73,10 @@ const StudioAdminView = dynamic(
   () => import('./components/StudioAdminView').then((m) => m.StudioAdminView),
   { ssr: false, loading: ViewFallback }
 );
+const ReportsView = dynamic(
+  () => import('./components/ReportsView').then((m) => m.ReportsView),
+  { ssr: false, loading: ViewFallback }
+);
 
 export const AppContent: React.FC = () => {
   const { user: dbUser, settings } = useDb();
@@ -270,6 +274,8 @@ export const AppContent: React.FC = () => {
         );
       case 'studio-admin':
         return <StudioAdminView onNavigate={handleNavigate} />;
+      case 'reports':
+        return <ReportsView />;
       default:
         return <DashboardView onViewChange={handleNavigate} onQuickAction={handleQuickAction} />;
     }
