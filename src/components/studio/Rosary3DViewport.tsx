@@ -19,7 +19,10 @@ import {
   ChevronUp,
   Download,
   FileCode2,
+  ImageDown,
   Layers,
+  Maximize2,
+  Minimize2,
   Pause,
   Play,
   RotateCcw,
@@ -27,6 +30,8 @@ import {
   Sparkles,
   Sun,
   Wand2,
+  ZoomIn,
+  ZoomOut,
 } from 'lucide-react';
 import type {
   RosaryTemplate,
@@ -106,6 +111,7 @@ export const Rosary3DViewport = forwardRef<Rosary3DViewportHandle, Rosary3DViewp
     ref
   ) {
     const containerRef = useRef<HTMLDivElement | null>(null);
+    const viewportWrapperRef = useRef<HTMLDivElement | null>(null);
     const rendererRef = useRef<THREE.WebGLRenderer | null>(null);
     const sceneRef = useRef<THREE.Scene | null>(null);
     const cameraRef = useRef<THREE.PerspectiveCamera | null>(null);
@@ -124,6 +130,7 @@ export const Rosary3DViewport = forwardRef<Rosary3DViewportHandle, Rosary3DViewp
     const softboxTopRef = useRef<THREE.RectAreaLight | null>(null);
     const softboxSideRef = useRef<THREE.RectAreaLight | null>(null);
     const pedestalMeshRef = useRef<THREE.Mesh | null>(null);
+    const plinthRingRef = useRef<THREE.Mesh | null>(null);
     const shadowMeshRef = useRef<THREE.Mesh | null>(null);
     const pedestalTexRef = useRef<THREE.CanvasTexture | null>(null);
 
@@ -160,6 +167,7 @@ export const Rosary3DViewport = forwardRef<Rosary3DViewportHandle, Rosary3DViewp
     );
 
     const [isDragOver, setIsDragOver] = useState(false);
+    const [isFullscreen, setIsFullscreen] = useState(false);
     const [exportingGlb, setExportingGlb] = useState(false);
     const [exportingHtml, setExportingHtml] = useState(false);
     const [webglError, setWebglError] = useState<string | null>(null);
@@ -386,7 +394,7 @@ export const Rosary3DViewport = forwardRef<Rosary3DViewportHandle, Rosary3DViewp
         softboxSideRef.current = softboxSide;
       }
 
-      // Showroom Pedestal + Contact Shadow (clean Y separation prevents Z-fighting)
+      // Luxury Stepped Showroom Plinth + Brushed Brass Trim + Contact Shadow
       const pedestalTex = createShowroomPedestalTexture(
         initPreset.floorHex,
         initPreset.floorAccentHex,
@@ -394,30 +402,41 @@ export const Rosary3DViewport = forwardRef<Rosary3DViewportHandle, Rosary3DViewp
       );
       pedestalTexRef.current = pedestalTex;
 
-      const pedestalGeo = new THREE.CircleGeometry(7.2, 64);
+      const pedestalGeo = new THREE.CylinderGeometry(6.8, 7.15, 0.36, 72);
       const pedestalMat = new THREE.MeshStandardMaterial({
         map: pedestalTex,
-        roughness: 0.72,
-        metalness: 0.05,
+        roughness: 0.62,
+        metalness: 0.08,
       });
       const pedestalMesh = new THREE.Mesh(pedestalGeo, pedestalMat);
-      pedestalMesh.rotation.x = -Math.PI / 2;
-      pedestalMesh.position.y = -5.78;
+      pedestalMesh.position.y = -5.96;
       pedestalMesh.receiveShadow = true;
       scene.add(pedestalMesh);
       pedestalMeshRef.current = pedestalMesh;
+
+      const plinthRingGeo = new THREE.TorusGeometry(6.82, 0.032, 12, 96);
+      plinthRingGeo.rotateX(Math.PI / 2);
+      const plinthRingMat = new THREE.MeshStandardMaterial({
+        color: '#D4A039',
+        roughness: 0.24,
+        metalness: 0.92,
+      });
+      const plinthRing = new THREE.Mesh(plinthRingGeo, plinthRingMat);
+      plinthRing.position.y = -5.78;
+      scene.add(plinthRing);
+      plinthRingRef.current = plinthRing;
 
       const contactTex = createContactShadowTexture();
       const shadowGeo = new THREE.PlaneGeometry(5.6, 5.6);
       const shadowMat = new THREE.MeshBasicMaterial({
         map: contactTex,
         transparent: true,
-        opacity: 0.55,
+        opacity: 0.52,
         depthWrite: false,
       });
       const shadowMesh = new THREE.Mesh(shadowGeo, shadowMat);
       shadowMesh.rotation.x = -Math.PI / 2;
-      shadowMesh.position.y = -5.74;
+      shadowMesh.position.y = -5.75;
       scene.add(shadowMesh);
       shadowMeshRef.current = shadowMesh;
 
@@ -605,6 +624,8 @@ export const Rosary3DViewport = forwardRef<Rosary3DViewportHandle, Rosary3DViewp
         pedestalGeo.dispose();
         pedestalMat.dispose();
         pedestalTex.dispose();
+        plinthRingGeo.dispose();
+        plinthRingMat.dispose();
         shadowGeo.dispose();
         shadowMat.dispose();
         contactTex.dispose();
@@ -660,6 +681,7 @@ export const Rosary3DViewport = forwardRef<Rosary3DViewportHandle, Rosary3DViewp
       if (pedestalMesh && shadowMesh) {
         pedestalMesh.visible = showPedestal;
         shadowMesh.visible = showPedestal;
+        if (plinthRingRef.current) plinthRingRef.current.visible = showPedestal;
         if (showPedestal) {
           const nextTex = createShowroomPedestalTexture(
             env.floorHex,
@@ -706,6 +728,7 @@ export const Rosary3DViewport = forwardRef<Rosary3DViewportHandle, Rosary3DViewp
         isSoftwareGl: isSoftwareGlRef.current,
         explodedFactor,
         selectedSlotKey,
+        engravingText,
         polishOptions,
         customGlbGroups,
       });
@@ -719,6 +742,7 @@ export const Rosary3DViewport = forwardRef<Rosary3DViewportHandle, Rosary3DViewp
       materialsMap,
       explodedFactor,
       selectedSlotKey,
+      engravingText,
       texturesVersion,
       polishOptions,
       customGlbGroups,
@@ -747,6 +771,23 @@ export const Rosary3DViewport = forwardRef<Rosary3DViewportHandle, Rosary3DViewp
       [requestRender]
     );
 
+    const zoomCamera = useCallback(
+      (delta: number) => {
+        const camera = cameraRef.current;
+        const controls = controlsRef.current;
+        if (!camera || !controls) return;
+        const offset = camera.position.clone().sub(controls.target);
+        const dist = offset.length();
+        const nextDist = Math.max(controls.minDistance, Math.min(controls.maxDistance, dist * delta));
+        offset.setLength(nextDist);
+        _camGoal.copy(controls.target).add(offset);
+        _targetGoal.copy(controls.target);
+        isTransitioningRef.current = true;
+        requestRender();
+      },
+      [requestRender]
+    );
+
     const captureSnapshot = useCallback((): string | null => {
       const renderer = rendererRef.current;
       const scene = sceneRef.current;
@@ -759,6 +800,51 @@ export const Rosary3DViewport = forwardRef<Rosary3DViewportHandle, Rosary3DViewp
         return null;
       }
     }, []);
+
+    const downloadSnapshotPng = useCallback(() => {
+      const url = captureSnapshot();
+      if (!url) return;
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = sanitizeExportFilename(`${template.name}-render-3d`, 'glb').replace(/\.glb$/i, '.png');
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+    }, [captureSnapshot, template.name]);
+
+    const toggleFullscreen = useCallback(async () => {
+      const el = viewportWrapperRef.current;
+      if (!el) return;
+      try {
+        if (!document.fullscreenElement) {
+          await el.requestFullscreen();
+        } else {
+          await document.exitFullscreen();
+        }
+      } catch {
+        // ignore fullscreen restriction
+      }
+    }, []);
+
+    useEffect(() => {
+      const onFsChange = () => setIsFullscreen(Boolean(document.fullscreenElement));
+      const onKeyDown = (e: KeyboardEvent) => {
+        const tag = (e.target as HTMLElement | null)?.tagName;
+        if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+        if (e.key === 'r' || e.key === 'R') {
+          focusCamera('front');
+        } else if (e.key === ' ') {
+          e.preventDefault();
+          setCameraMode((prev) => (prev === 'manual' ? 'turntable' : 'manual'));
+        }
+      };
+      document.addEventListener('fullscreenchange', onFsChange);
+      window.addEventListener('keydown', onKeyDown);
+      return () => {
+        document.removeEventListener('fullscreenchange', onFsChange);
+        window.removeEventListener('keydown', onKeyDown);
+      };
+    }, [focusCamera]);
 
     const exportGlb = useCallback(async (filename = 'terco-studio-virtual.glb') => {
       if (!rosaryGroupRef.current) return;
@@ -810,6 +896,8 @@ export const Rosary3DViewport = forwardRef<Rosary3DViewportHandle, Rosary3DViewp
 
     return (
       <div
+        ref={viewportWrapperRef}
+        onDoubleClick={() => focusCamera('front')}
         className={`relative w-full h-full min-h-[500px] lg:min-h-[620px] rounded-2xl overflow-hidden border transition-colors ${
           isDragOver
             ? 'border-[#D4A039] ring-2 ring-[#D4A039]/30'
@@ -854,13 +942,68 @@ export const Rosary3DViewport = forwardRef<Rosary3DViewportHandle, Rosary3DViewp
         >
           <span className="font-semibold tracking-tight">{template.name}</span>
           <span className={isDarkBg ? 'text-[#C8BFA8]' : 'text-[#6B6258]'}>
-            Arraste para girar · Clique em qualquer peça
+            Arraste p/ girar · Clique p/ editar · Duplo clique centraliza
           </span>
           {engravingText ? (
             <span className="text-[11px] font-medium text-[#B8862A] mt-0.5">
-              Gravação: &ldquo;{engravingText}&rdquo;
+              Gravação 3D: &ldquo;{engravingText}&rdquo;
             </span>
           ) : null}
+        </div>
+
+        {/* Compact top-right quick camera & render toolbar */}
+        <div
+          className={`absolute top-3.5 right-3.5 flex items-center gap-1 p-1 rounded-xl border shadow-xs ${
+            isDarkBg
+              ? 'bg-[#25211D] border-[#3D352E] text-[#FAF7F2]'
+              : 'bg-white border-[#E6DFD3] text-[#2A2420]'
+          }`}
+        >
+          <button
+            type="button"
+            onClick={() => zoomCamera(0.82)}
+            title="Aproximar zoom"
+            className="p-1.5 rounded-lg hover:bg-black/5 transition-colors"
+          >
+            <ZoomIn className="w-3.5 h-3.5" />
+          </button>
+          <button
+            type="button"
+            onClick={() => zoomCamera(1.22)}
+            title="Afastar zoom"
+            className="p-1.5 rounded-lg hover:bg-black/5 transition-colors"
+          >
+            <ZoomOut className="w-3.5 h-3.5" />
+          </button>
+          <button
+            type="button"
+            onClick={() => focusCamera('front')}
+            title="Centralizar câmera (tecla R)"
+            className="p-1.5 rounded-lg hover:bg-black/5 transition-colors"
+          >
+            <RotateCcw className="w-3.5 h-3.5" />
+          </button>
+          <span className={`w-px h-4 mx-0.5 ${isDarkBg ? 'bg-[#3D352E]' : 'bg-[#E6DFD3]'}`} />
+          <button
+            type="button"
+            onClick={downloadSnapshotPng}
+            title="Salvar foto renderizada (.PNG)"
+            className="p-1.5 rounded-lg hover:bg-black/5 transition-colors text-[#B8862A]"
+          >
+            <ImageDown className="w-3.5 h-3.5" />
+          </button>
+          <button
+            type="button"
+            onClick={toggleFullscreen}
+            title={isFullscreen ? 'Sair da tela cheia' : 'Visualizar em tela cheia'}
+            className="p-1.5 rounded-lg hover:bg-black/5 transition-colors"
+          >
+            {isFullscreen ? (
+              <Minimize2 className="w-3.5 h-3.5" />
+            ) : (
+              <Maximize2 className="w-3.5 h-3.5" />
+            )}
+          </button>
         </div>
 
         {/* Single Collapsible Bottom Control Dock */}

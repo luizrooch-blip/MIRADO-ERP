@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
+import type * as THREE from 'three';
 import {
   createEditorialPdfDoc,
   resolvePdfBranding,
@@ -18,30 +19,38 @@ import { formatDateBR, getTodayLocalIso } from '../../utils/date';
 import {
   AlertTriangle,
   ArrowLeft,
+  Box,
   Check,
   CheckCircle2,
   Copy,
   Download,
   FileCode2,
   FileText,
+  Image as ImageIcon,
   Send,
   Sparkles,
 } from 'lucide-react';
 import type {
+  RosaryTemplate,
   StudioAtelierPublicInfo,
   StudioBomItem,
+  StudioCatalogMaterial,
   StudioClientAccount,
   StudioCreation,
   StudioPersonalization,
   StudioRosarySlots,
 } from '../../types/studio';
 import { resolveCorsSafeImageUrl } from '../../lib/studio/imageProcessor';
+import { Rosary3DViewport } from './Rosary3DViewport';
 
 interface StudioShowcaseViewProps {
   atelier: StudioAtelierPublicInfo;
   creationName: string;
   templateId: string;
   templateName: string;
+  template?: RosaryTemplate;
+  materials?: StudioCatalogMaterial[];
+  customGlbGroups?: Partial<Record<'crucifixo' | 'entremeio', THREE.Group | null>>;
   slots: StudioRosarySlots;
   personalization: StudioPersonalization;
   previewImageUrl: string;
@@ -76,6 +85,9 @@ export function StudioShowcaseView({
   creationName,
   templateId,
   templateName,
+  template,
+  materials,
+  customGlbGroups,
   slots,
   personalization,
   previewImageUrl,
@@ -104,6 +116,10 @@ export function StudioShowcaseView({
   const [quoteError, setQuoteError] = useState('');
   const [quoteSuccess, setQuoteSuccess] = useState<{ id: string; date: string; total?: number } | null>(null);
   const [copiedShare, setCopiedShare] = useState(false);
+  const canShow3D = Boolean(template && materials && materials.length > 0);
+  const [showcaseMediaMode, setShowcaseMediaMode] = useState<'3d' | 'photo'>(
+    canShow3D ? '3d' : 'photo'
+  );
 
   const shareUrl =
     typeof window !== 'undefined' && savedCreation?.shareSlug
@@ -375,20 +391,68 @@ export function StudioShowcaseView({
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         <div className="lg:col-span-5 rounded-2xl bg-white border border-[#E6DFD3] overflow-hidden shadow-xs">
-          <div className="aspect-square bg-[#FAF7F2] flex items-center justify-center p-6 border-b border-[#E6DFD3]">
-            {previewImageUrl ? (
-              <img
-                src={previewImageUrl}
-                alt={creationName}
-                className="w-full h-full object-contain rounded-xl"
-              />
-            ) : (
-              <div className="text-center space-y-2 text-[#6B6258]">
-                <Sparkles className="w-10 h-10 mx-auto text-[#D4A039]" />
-                <p className="text-sm font-medium">Pré-visualização da Criação</p>
+          {canShow3D && (
+            <div className="flex items-center justify-between px-4 py-2.5 border-b border-[#E6DFD3] bg-white">
+              <span className="text-[11px] font-semibold text-[#6B6258]">
+                Visualização da Peça
+              </span>
+              <div className="inline-flex p-0.5 rounded-lg bg-[#FAF7F2] border border-[#E6DFD3]">
+                <button
+                  type="button"
+                  onClick={() => setShowcaseMediaMode('3d')}
+                  className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-semibold transition-colors ${
+                    showcaseMediaMode === '3d'
+                      ? 'bg-[#2A2420] text-white'
+                      : 'text-[#6B6258] hover:text-[#2A2420]'
+                  }`}
+                >
+                  <Box className="w-3 h-3" />
+                  3D Interativo
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowcaseMediaMode('photo')}
+                  className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-semibold transition-colors ${
+                    showcaseMediaMode === 'photo'
+                      ? 'bg-[#2A2420] text-white'
+                      : 'text-[#6B6258] hover:text-[#2A2420]'
+                  }`}
+                >
+                  <ImageIcon className="w-3 h-3" />
+                  Foto
+                </button>
               </div>
-            )}
-          </div>
+            </div>
+          )}
+
+          {showcaseMediaMode === '3d' && canShow3D && template && materials ? (
+            <div className="h-[460px] bg-[#FAF7F2] border-b border-[#E6DFD3] p-2">
+              <Rosary3DViewport
+                template={template}
+                slots={slots}
+                materials={materials}
+                selectedSlotKey={null}
+                onSelectSlot={() => {}}
+                engravingText={personalization.engravingText}
+                customGlbGroups={customGlbGroups}
+              />
+            </div>
+          ) : (
+            <div className="aspect-square bg-[#FAF7F2] flex items-center justify-center p-6 border-b border-[#E6DFD3]">
+              {previewImageUrl ? (
+                <img
+                  src={previewImageUrl}
+                  alt={creationName}
+                  className="w-full h-full object-contain rounded-xl"
+                />
+              ) : (
+                <div className="text-center space-y-2 text-[#6B6258]">
+                  <Sparkles className="w-10 h-10 mx-auto text-[#D4A039]" />
+                  <p className="text-sm font-medium">Pré-visualização da Criação</p>
+                </div>
+              )}
+            </div>
+          )}
           <div className="p-6 space-y-3">
             <div className="flex items-center justify-between gap-2 text-xs font-medium text-[#8A6E43]">
               <span>{templateName}</span>

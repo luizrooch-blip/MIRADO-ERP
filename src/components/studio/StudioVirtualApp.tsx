@@ -847,6 +847,9 @@ export function StudioVirtualApp({
           creationName={creationName}
           templateId={currentTemplate.id}
           templateName={currentTemplate.name}
+          template={currentTemplate}
+          materials={materials}
+          customGlbGroups={customGlbGroups}
           slots={slots}
           personalization={personalization}
           previewImageUrl={snapshotUrl}
@@ -870,6 +873,7 @@ export function StudioVirtualApp({
                 slots,
                 materials,
                 filename: creationName,
+                engravingText: personalization.engravingText,
                 customGlbGroups,
               });
             }
@@ -883,6 +887,7 @@ export function StudioVirtualApp({
                 template: currentTemplate,
                 slots,
                 materials,
+                engravingText: personalization.engravingText,
                 customGlbGroups,
               });
             }

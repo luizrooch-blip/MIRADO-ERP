@@ -256,3 +256,117 @@ export function createContactShadowTexture(): THREE.CanvasTexture {
   tex.needsUpdate = true;
   return tex;
 }
+
+/**
+ * Generates a delicate engraved metallic charm texture for live 3D engraving preview.
+ */
+export function createEngravingPlaqueTexture(
+  text: string,
+  tone: 'gold' | 'silver' | 'bronze' = 'gold'
+): THREE.CanvasTexture {
+  const width = 512;
+  const height = 192;
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext('2d');
+
+  if (ctx) {
+    const palettes = {
+      gold: { start: '#F2D998', mid: '#D4A039', end: '#E8C56E', ink: '#4A3106', rim: '#8C6214' },
+      silver: { start: '#F5F7FA', mid: '#CFD6DE', end: '#E6ECF2', ink: '#2B3138', rim: '#7C8794' },
+      bronze: { start: '#DFC5A0', mid: '#A07E4E', end: '#C7A675', ink: '#2F2212', rim: '#5C4524' },
+    };
+    const p = palettes[tone];
+
+    const grad = ctx.createLinearGradient(0, 0, width, height);
+    grad.addColorStop(0, p.start);
+    grad.addColorStop(0.5, p.mid);
+    grad.addColorStop(1, p.end);
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, width, height);
+
+    // Subtle horizontal brushed-metal micro lines
+    ctx.globalAlpha = 0.08;
+    for (let y = 0; y < height; y += 3) {
+      ctx.fillStyle = y % 6 === 0 ? '#FFFFFF' : '#000000';
+      ctx.fillRect(0, y, width, 1);
+    }
+    ctx.globalAlpha = 1;
+
+    // Fine inner engraved border
+    ctx.strokeStyle = p.rim;
+    ctx.lineWidth = 4;
+    ctx.strokeRect(14, 14, width - 28, height - 28);
+
+    // Engraved serif lettering
+    const trimmed = text.trim().slice(0, 26);
+    const fontSize = trimmed.length > 18 ? 30 : trimmed.length > 12 ? 38 : 46;
+    ctx.font = `600 ${fontSize}px Georgia, "Times New Roman", serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+
+    // Subtle highlight bevel
+    ctx.fillStyle = 'rgba(255,255,255,0.45)';
+    ctx.fillText(trimmed, width / 2, height / 2 + 2);
+    // Main incised ink
+    ctx.fillStyle = p.ink;
+    ctx.fillText(trimmed, width / 2, height / 2);
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+/**
+ * Generates a subtle radial sunburst relief texture for unadorned metallic entremeio medallions.
+ */
+export function createMedalSunburstTexture(baseHex = '#D4A039'): THREE.CanvasTexture {
+  const size = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+
+  if (ctx) {
+    const cx = size / 2;
+    const cy = size / 2;
+    const grad = ctx.createRadialGradient(cx, cy, 6, cx, cy, cx);
+    grad.addColorStop(0, '#FFF6DA');
+    grad.addColorStop(0.55, baseHex);
+    grad.addColorStop(1, '#7C5818');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, size, size);
+
+    // Sacred sunburst rays
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.globalAlpha = 0.24;
+    ctx.fillStyle = '#FFF9E8';
+    const rays = 24;
+    for (let i = 0; i < rays; i++) {
+      ctx.rotate((Math.PI * 2) / rays);
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(-4, -cx * 0.92);
+      ctx.lineTo(4, -cx * 0.92);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    // Center subtle embossed cross
+    ctx.globalAlpha = 0.65;
+    ctx.fillStyle = '#6B490E';
+    ctx.fillRect(-7, -42, 14, 84);
+    ctx.fillRect(-30, -16, 60, 14);
+    ctx.restore();
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  return tex;
+}

@@ -55,6 +55,7 @@ export async function exportRosaryGlbFromConfig(params: {
   slots: StudioRosarySlots;
   materials: StudioCatalogMaterial[];
   filename?: string;
+  engravingText?: string;
   polishOptions?: import('./rosary3dGeometry').RosaryPolishOptions;
   customGlbGroups?: Partial<Record<'crucifixo' | 'entremeio', THREE.Group | null>>;
 }): Promise<void> {
@@ -68,6 +69,7 @@ export async function exportRosaryGlbFromConfig(params: {
     texturesMap: new Map(),
     isSoftwareGl: false,
     explodedFactor: 0,
+    engravingText: params.engravingText,
     polishOptions: params.polishOptions,
     customGlbGroups: params.customGlbGroups,
   });
@@ -220,6 +222,7 @@ export async function exportRosaryStandaloneHtmlFromConfig(params: {
   slots: StudioRosarySlots;
   materials: StudioCatalogMaterial[];
   hdriPreset?: StudioHdriPresetId;
+  engravingText?: string;
   polishOptions?: import('./rosary3dGeometry').RosaryPolishOptions;
   customGlbGroups?: Partial<Record<'crucifixo' | 'entremeio', THREE.Group | null>>;
 }): Promise<void> {
@@ -233,6 +236,7 @@ export async function exportRosaryStandaloneHtmlFromConfig(params: {
     texturesMap: new Map(),
     isSoftwareGl: false,
     explodedFactor: 0,
+    engravingText: params.engravingText,
     polishOptions: params.polishOptions,
     customGlbGroups: params.customGlbGroups,
   });
