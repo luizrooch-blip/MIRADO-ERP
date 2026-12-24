@@ -1,0 +1,554 @@
+-- =============================================================================
+-- MIRADO — ERP & Ateliê Católico (Setup Consolidado Idempotente)
+-- Inclui: 001_initial_schema.sql + 002_rls_policies.sql + 003_mirado_upgrades.sql
+-- Seguro para rodar mesmo se alguma tabela já existir parcialmente no banco.
+-- =============================================================================
+
+-- =============================================================================
+-- Ateliê Sagrado ERP - Schema Inicial PostgreSQL (Supabase)
+-- Multi-tenant com isolamento por tenant_id e suporte a Stripe + Resend
+-- =============================================================================
+
+CREATE EXTENSION IF NOT EXISTS "pgcrypto";
+
+-- 1. Organizações / Tenants
+CREATE TABLE IF NOT EXISTS public.tenants (
+  id TEXT PRIMARY KEY DEFAULT ('tenant_' || replace(gen_random_uuid()::text, '-', '')),
+  name TEXT NOT NULL,
+  slug TEXT NOT NULL UNIQUE,
+  document TEXT,
+  razao_social TEXT,
+  nome_fantasia TEXT,
+  email TEXT,
+  phone TEXT,
+  address TEXT,
+  primary_color TEXT NOT NULL DEFAULT '#D4A039',
+  plan_id TEXT NOT NULL DEFAULT 'basic',
+  status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'trial', 'suspended', 'cancelled')),
+  owner_id UUID,
+  settings JSONB NOT NULL DEFAULT '{}'::jsonb,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- 2. Perfis de Usuários (vinculados ao auth.users do Supabase)
+CREATE TABLE IF NOT EXISTS public.profiles (
+  id UUID PRIMARY KEY REFERENCES auth.users(id) ON DELETE CASCADE,
+  tenant_id TEXT NOT NULL REFERENCES public.tenants(id) ON DELETE CASCADE,
+  atelier_id TEXT,
+  email TEXT NOT NULL,
+  username TEXT,
+  name TEXT NOT NULL,
+  phone TEXT,
+  role TEXT NOT NULL DEFAULT 'admin' CHECK (role IN ('admin', 'manager', 'seller', 'artisan', 'stockist', 'viewer')),
+  role_label TEXT,
+  photo_url TEXT,
+  is_owner BOOLEAN NOT NULL DEFAULT false,
+  is_active BOOLEAN NOT NULL DEFAULT true,
+  preferences JSONB NOT NULL DEFAULT '{"theme": "light", "language": "pt-BR"}'::jsonb,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+
+-- Garantia de compatibilidade caso public.profiles já existisse com outro schema
+ALTER TABLE public.profiles ADD COLUMN IF NOT EXISTS tenant_id TEXT REFERENCES public.tenants(id) ON DELETE CASCADE;
+ALTER TABLE public.profiles ADD COLUMN IF NOT EXISTS atelier_id TEXT;
+ALTER TABLE public.profiles ADD COLUMN IF NOT EXISTS email TEXT;
+ALTER TABLE public.profiles ADD COLUMN IF NOT EXISTS username TEXT;
+ALTER TABLE public.profiles ADD COLUMN IF NOT EXISTS name TEXT;
+ALTER TABLE public.profiles ADD COLUMN IF NOT EXISTS phone TEXT;
+ALTER TABLE public.profiles ADD COLUMN IF NOT EXISTS role TEXT NOT NULL DEFAULT 'admin';
+ALTER TABLE public.profiles ADD COLUMN IF NOT EXISTS role_label TEXT;
+ALTER TABLE public.profiles ADD COLUMN IF NOT EXISTS photo_url TEXT;
+ALTER TABLE public.profiles ADD COLUMN IF NOT EXISTS is_owner BOOLEAN NOT NULL DEFAULT false;
+ALTER TABLE public.profiles ADD COLUMN IF NOT EXISTS is_active BOOLEAN NOT NULL DEFAULT true;
+ALTER TABLE public.profiles ADD COLUMN IF NOT EXISTS preferences JSONB NOT NULL DEFAULT '{"theme":"light","language":"pt-BR"}'::jsonb;
+
+CREATE INDEX IF NOT EXISTS idx_profiles_tenant_id ON public.profiles(tenant_id);
+
+-- 3. Ateliês Operacionais
+CREATE TABLE IF NOT EXISTS public.ateliers (
+  id TEXT PRIMARY KEY DEFAULT ('atl_' || replace(gen_random_uuid()::text, '-', '')),
+  tenant_id TEXT NOT NULL REFERENCES public.tenants(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  code TEXT NOT NULL,
+  address TEXT,
+  phone TEXT,
+  is_active BOOLEAN NOT NULL DEFAULT true,
+  notes TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+
+-- Garantia de compatibilidade caso alguma tabela já existisse sem tenant_id
+DO $$
+DECLARE
+  t TEXT;
+BEGIN
+  FOREACH t IN ARRAY ARRAY[
+    'ateliers','subscriptions','billing_invoices','clients','inventory_items',
+    'products','quotes','orders','financial_transactions','payment_charges','audit_logs'
+  ] LOOP
+    IF to_regclass('public.' || t) IS NOT NULL THEN
+      EXECUTE format('ALTER TABLE public.%I ADD COLUMN IF NOT EXISTS tenant_id TEXT REFERENCES public.tenants(id) ON DELETE CASCADE', t);
+    END IF;
+  END LOOP;
+END $$;
+
+CREATE INDEX IF NOT EXISTS idx_ateliers_tenant_id ON public.ateliers(tenant_id);
+
+-- 4. Assinaturas (Integração Stripe + Controle de Ciclos)
+CREATE TABLE IF NOT EXISTS public.subscriptions (
+  id TEXT PRIMARY KEY DEFAULT ('sub_' || replace(gen_random_uuid()::text, '-', '')),
+  tenant_id TEXT NOT NULL UNIQUE REFERENCES public.tenants(id) ON DELETE CASCADE,
+  plan_id TEXT NOT NULL DEFAULT 'basic',
+  status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'trialing', 'past_due', 'canceled', 'expired')),
+  billing_cycle TEXT NOT NULL DEFAULT 'monthly' CHECK (billing_cycle IN ('monthly', 'quarterly', 'semiannual', 'annual')),
+  price_brl NUMERIC(12, 2) NOT NULL DEFAULT 49.90,
+  stripe_customer_id TEXT UNIQUE,
+  stripe_subscription_id TEXT UNIQUE,
+  stripe_price_id TEXT,
+  current_period_start TIMESTAMPTZ NOT NULL DEFAULT now(),
+  current_period_end TIMESTAMPTZ NOT NULL DEFAULT (now() + interval '30 days'),
+  cancel_at_period_end BOOLEAN NOT NULL DEFAULT false,
+  canceled_at TIMESTAMPTZ,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS idx_subscriptions_stripe_customer ON public.subscriptions(stripe_customer_id);
+
+-- 5. Faturas de Assinatura
+CREATE TABLE IF NOT EXISTS public.billing_invoices (
+  id TEXT PRIMARY KEY DEFAULT ('inv_' || replace(gen_random_uuid()::text, '-', '')),
+  tenant_id TEXT NOT NULL REFERENCES public.tenants(id) ON DELETE CASCADE,
+  subscription_id TEXT REFERENCES public.subscriptions(id) ON DELETE SET NULL,
+  invoice_number TEXT NOT NULL,
+  amount_brl NUMERIC(12, 2) NOT NULL,
+  status TEXT NOT NULL DEFAULT 'paid' CHECK (status IN ('paid', 'open', 'void', 'uncollectible')),
+  billing_cycle TEXT NOT NULL DEFAULT 'monthly',
+  stripe_invoice_id TEXT UNIQUE,
+  hosted_invoice_url TEXT,
+  issued_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS idx_billing_invoices_tenant_id ON public.billing_invoices(tenant_id);
+
+-- 6. Clientes (CRM)
+CREATE TABLE IF NOT EXISTS public.clients (
+  id TEXT PRIMARY KEY DEFAULT ('cli_' || replace(gen_random_uuid()::text, '-', '')),
+  tenant_id TEXT NOT NULL REFERENCES public.tenants(id) ON DELETE CASCADE,
+  type TEXT NOT NULL DEFAULT 'PF' CHECK (type IN ('PF', 'PJ')),
+  name TEXT NOT NULL,
+  document TEXT,
+  email TEXT,
+  phone TEXT,
+  whatsapp TEXT,
+  address JSONB NOT NULL DEFAULT '{}'::jsonb,
+  notes TEXT,
+  is_deleted BOOLEAN NOT NULL DEFAULT false,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS idx_clients_tenant_id ON public.clients(tenant_id);
+
+-- 7. Estoque de Insumos
+CREATE TABLE IF NOT EXISTS public.inventory_items (
+  id TEXT PRIMARY KEY DEFAULT ('mat_' || replace(gen_random_uuid()::text, '-', '')),
+  tenant_id TEXT NOT NULL REFERENCES public.tenants(id) ON DELETE CASCADE,
+  code TEXT,
+  name TEXT NOT NULL,
+  category TEXT NOT NULL,
+  supplier TEXT,
+  unit TEXT NOT NULL DEFAULT 'unidade',
+  quantity NUMERIC(14, 4) NOT NULL DEFAULT 0,
+  min_quantity NUMERIC(14, 4) NOT NULL DEFAULT 0,
+  unit_value NUMERIC(12, 4) NOT NULL DEFAULT 0,
+  calc_method TEXT NOT NULL DEFAULT 'fixed',
+  status TEXT NOT NULL DEFAULT 'active',
+  is_deleted BOOLEAN NOT NULL DEFAULT false,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS idx_inventory_tenant_id ON public.inventory_items(tenant_id);
+
+-- 8. Catálogo de Produtos (Ficha Técnica / BOM)
+CREATE TABLE IF NOT EXISTS public.products (
+  id TEXT PRIMARY KEY DEFAULT ('prd_' || replace(gen_random_uuid()::text, '-', '')),
+  tenant_id TEXT NOT NULL REFERENCES public.tenants(id) ON DELETE CASCADE,
+  sku TEXT,
+  name TEXT NOT NULL,
+  category TEXT NOT NULL,
+  description TEXT,
+  production_time_min INTEGER NOT NULL DEFAULT 30,
+  final_weight_g NUMERIC(10, 2) NOT NULL DEFAULT 0,
+  selling_price NUMERIC(12, 2) NOT NULL DEFAULT 0,
+  composition JSONB NOT NULL DEFAULT '[]'::jsonb,
+  status TEXT NOT NULL DEFAULT 'active',
+  is_deleted BOOLEAN NOT NULL DEFAULT false,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS idx_products_tenant_id ON public.products(tenant_id);
+
+-- 9. Orçamentos
+CREATE TABLE IF NOT EXISTS public.quotes (
+  id TEXT PRIMARY KEY DEFAULT ('quo_' || replace(gen_random_uuid()::text, '-', '')),
+  tenant_id TEXT NOT NULL REFERENCES public.tenants(id) ON DELETE CASCADE,
+  client_id TEXT REFERENCES public.clients(id) ON DELETE SET NULL,
+  client_name TEXT NOT NULL,
+  items JSONB NOT NULL DEFAULT '[]'::jsonb,
+  subtotal NUMERIC(12, 2) NOT NULL DEFAULT 0,
+  discount NUMERIC(12, 2) NOT NULL DEFAULT 0,
+  shipping NUMERIC(12, 2) NOT NULL DEFAULT 0,
+  total NUMERIC(12, 2) NOT NULL DEFAULT 0,
+  status TEXT NOT NULL DEFAULT 'pending',
+  is_deleted BOOLEAN NOT NULL DEFAULT false,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS idx_quotes_tenant_id ON public.quotes(tenant_id);
+
+-- 10. Pedidos de Venda & Chão de Fábrica (Kanban @dnd-kit)
+CREATE TABLE IF NOT EXISTS public.orders (
+  id TEXT PRIMARY KEY DEFAULT ('ord_' || replace(gen_random_uuid()::text, '-', '')),
+  tenant_id TEXT NOT NULL REFERENCES public.tenants(id) ON DELETE CASCADE,
+  order_number TEXT NOT NULL,
+  client_id TEXT REFERENCES public.clients(id) ON DELETE SET NULL,
+  client_name TEXT NOT NULL,
+  items JSONB NOT NULL DEFAULT '[]'::jsonb,
+  total_value NUMERIC(12, 2) NOT NULL DEFAULT 0,
+  status TEXT NOT NULL DEFAULT 'received',
+  priority TEXT NOT NULL DEFAULT 'Média' CHECK (priority IN ('Baixa', 'Média', 'Alta', 'Urgente')),
+  responsible TEXT,
+  due_date DATE,
+  timeline JSONB NOT NULL DEFAULT '[]'::jsonb,
+  is_archived BOOLEAN NOT NULL DEFAULT false,
+  archived_at TIMESTAMPTZ,
+  is_cancelled BOOLEAN NOT NULL DEFAULT false,
+  is_deleted BOOLEAN NOT NULL DEFAULT false,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS idx_orders_tenant_status ON public.orders(tenant_id, status);
+
+-- 11. Movimentações Financeiras, Contas a Pagar/Receber & Cobranças Gateway
+CREATE TABLE IF NOT EXISTS public.financial_transactions (
+  id TEXT PRIMARY KEY DEFAULT ('fin_' || replace(gen_random_uuid()::text, '-', '')),
+  tenant_id TEXT NOT NULL REFERENCES public.tenants(id) ON DELETE CASCADE,
+  type TEXT NOT NULL CHECK (type IN ('income', 'expense')),
+  category TEXT NOT NULL,
+  contact_name TEXT,
+  value NUMERIC(12, 2) NOT NULL,
+  occurred_on DATE NOT NULL DEFAULT CURRENT_DATE,
+  payment_method TEXT,
+  notes TEXT,
+  is_deleted BOOLEAN NOT NULL DEFAULT false,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS idx_financial_tenant_date ON public.financial_transactions(tenant_id, occurred_on);
+
+CREATE TABLE IF NOT EXISTS public.payment_charges (
+  id TEXT PRIMARY KEY DEFAULT ('chg_' || replace(gen_random_uuid()::text, '-', '')),
+  tenant_id TEXT NOT NULL REFERENCES public.tenants(id) ON DELETE CASCADE,
+  order_id TEXT REFERENCES public.orders(id) ON DELETE SET NULL,
+  customer_name TEXT NOT NULL,
+  customer_document TEXT,
+  amount NUMERIC(12, 2) NOT NULL,
+  method TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'pending',
+  provider TEXT NOT NULL DEFAULT 'stripe',
+  external_session_id TEXT UNIQUE,
+  idempotency_key TEXT UNIQUE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS idx_payment_charges_tenant_id ON public.payment_charges(tenant_id);
+
+-- 12. Trilha de Auditoria
+CREATE TABLE IF NOT EXISTS public.audit_logs (
+  id TEXT PRIMARY KEY DEFAULT ('log_' || replace(gen_random_uuid()::text, '-', '')),
+  tenant_id TEXT NOT NULL REFERENCES public.tenants(id) ON DELETE CASCADE,
+  actor_email TEXT NOT NULL,
+  action TEXT NOT NULL,
+  details TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS idx_audit_logs_tenant_id ON public.audit_logs(tenant_id);
+
+
+-- =============================================================================
+-- Ateliê Sagrado ERP - Row Level Security (RLS) & Provisionamento Automático
+-- Garante isolamento estrito multi-tenant no PostgreSQL (Supabase)
+-- =============================================================================
+
+-- Funções auxiliares de contexto do usuário autenticado
+CREATE OR REPLACE FUNCTION public.current_user_tenant_id()
+RETURNS TEXT
+LANGUAGE SQL
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+  SELECT tenant_id FROM public.profiles WHERE id = auth.uid() LIMIT 1;
+$$;
+
+CREATE OR REPLACE FUNCTION public.is_current_user_admin()
+RETURNS BOOLEAN
+LANGUAGE SQL
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+  SELECT EXISTS (
+    SELECT 1 FROM public.profiles
+    WHERE id = auth.uid() AND role = 'admin' AND is_active = true
+  );
+$$;
+
+-- Trigger para provisionar Tenant + Profile + Assinatura no cadastro via Supabase Auth
+CREATE OR REPLACE FUNCTION public.handle_new_auth_user()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_tenant_id TEXT;
+  v_company_name TEXT;
+  v_slug TEXT;
+BEGIN
+  v_company_name := COALESCE(NEW.raw_user_meta_data->>'company_name', split_part(NEW.email, '@', 1) || ' Ateliê');
+  v_slug := regexp_replace(lower(v_company_name), '[^a-z0-9]+', '-', 'g') || '-' || substr(replace(NEW.id::text, '-', ''), 1, 6);
+  v_tenant_id := COALESCE(NEW.raw_user_meta_data->>'tenant_id', 'tenant_' || substr(replace(NEW.id::text, '-', ''), 1, 16));
+
+  INSERT INTO public.tenants (id, name, slug, email, owner_id, plan_id, status)
+  VALUES (
+    v_tenant_id,
+    v_company_name,
+    v_slug,
+    NEW.email,
+    NEW.id,
+    COALESCE(NEW.raw_user_meta_data->>'plan_id', 'basic'),
+    'active'
+  )
+  ON CONFLICT (id) DO NOTHING;
+
+  INSERT INTO public.profiles (id, tenant_id, email, name, role, role_label, is_owner)
+  VALUES (
+    NEW.id,
+    v_tenant_id,
+    NEW.email,
+    COALESCE(NEW.raw_user_meta_data->>'name', split_part(NEW.email, '@', 1)),
+    COALESCE(NEW.raw_user_meta_data->>'role', 'admin'),
+    'Administrador Titular',
+    true
+  )
+  ON CONFLICT (id) DO NOTHING;
+
+  INSERT INTO public.subscriptions (tenant_id, plan_id, status, billing_cycle, price_brl)
+  VALUES (v_tenant_id, 'basic', 'trialing', 'monthly', 49.90)
+  ON CONFLICT (tenant_id) DO NOTHING;
+
+  RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS on_auth_user_created ON auth.users;
+CREATE TRIGGER on_auth_user_created
+  AFTER INSERT ON auth.users
+  FOR EACH ROW EXECUTE FUNCTION public.handle_new_auth_user();
+
+-- Habilitar RLS em todas as tabelas
+ALTER TABLE public.tenants ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.profiles ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.ateliers ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.subscriptions ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.billing_invoices ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.clients ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.inventory_items ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.products ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.quotes ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.orders ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.financial_transactions ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.payment_charges ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.audit_logs ENABLE ROW LEVEL SECURITY;
+
+-- Políticas de Isolamento Multi-Tenant
+DROP POLICY IF EXISTS "tenants_select_own" ON public.tenants;
+CREATE POLICY "tenants_select_own" ON public.tenants
+  FOR SELECT USING (id = public.current_user_tenant_id());
+
+DROP POLICY IF EXISTS "tenants_update_admin" ON public.tenants;
+CREATE POLICY "tenants_update_admin" ON public.tenants
+  FOR UPDATE USING (id = public.current_user_tenant_id() AND public.is_current_user_admin());
+
+DROP POLICY IF EXISTS "profiles_select_tenant" ON public.profiles;
+CREATE POLICY "profiles_select_tenant" ON public.profiles
+  FOR SELECT USING (tenant_id = public.current_user_tenant_id());
+
+DROP POLICY IF EXISTS "profiles_update_self_or_admin" ON public.profiles;
+CREATE POLICY "profiles_update_self_or_admin" ON public.profiles
+  FOR UPDATE USING (id = auth.uid() OR (tenant_id = public.current_user_tenant_id() AND public.is_current_user_admin()));
+
+DROP POLICY IF EXISTS "ateliers_tenant_isolation" ON public.ateliers;
+CREATE POLICY "ateliers_tenant_isolation" ON public.ateliers
+  FOR ALL USING (tenant_id = public.current_user_tenant_id())
+  WITH CHECK (tenant_id = public.current_user_tenant_id());
+
+DROP POLICY IF EXISTS "subscriptions_select_tenant" ON public.subscriptions;
+CREATE POLICY "subscriptions_select_tenant" ON public.subscriptions
+  FOR SELECT USING (tenant_id = public.current_user_tenant_id());
+
+DROP POLICY IF EXISTS "billing_invoices_select_tenant" ON public.billing_invoices;
+CREATE POLICY "billing_invoices_select_tenant" ON public.billing_invoices
+  FOR SELECT USING (tenant_id = public.current_user_tenant_id());
+
+DROP POLICY IF EXISTS "clients_tenant_isolation" ON public.clients;
+CREATE POLICY "clients_tenant_isolation" ON public.clients
+  FOR ALL USING (tenant_id = public.current_user_tenant_id())
+  WITH CHECK (tenant_id = public.current_user_tenant_id());
+
+DROP POLICY IF EXISTS "inventory_tenant_isolation" ON public.inventory_items;
+CREATE POLICY "inventory_tenant_isolation" ON public.inventory_items
+  FOR ALL USING (tenant_id = public.current_user_tenant_id())
+  WITH CHECK (tenant_id = public.current_user_tenant_id());
+
+DROP POLICY IF EXISTS "products_tenant_isolation" ON public.products;
+CREATE POLICY "products_tenant_isolation" ON public.products
+  FOR ALL USING (tenant_id = public.current_user_tenant_id())
+  WITH CHECK (tenant_id = public.current_user_tenant_id());
+
+DROP POLICY IF EXISTS "quotes_tenant_isolation" ON public.quotes;
+CREATE POLICY "quotes_tenant_isolation" ON public.quotes
+  FOR ALL USING (tenant_id = public.current_user_tenant_id())
+  WITH CHECK (tenant_id = public.current_user_tenant_id());
+
+DROP POLICY IF EXISTS "orders_tenant_isolation" ON public.orders;
+CREATE POLICY "orders_tenant_isolation" ON public.orders
+  FOR ALL USING (tenant_id = public.current_user_tenant_id())
+  WITH CHECK (tenant_id = public.current_user_tenant_id());
+
+DROP POLICY IF EXISTS "financial_tenant_isolation" ON public.financial_transactions;
+CREATE POLICY "financial_tenant_isolation" ON public.financial_transactions
+  FOR ALL USING (tenant_id = public.current_user_tenant_id())
+  WITH CHECK (tenant_id = public.current_user_tenant_id());
+
+DROP POLICY IF EXISTS "payment_charges_tenant_isolation" ON public.payment_charges;
+CREATE POLICY "payment_charges_tenant_isolation" ON public.payment_charges
+  FOR ALL USING (tenant_id = public.current_user_tenant_id())
+  WITH CHECK (tenant_id = public.current_user_tenant_id());
+
+DROP POLICY IF EXISTS "audit_logs_select_tenant" ON public.audit_logs;
+CREATE POLICY "audit_logs_select_tenant" ON public.audit_logs
+  FOR SELECT USING (tenant_id = public.current_user_tenant_id());
+
+DROP POLICY IF EXISTS "audit_logs_insert_tenant" ON public.audit_logs;
+CREATE POLICY "audit_logs_insert_tenant" ON public.audit_logs
+  FOR INSERT WITH CHECK (tenant_id = public.current_user_tenant_id());
+
+
+-- =============================================================================
+-- MIRADO — ERP & Ateliê Católico
+-- Migration 003: Upgrades de Segurança, Convites, Storage & 2FA
+-- Adaptado das melhores práticas do projeto de referência dashboard-white-main
+-- =============================================================================
+
+-- 1. Perfil: idioma, caminho de foto protegido (gravado apenas pelo servidor)
+ALTER TABLE public.profiles
+  ADD COLUMN IF NOT EXISTS language TEXT NOT NULL DEFAULT 'pt'
+    CHECK (language IN ('pt', 'en', 'es')),
+  ADD COLUMN IF NOT EXISTS avatar_path TEXT;
+
+-- 2. Orçamentos: token seguro para compartilhamento público controlado
+ALTER TABLE public.quotes
+  ADD COLUMN IF NOT EXISTS share_token TEXT UNIQUE
+    CHECK (share_token IS NULL OR length(share_token) >= 32);
+
+-- 3. Convites de Equipe Multi-Tenant (token armazenado apenas como hash SHA-256)
+CREATE TABLE IF NOT EXISTS public.invitations (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  tenant_id TEXT NOT NULL REFERENCES public.tenants(id) ON DELETE CASCADE,
+  atelier_id TEXT,
+  email TEXT NOT NULL,
+  role TEXT NOT NULL DEFAULT 'viewer'
+    CHECK (role IN ('admin', 'manager', 'seller', 'artisan', 'stockist', 'viewer')),
+  token_hash TEXT NOT NULL UNIQUE,
+  invited_by UUID REFERENCES public.profiles(id) ON DELETE SET NULL,
+  expires_at TIMESTAMPTZ NOT NULL DEFAULT (now() + interval '7 days'),
+  accepted_at TIMESTAMPTZ,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS idx_invitations_tenant_id ON public.invitations(tenant_id);
+CREATE INDEX IF NOT EXISTS idx_invitations_email ON public.invitations(lower(email));
+
+ALTER TABLE public.invitations ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "invitations_admin_manage" ON public.invitations;
+CREATE POLICY "invitations_admin_manage" ON public.invitations
+  FOR ALL
+  USING (tenant_id = public.current_user_tenant_id() AND public.is_current_user_admin())
+  WITH CHECK (tenant_id = public.current_user_tenant_id() AND public.is_current_user_admin());
+
+-- 4. Função auxiliar de verificação em duas etapas (MFA / 2FA)
+CREATE OR REPLACE FUNCTION public.second_step_ok()
+RETURNS BOOLEAN
+LANGUAGE SQL
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+  SELECT COALESCE(auth.jwt()->>'aal', 'aal1') = 'aal2'
+    OR NOT EXISTS (
+      SELECT 1 FROM auth.mfa_factors
+      WHERE user_id = auth.uid() AND status = 'verified'
+    );
+$$;
+
+REVOKE EXECUTE ON FUNCTION public.second_step_ok() FROM public;
+GRANT EXECUTE ON FUNCTION public.second_step_ok() TO authenticated, service_role;
+
+-- 5. Buckets de Storage do Supabase (privados, isolados por tenant_id/...)
+INSERT INTO storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+VALUES
+  ('mirado-fotos', 'mirado-fotos', false, 2097152, ARRAY['image/webp', 'image/png', 'image/jpeg']),
+  ('mirado-documentos', 'mirado-documentos', false, 10485760, ARRAY['application/pdf', 'image/png', 'image/jpeg']),
+  ('mirado-studio', 'mirado-studio', false, 15728640, ARRAY['model/gltf-binary', 'image/webp', 'image/png', 'image/jpeg'])
+ON CONFLICT (id) DO NOTHING;
+
+-- Políticas de Storage por prefixo <tenant_id>/...
+DROP POLICY IF EXISTS "mirado_storage_read_tenant" ON storage.objects;
+CREATE POLICY "mirado_storage_read_tenant" ON storage.objects
+  FOR SELECT TO authenticated
+  USING (
+    bucket_id IN ('mirado-fotos', 'mirado-documentos', 'mirado-studio')
+    AND (storage.foldername(name))[1] = public.current_user_tenant_id()
+    AND public.second_step_ok()
+  );
+
+DROP POLICY IF EXISTS "mirado_storage_write_tenant" ON storage.objects;
+CREATE POLICY "mirado_storage_write_tenant" ON storage.objects
+  FOR INSERT TO authenticated
+  WITH CHECK (
+    bucket_id IN ('mirado-fotos', 'mirado-documentos', 'mirado-studio')
+    AND (storage.foldername(name))[1] = public.current_user_tenant_id()
+    AND public.second_step_ok()
+  );
+
+DROP POLICY IF EXISTS "mirado_storage_delete_tenant" ON storage.objects;
+CREATE POLICY "mirado_storage_delete_tenant" ON storage.objects
+  FOR DELETE TO authenticated
+  USING (
+    bucket_id IN ('mirado-fotos', 'mirado-documentos', 'mirado-studio')
+    AND (storage.foldername(name))[1] = public.current_user_tenant_id()
+    AND public.is_current_user_admin()
+    AND public.second_step_ok()
+  );
+
+-- 6. Atualização de cor padrão para novos tenants MIRADO (Cobalt)
+ALTER TABLE public.tenants
+  ALTER COLUMN primary_color SET DEFAULT '#2D5BE3';

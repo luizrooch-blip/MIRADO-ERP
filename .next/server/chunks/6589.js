@@ -1,0 +1,1 @@
+"use strict";exports.id=6589,exports.ids=[6589],exports.modules={46589:(t,r,s)=>{s.r(r),s.d(r,{StudioVirtualApp:()=>e});let e=(0,s(68570).createProxy)(String.raw`C:\Users\aline\Downloads\remix-ateliê-sagrado-erp\src\components\studio\StudioVirtualApp.tsx#StudioVirtualApp`)}};

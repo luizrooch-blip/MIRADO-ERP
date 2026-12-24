@@ -1,0 +1,115 @@
+@import "tailwindcss";
+@import "@fontsource-variable/inter/opsz.css";
+@import "./tokens.css";
+
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
+/* Menu lateral recolhido: só os ícones. */
+@custom-variant curto (html[data-menu="curto"] [data-rail] &);
+html[data-menu="curto"] { --sidebar: 70px; }
+
+@layer base {
+  * { border-color: var(--c-border); }
+  html { background: var(--c-bg); color: var(--c-text); font-family: var(--font-sans); -webkit-font-smoothing: antialiased; }
+  /* O fundo prateado fica parado atrás de tudo. */
+  body::before { content: ""; position: fixed; inset: 0; z-index: -2; background: var(--glass-scene); pointer-events: none; }
+  .cenario { position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; }
+  .cenario i { position: absolute; aspect-ratio: 1; border-radius: 50%; border: 1px solid var(--glass-arc-edge); background: linear-gradient(200deg, var(--glass-arc), transparent 62%); animation: deriva 60s ease-in-out infinite alternate; }
+  .cenario i:nth-child(1) { left: 40vw; top: -23vw; width: 45vw; background: linear-gradient(90deg, transparent 50%, var(--glass-arc)); border-color: transparent var(--glass-arc-edge) transparent transparent; }
+  .cenario i:nth-child(2) { left: 56vw; top: 16vw; width: 68vw; animation-duration: 74s; animation-delay: -20s; }
+  .cenario i:nth-child(3) { left: -34vw; top: 43vw; width: 72vw; animation-duration: 88s; animation-delay: -50s; }
+  body { font-size: 0.8125rem; line-height: 1.1875rem; overflow-wrap: anywhere; }
+  table { overflow-wrap: normal; }
+  h1, h2, h3 { text-wrap: balance; }
+  button:not(:disabled), [role="button"], select, summary { cursor: pointer; }
+  :focus-visible { outline: 2px solid var(--c-accent); outline-offset: 2px; }
+  ::selection { background: var(--c-accent); color: var(--c-on-accent); }
+}
+
+/* Títulos e números grandes: letras mais juntas. */
+@utility wide { letter-spacing: -0.04em; }
+
+/* Cartões de vidro. O branco é o comum; o claro deixa a prata do fundo aparecer; o preto é o destaque. */
+@utility vidro { background: var(--glass-card); border: 1px solid var(--glass-edge); box-shadow: var(--glass-shadow); }
+@utility vidro-claro { background: var(--glass-clear); border: 1px solid var(--glass-edge); box-shadow: var(--glass-shadow); }
+@utility vidro-linha { background: var(--glass-row); border: 1px solid var(--glass-edge); }
+@utility preto { background: var(--glass-black); color: var(--c-on-inverse); box-shadow: var(--glass-shadow), inset 0 1px 0 rgb(128 128 128 / 0.35); }
+
+/* Letreiro miúdo acima dos títulos. */
+@utility letreiro { font-size: var(--text-2xs); line-height: 1rem; font-weight: 500; letter-spacing: 0.12em; text-transform: uppercase; }
+
+/* Moldura de vidro em volta da tela inteira. */
+@utility quadro {
+  position: relative;
+  margin: 20px;
+  min-height: calc(100dvh - 40px);
+  border-radius: var(--radius-xl);
+  border: 1px solid var(--glass-edge);
+  box-shadow: inset 0 0 0 8px var(--glass-ring);
+  &::after { content: ""; position: absolute; inset: 8px; border-radius: 31px; border: 1px solid var(--glass-edge); opacity: 0.6; pointer-events: none; }
+}
+
+/* A peça de vidro do Início: sombra no chão e, sem placa de vídeo, um desenho parado. */
+.escultura-sombra { position: absolute; left: 21%; right: 21%; bottom: 3%; height: 9%; border-radius: 50%; background: rgb(0 0 0 / 0.5); filter: blur(14px); animation: sombra 7s ease-in-out infinite alternate; }
+[data-theme="dark"] .escultura-sombra { background: rgb(0 0 0 / 0.85); }
+.escultura-parada { position: absolute; inset: 14% 16%; border-radius: 58% 42% 46% 54% / 52% 44% 56% 48%; background: radial-gradient(circle at 66% 30%, rgb(255 255 255 / 0.95) 0 4%, transparent 16%), radial-gradient(circle at 40% 92%, rgb(255 255 255 / 0.8), transparent 46%), linear-gradient(168deg, #6d6d6d, #b9b9b9 46%, #e9e9e9); box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.35), inset 0 -10px 22px rgb(255 255 255 / 0.6); }
+[data-theme="dark"] .escultura-parada { background: radial-gradient(circle at 66% 30%, rgb(255 255 255 / 0.7) 0 3%, transparent 14%), linear-gradient(168deg, #1b1b1c, #333334 50%, #555556); }
+
+/* Faixas fixas (topo e caixa de conversa): embaçam o que passa por trás e somem aos poucos, sem emenda. */
+@utility embacado {
+  --lado: to bottom;
+  isolation: isolate;
+  &::before { content: ""; position: absolute; inset: 0 0 0 var(--recuo, 0px); z-index: -1; pointer-events: none; background: color-mix(in srgb, var(--c-bg) 72%, transparent); backdrop-filter: blur(20px); mask: linear-gradient(var(--lado), black 60%, transparent), linear-gradient(to right, transparent, black var(--beira, 0px), black calc(100% - var(--beira, 0px)), transparent); mask-composite: intersect; }
+}
+@utility embacado-cima { --lado: to top; --beira: 1rem; &::before { background: none; } }
+
+/* Só o que se pode clicar tem relevo: levantado em repouso, afundado ao apertar. */
+@utility raised {
+  background: var(--c-surface);
+  box-shadow: 0 0 0 1px var(--glass-edge), var(--shadow-raised);
+  &:hover { box-shadow: 0 0 0 1px var(--c-border-input), var(--shadow-raised); }
+  &:active { box-shadow: 0 0 0 1px var(--c-border-input), var(--shadow-pressed); }
+}
+
+@keyframes rise { from { opacity: 0; transform: translateY(14px); } }
+@keyframes chega { from { opacity: 0.76; transform: translateY(7px); } }
+@keyframes pop { from { opacity: 0; transform: translateY(6px); } }
+@keyframes slide { from { transform: translateX(100%); } }
+@keyframes slide-left { from { transform: translateX(-100%); } }
+@keyframes deriva { to { transform: translate3d(-5vw, 3vw, 0) scale(1.06); } }
+@keyframes sombra { to { transform: scale(0.86, 0.9); opacity: 0.75; } }
+@keyframes cresce-x { from { transform: scaleX(0); } }
+@keyframes cresce-y { from { transform: scaleY(0); } }
+@keyframes revela { from { clip-path: inset(-20px 100% -20px 0); } to { clip-path: inset(-20px -20px -20px 0); } }
+@keyframes risca { from { stroke-dasharray: 0 100; } }
+@keyframes fade { from { opacity: 0; } }
+@keyframes breathe { 50% { opacity: 0.45; } }
+
+/* Menu: fundo leve ao passar o mouse, encolhe um pouco ao apertar, e o ícone do item aceso fica cheio. */
+.item-menu { transition: background-color 0.3s ease-out, color 0.3s ease-out, transform 0.2s ease-out; }
+.item-menu:hover { background: rgb(0 0 0 / 0.04); }
+[data-theme="dark"] .item-menu:hover { background: rgb(255 255 255 / 0.05); }
+.item-menu:active { transform: scale(0.97); }
+.icone-cheio svg { fill: currentColor; }
+.icone-cheio :is(.lucide-file-text, .lucide-image, .lucide-life-buoy) > :nth-child(n + 2), .icone-cheio .lucide-credit-card > line, .icone-cheio .lucide-settings > circle, .icone-cheio .lucide-book-open > [d^="M12 "] { stroke: var(--c-accent); fill: var(--c-accent); }
+.icone-cheio .lucide-chart-no-axes-column { stroke-width: 3.2; }
+
+/* Cada tela entra em ordem: os blocos sobem um pouco, um depois do outro. */
+#conteudo > *, .em-ordem > * { animation: chega 0.26s cubic-bezier(.22, .75, .24, 1) backwards; }
+.em-ordem > *:nth-child(2) { animation-delay: 0.03s; }
+.em-ordem > *:nth-child(3) { animation-delay: 0.06s; }
+.em-ordem > *:nth-child(n + 4) { animation-delay: 0.09s; }
+#conteudo > .em-ordem { animation: none; }
+/* Os gráficos se desenham quando aparecem na tela. */
+.cresce-x { transform-origin: left; animation: cresce-x 0.8s var(--ease-out) backwards; }
+.cresce-y { transform-origin: bottom; animation: cresce-y 0.8s var(--ease-out) backwards; }
+.revela { animation: revela 1.1s var(--ease-out) backwards; }
+.risca { animation: risca 0.9s var(--ease-out) backwards; }
+.surge { animation: pop 0.5s var(--ease-out) 0.35s backwards; }
+@media (scripting: enabled) and (prefers-reduced-motion: no-preference) {
+  [data-visto="false"] :is(.cresce-x, .cresce-y, .revela, .risca, .surge) { animation-play-state: paused; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, ::before, ::after { animation-duration: 0.01ms !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
+}

@@ -1,0 +1,1482 @@
+<!DOCTYPE html>
+<html lang="pt-BR" class="scroll-smooth">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Ateliê Sagrado ERP — Design System (Architectural Bento)</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Playfair+Display:ital,wght@0,400;0,500;0,600;0,700;1,400;1,600&family=JetBrains+Mono:wght@400;500;600;700&display=swap"
+    rel="stylesheet"
+  />
+  <script>
+    (function () {
+      try {
+        var saved = localStorage.getItem('ds_theme');
+        if (saved === 'dark') {
+          document.documentElement.classList.add('dark');
+          document.documentElement.style.colorScheme = 'dark';
+        }
+      } catch (e) {}
+    })();
+  </script>
+  <style>
+    /* =====================================================================
+       EXACT DESIGN TOKENS FROM src/index.css (Architectural Bento System)
+       ===================================================================== */
+    :root {
+      color-scheme: light;
+
+      --font-sans: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+      --font-serif: "Playfair Display", "Georgia", serif;
+
+      --color-cobalt-400: #5B82F2;
+      --color-cobalt-500: #2D5BE3;
+      --color-cobalt-600: #2349BD;
+      --color-cobalt-700: #1B3A97;
+      --color-cobalt-900: #0C1538;
+
+      --color-obsidian-950: #090B10;
+      --color-obsidian-900: #111318;
+      --color-obsidian-800: #181C24;
+      --color-obsidian-700: #222733;
+
+      --color-bento-lavender: #ECE9FE;
+      --color-bento-lavender-strong: #C9BFFC;
+      --color-bento-lime: #E6F6C4;
+      --color-bento-lime-strong: #D6F09E;
+      --color-bento-sky: #EBF2FF;
+      --color-bento-amber: #FEF3C7;
+      --color-bento-rose: #FCE7F3;
+
+      --bg-canvas: #F4F5F8;
+      --fg: #111318;
+      --fg-secondary: #374151;
+      --fg-muted: #647084;
+      --fg-subtle: #94A0B2;
+
+      --surface: #FFFFFF;
+      --surface-elevated: #FFFFFF;
+      --surface-subtle: #F7F8FB;
+      --surface-hover: #EFF1F6;
+
+      --bento-lavender-bg: #EAE6FD;
+      --bento-lavender-border: rgba(109, 91, 227, 0.18);
+      --bento-lavender-ink: #1C1642;
+      --bento-lime-bg: #E6F5C8;
+      --bento-lime-border: rgba(94, 148, 34, 0.18);
+      --bento-lime-ink: #1B2C0A;
+      --bento-sky-bg: #EBF2FF;
+      --bento-sky-border: rgba(45, 91, 227, 0.16);
+      --bento-sky-ink: #0F2357;
+      --bento-obsidian-bg: #111318;
+      --bento-obsidian-fg: #F8FAFC;
+      --bento-obsidian-muted: #A1A9B8;
+
+      --border: rgba(17, 19, 24, 0.08);
+      --border-subtle: rgba(17, 19, 24, 0.05);
+      --border-strong: rgba(17, 19, 24, 0.14);
+      --input-bg: #FFFFFF;
+      --input-border: rgba(17, 19, 24, 0.12);
+
+      --table-header: #F7F8FB;
+      --table-hover: #F5F7FC;
+      --overlay: rgba(11, 15, 25, 0.42);
+
+      --primary: #2D5BE3;
+      --primary-hover: #2349BD;
+      --primary-foreground: #FFFFFF;
+      --primary-rgb: 45, 91, 227;
+      --primary-soft: rgba(45, 91, 227, 0.09);
+      --primary-soft-border: rgba(45, 91, 227, 0.22);
+
+      --secondary: #111318;
+      --secondary-hover: #222733;
+      --secondary-foreground: #FFFFFF;
+      --secondary-soft: rgba(17, 19, 24, 0.07);
+
+      --accent: #10B981;
+      --accent-hover: #059669;
+      --accent-foreground: #FFFFFF;
+      --accent-soft: rgba(16, 185, 129, 0.11);
+
+      --ring: rgba(45, 91, 227, 0.34);
+      --focus-ring: rgba(45, 91, 227, 0.18);
+
+      --success: #059669;
+      --warning: #D97706;
+      --destructive: #DC2626;
+      --info: #0284C7;
+
+      --shadow-xs: 0 1px 2px rgba(17, 19, 24, 0.04);
+      --shadow-card: 0 1px 2px rgba(17, 19, 24, 0.03), 0 6px 20px -8px rgba(17, 19, 24, 0.05);
+      --shadow-card-hover: 0 10px 28px -10px rgba(17, 19, 24, 0.09), 0 2px 6px rgba(17, 19, 24, 0.03);
+      --shadow-elevated: 0 24px 48px -16px rgba(17, 19, 24, 0.16);
+
+      --duration-instant: 120ms;
+      --duration-control: 180ms;
+      --duration-panel: 240ms;
+      --duration-enter: 280ms;
+      --ease-out-subtle: cubic-bezier(0.16, 1, 0.3, 1);
+      --ease-in-out-subtle: cubic-bezier(0.4, 0, 0.2, 1);
+    }
+
+    .dark {
+      color-scheme: dark;
+
+      --bg-canvas: #0C0F16;
+      --fg: #F4F6FA;
+      --fg-secondary: #CBD2DF;
+      --fg-muted: #8E99AD;
+      --fg-subtle: #647084;
+
+      --surface: #131722;
+      --surface-elevated: #181D2B;
+      --surface-subtle: #0F131D;
+      --surface-hover: #1D2333;
+
+      --bento-lavender-bg: rgba(124, 111, 240, 0.16);
+      --bento-lavender-border: rgba(149, 138, 245, 0.28);
+      --bento-lavender-ink: #EDE9FE;
+      --bento-lime-bg: rgba(132, 204, 22, 0.14);
+      --bento-lime-border: rgba(163, 230, 53, 0.26);
+      --bento-lime-ink: #ECFCCB;
+      --bento-sky-bg: rgba(45, 91, 227, 0.18);
+      --bento-sky-border: rgba(91, 130, 242, 0.30);
+      --bento-sky-ink: #DBEAFE;
+      --bento-obsidian-bg: #1B2130;
+      --bento-obsidian-fg: #F8FAFC;
+      --bento-obsidian-muted: #9AA5BA;
+
+      --border: rgba(203, 213, 225, 0.11);
+      --border-subtle: rgba(203, 213, 225, 0.06);
+      --border-strong: rgba(203, 213, 225, 0.20);
+      --input-bg: #0F131D;
+      --input-border: rgba(203, 213, 225, 0.15);
+
+      --table-header: #0F131D;
+      --table-hover: #191F2E;
+      --overlay: rgba(3, 6, 15, 0.72);
+
+      --secondary: #242B3D;
+      --secondary-hover: #2E374D;
+      --secondary-foreground: #F8FAFC;
+      --secondary-soft: rgba(248, 250, 252, 0.08);
+
+      --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.28);
+      --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.32), 0 8px 24px -10px rgba(0, 0, 0, 0.32);
+      --shadow-card-hover: 0 12px 28px -10px rgba(0, 0, 0, 0.45), 0 2px 6px rgba(0, 0, 0, 0.30);
+      --shadow-elevated: 0 26px 54px -14px rgba(0, 0, 0, 0.65);
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+    html { scroll-behavior: smooth; overflow-x: clip; }
+    body {
+      margin: 0;
+      background-color: var(--bg-canvas);
+      color: var(--fg);
+      font-family: var(--font-sans);
+      font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+      -webkit-font-smoothing: antialiased;
+      transition: background-color 200ms ease, color 200ms ease;
+      overflow-x: clip;
+      line-height: 1.5;
+    }
+    h1, h2, h3, h4, p { margin: 0; }
+    a { color: inherit; text-decoration: none; }
+    button, input, select, textarea { font-family: inherit; }
+    code {
+      font-family: var(--font-mono);
+      font-size: 0.8em;
+      padding: 0.12rem 0.35rem;
+      border-radius: 6px;
+      background: var(--surface-hover);
+      color: var(--fg);
+    }
+
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: rgba(100, 116, 139, 0.35); border-radius: 9999px; }
+
+    .container { width: 100%; max-width: 1280px; margin: 0 auto; padding: 0 1.25rem; }
+    @media (min-width: 640px) { .container { padding: 0 1.5rem; } }
+    @media (min-width: 1024px) { .container { padding: 0 2rem; } }
+
+    .ds-section { padding: 5rem 0; border-top: 1px solid var(--border); scroll-margin-top: 64px; }
+    .ds-section-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 1rem; margin-bottom: 2.25rem; }
+    .ds-kicker { font-size: 0.75rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.14em; color: var(--primary); display: block; margin-bottom: 0.375rem; }
+    .ds-title { font-size: clamp(1.5rem, 2.8vw, 2.125rem); font-weight: 700; letter-spacing: -0.025em; line-height: 1.18; color: var(--fg); }
+    .ds-subtitle { font-size: 0.875rem; color: var(--fg-muted); max-width: 680px; margin-top: 0.45rem; line-height: 1.6; }
+    .ds-subhead { font-size: 0.75rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; color: var(--fg-muted); margin-bottom: 0.875rem; display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
+    .ds-mono-tag { font-family: var(--font-mono); font-variant-numeric: tabular-nums; font-size: 0.6875rem; font-weight: 600; color: var(--fg-muted); background: var(--surface-subtle); border: 1px solid var(--border); padding: 0.25rem 0.65rem; border-radius: 9999px; white-space: nowrap; }
+    .ds-block { margin-bottom: 1.5rem; }
+    .ds-block:last-child { margin-bottom: 0; }
+
+    /* Textures & Bento Surfaces */
+    .architectural-grid {
+      background-size: 56px 56px;
+      background-image: linear-gradient(to right, rgba(17, 19, 24, 0.035) 1px, transparent 1px), linear-gradient(to bottom, rgba(17, 19, 24, 0.035) 1px, transparent 1px);
+    }
+    .dark .architectural-grid {
+      background-image: linear-gradient(to right, rgba(255, 255, 255, 0.04) 1px, transparent 1px), linear-gradient(to bottom, rgba(255, 255, 255, 0.04) 1px, transparent 1px);
+    }
+    .architectural-grid-dark {
+      background-color: #111318;
+      background-size: 40px 40px;
+      background-image: linear-gradient(to right, rgba(255, 255, 255, 0.06) 1px, transparent 1px), linear-gradient(to bottom, rgba(255, 255, 255, 0.06) 1px, transparent 1px);
+    }
+    .bg-mesh-atelier {
+      background-image: radial-gradient(720px circle at 0% 0%, rgba(var(--primary-rgb), 0.065), transparent 55%), radial-gradient(560px circle at 100% 0%, rgba(124, 111, 240, 0.07), transparent 52%);
+    }
+    .glass-nav {
+      background: color-mix(in srgb, var(--surface-elevated) 88%, transparent);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid var(--border);
+      box-shadow: var(--shadow-elevated);
+    }
+    .bento-lavender { background-color: var(--bento-lavender-bg); border: 1px solid var(--bento-lavender-border); color: var(--bento-lavender-ink); }
+    .bento-lime { background-color: var(--bento-lime-bg); border: 1px solid var(--bento-lime-border); color: var(--bento-lime-ink); }
+    .bento-sky { background-color: var(--bento-sky-bg); border: 1px solid var(--bento-sky-border); color: var(--bento-sky-ink); }
+    .bento-obsidian { background-color: var(--bento-obsidian-bg); border: 1px solid rgba(255, 255, 255, 0.08); color: var(--bento-obsidian-fg); }
+
+    .surface-card { background-color: var(--surface); color: var(--fg); border: 1px solid var(--border); border-radius: 22px; box-shadow: var(--shadow-card); }
+    .erp-card-hover { transition: box-shadow 180ms ease, border-color 180ms ease, transform 180ms cubic-bezier(0.16, 1, 0.3, 1); }
+    .erp-card-hover:hover { border-color: var(--border-strong); box-shadow: var(--shadow-card-hover); transform: translateY(-2px); }
+    .erp-card-hover:active { transform: scale(0.992); }
+
+    /* Flashlight Card */
+    .flashlight-card { position: relative; background: var(--surface); color: var(--fg); border: 1px solid var(--border); border-radius: 22px; box-shadow: var(--shadow-card); overflow: hidden; transition: transform 0.22s var(--ease-out-subtle), border-color 0.22s ease, box-shadow 0.22s ease; }
+    .flashlight-card::before { content: ""; position: absolute; inset: 0; border-radius: inherit; background: radial-gradient(520px circle at var(--mouse-x, 50%) var(--mouse-y, 50%), rgba(var(--primary-rgb), 0.09), transparent 45%); opacity: 0; transition: opacity 0.3s ease; pointer-events: none; z-index: 2; }
+    .flashlight-border { position: absolute; inset: 0; border-radius: inherit; padding: 1px; background: radial-gradient(420px circle at var(--mouse-x, 50%) var(--mouse-y, 50%), rgba(var(--primary-rgb), 0.5), transparent 40%); -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0); -webkit-mask-composite: xor; mask-composite: exclude; opacity: 0; transition: opacity 0.3s ease; pointer-events: none; z-index: 3; }
+    .flashlight-card:hover::before, .flashlight-card:hover .flashlight-border { opacity: 1; }
+
+    /* Animations */
+    @keyframes slideInUp { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: translateY(0); } }
+    .animate-slide-in-up { animation: slideInUp 280ms var(--ease-out-subtle) forwards; }
+    @keyframes shimmerSweep { 0% { transform: translateX(-100%); } 100% { transform: translateX(100%); } }
+    .skeleton-shimmer { position: relative; overflow: hidden; background: var(--surface-hover); border-radius: 10px; }
+    .skeleton-shimmer::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, transparent 0%, rgba(148, 163, 184, 0.28) 50%, transparent 100%); animation: shimmerSweep 1.8s ease-in-out infinite; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .animate-spin { animation: spin 0.9s linear infinite; }
+
+    /* Sticky Top Nav */
+    .top-nav { position: sticky; top: 0; z-index: 50; height: 64px; background: color-mix(in srgb, var(--surface) 90%, transparent); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); border-bottom: 1px solid var(--border); }
+    .top-nav-inner { height: 100%; display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+    .nav-links { display: none; align-items: center; gap: 0.25rem; }
+    @media (min-width: 1024px) { .nav-links { display: flex; } }
+    .nav-links a { font-size: 0.8125rem; font-weight: 500; color: var(--fg-muted); padding: 0.375rem 0.625rem; border-radius: 8px; transition: color 150ms ease, background 150ms ease; white-space: nowrap; }
+    .nav-links a:hover { color: var(--fg); background: var(--surface-hover); }
+    .nav-links a.active { color: var(--primary); background: var(--primary-soft); font-weight: 600; }
+
+    /* BrandMark */
+    .brand-mark { display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; user-select: none; }
+    .brand-mark.xs { width: 28px; height: 28px; border-radius: 8px; }
+    .brand-mark.sm { width: 36px; height: 36px; border-radius: 12px; }
+    .brand-mark.md { width: 40px; height: 40px; border-radius: 12px; }
+    .brand-mark.lg { width: 48px; height: 48px; border-radius: 16px; }
+    .brand-mark.solid { background: var(--primary); color: var(--primary-foreground); border: 1px solid var(--primary); box-shadow: var(--shadow-xs); }
+    .brand-mark.soft { background: var(--primary-soft); color: var(--primary); border: 1px solid var(--primary-soft-border); }
+    .brand-mark.outline { background: var(--surface); color: var(--primary); border: 1px solid var(--border); box-shadow: var(--shadow-xs); }
+
+    /* Buttons */
+    .btn { display: inline-flex; align-items: center; justify-content: center; font-weight: 600; border-radius: 12px; border: 1px solid transparent; cursor: pointer; white-space: nowrap; user-select: none; transition: all 150ms ease; gap: 0.5rem; min-height: 40px; padding: 0.5rem 1rem; font-size: 0.875rem; line-height: 1; }
+    .btn:active:not(:disabled) { transform: scale(0.98); }
+    .btn:disabled { opacity: 0.5; cursor: not-allowed; pointer-events: none; }
+    .btn:focus-visible, .btn.is-focus { outline: none; box-shadow: 0 0 0 3px var(--ring); }
+    .btn-xs { font-size: 11px; padding: 0.25rem 0.625rem; border-radius: 8px; gap: 0.375rem; min-height: 28px; }
+    .btn-sm { font-size: 12px; padding: 0.375rem 0.75rem; border-radius: 8px; gap: 0.375rem; min-height: 32px; }
+    .btn-md { font-size: 13px; padding: 0.5rem 1rem; border-radius: 12px; gap: 0.5rem; min-height: 40px; }
+    .btn-lg { font-size: 14px; padding: 0.625rem 1.25rem; border-radius: 12px; gap: 0.625rem; min-height: 46px; }
+    .btn-icon { width: 36px; height: 36px; min-height: 36px; padding: 0; border-radius: 12px; }
+    .btn-primary { background: var(--primary); color: var(--primary-foreground); box-shadow: var(--shadow-xs); }
+    .btn-primary:hover, .btn-primary.is-hover { background: var(--primary-hover); }
+    .btn-secondary { background: var(--secondary); color: var(--secondary-foreground); box-shadow: var(--shadow-xs); }
+    .btn-secondary:hover, .btn-secondary.is-hover { background: var(--secondary-hover); }
+    .btn-outline { background: var(--surface); color: var(--fg-secondary); border-color: var(--border); box-shadow: var(--shadow-xs); }
+    .btn-outline:hover, .btn-outline.is-hover { background: var(--surface-hover); color: var(--fg); border-color: var(--border-strong); }
+    .btn-ghost { background: transparent; color: var(--fg-muted); }
+    .btn-ghost:hover, .btn-ghost.is-hover { background: var(--surface-hover); color: var(--fg); }
+    .btn-danger { background: #E11D48; color: #FFFFFF; box-shadow: var(--shadow-xs); }
+    .btn-danger:hover { background: #BE123C; }
+    .btn-success { background: var(--accent); color: var(--accent-foreground); box-shadow: var(--shadow-xs); }
+    .btn-success:hover { background: var(--accent-hover); }
+    .btn-gold { background: var(--primary); color: var(--primary-foreground); border-color: var(--primary-soft-border); font-weight: 700; }
+    .btn-subtle { background: var(--primary-soft); color: var(--fg); border-color: var(--primary-soft-border); }
+    .btn.is-active { transform: scale(0.96); }
+
+    /* Badges */
+    .badge { display: inline-flex; align-items: center; border: 1px solid transparent; border-radius: 6px; white-space: nowrap; user-select: none; font-weight: 500; line-height: 1.25; gap: 0.375rem; }
+    .badge.pill { border-radius: 9999px; }
+    .badge-xs { font-size: 10px; padding: 2px 6px; }
+    .badge-sm { font-size: 11px; padding: 2px 8px; }
+    .badge-md { font-size: 12px; padding: 4px 10px; font-weight: 600; }
+    .badge-dot { width: 6px; height: 6px; border-radius: 9999px; flex-shrink: 0; }
+    .badge-neutral { background: var(--surface-subtle); color: var(--fg-secondary); border-color: var(--border); }
+    .badge-neutral .badge-dot { background: var(--fg-muted); }
+    .badge-secondary { background: var(--secondary-soft); color: var(--fg); border-color: var(--border); }
+    .badge-secondary .badge-dot { background: var(--secondary); }
+    .badge-primary, .badge-gold { background: var(--primary-soft); color: var(--primary); border-color: var(--primary-soft-border); }
+    .badge-primary .badge-dot, .badge-gold .badge-dot { background: var(--primary); }
+    .badge-success { background: rgba(16, 185, 129, 0.12); color: #047857; border-color: rgba(16, 185, 129, 0.25); }
+    .dark .badge-success { color: #6EE7B7; }
+    .badge-success .badge-dot { background: #10B981; }
+    .badge-warning { background: rgba(245, 158, 11, 0.12); color: #92400E; border-color: rgba(245, 158, 11, 0.25); }
+    .dark .badge-warning { color: #FCD34D; }
+    .badge-warning .badge-dot { background: #F59E0B; }
+    .badge-danger { background: rgba(244, 63, 94, 0.12); color: #BE123C; border-color: rgba(244, 63, 94, 0.25); }
+    .dark .badge-danger { color: #FDA4AF; }
+    .badge-danger .badge-dot { background: #F43F5E; }
+    .badge-info { background: rgba(14, 165, 233, 0.12); color: #0369A1; border-color: rgba(14, 165, 233, 0.25); }
+    .dark .badge-info { color: #7DD3FC; }
+    .badge-info .badge-dot { background: #0EA5E9; }
+    .badge-purple { background: rgba(168, 85, 247, 0.12); color: #7E22CE; border-color: rgba(168, 85, 247, 0.25); }
+    .dark .badge-purple { color: #D8B4FE; }
+    .badge-purple .badge-dot { background: #A855F7; }
+
+    /* Form Controls */
+    .field { display: flex; flex-direction: column; gap: 0.25rem; width: 100%; }
+    .field-label { font-size: 12px; font-weight: 600; color: var(--fg-secondary); letter-spacing: -0.01em; }
+    .field-input, .field-select, .field-textarea { width: 100%; background: var(--input-bg); color: var(--fg); border: 1px solid var(--input-border); border-radius: 12px; padding: 0.625rem 0.875rem; font-size: 0.875rem; box-shadow: var(--shadow-xs); transition: border-color 150ms ease, box-shadow 150ms ease; }
+    .field-input::placeholder, .field-textarea::placeholder { color: var(--fg-subtle); }
+    .field-input:focus, .field-input.is-focus, .field-select:focus, .field-textarea:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 0 3px var(--focus-ring); }
+    .field-input.is-error { border-color: #FB7185; box-shadow: 0 0 0 3px rgba(244, 63, 94, 0.14); }
+    .field-input.is-success { border-color: #34D399; box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.14); }
+    .field-input:disabled, .field-textarea:disabled { background: var(--surface-subtle); color: var(--fg-subtle); cursor: not-allowed; }
+    .field-helper { font-size: 11px; color: var(--fg-muted); }
+    .field-error { font-size: 11px; color: #E11D48; font-weight: 500; }
+    .field-success { font-size: 11px; color: #059669; font-weight: 500; }
+
+    /* Alerts */
+    .alert { border-radius: 16px; border: 1px solid transparent; padding: 1rem; display: flex; align-items: flex-start; gap: 0.75rem; font-size: 0.875rem; box-shadow: var(--shadow-xs); }
+    .alert-info { background: rgba(14, 165, 233, 0.1); border-color: rgba(14, 165, 233, 0.25); }
+    .alert-info .alert-icon { color: #0284C7; }
+    .alert-success { background: rgba(16, 185, 129, 0.1); border-color: rgba(16, 185, 129, 0.25); }
+    .alert-success .alert-icon { color: #059669; }
+    .alert-warning { background: rgba(245, 158, 11, 0.1); border-color: rgba(245, 158, 11, 0.25); }
+    .alert-warning .alert-icon { color: #D97706; }
+    .alert-error { background: rgba(244, 63, 94, 0.1); border-color: rgba(244, 63, 94, 0.25); }
+    .alert-error .alert-icon { color: #E11D48; }
+    .alert-title { font-weight: 700; color: var(--fg); margin-bottom: 2px; font-size: 0.875rem; }
+    .alert-body { color: var(--fg-secondary); font-size: 0.8125rem; line-height: 1.5; }
+
+    /* Tabs */
+    .tabs-pills { display: inline-flex; background: var(--surface-subtle); padding: 4px; border-radius: 16px; border: 1px solid var(--border); gap: 4px; overflow-x: auto; max-width: 100%; }
+    .tab-pill { display: inline-flex; align-items: center; gap: 6px; padding: 7px 14px; border-radius: 12px; font-size: 13px; font-weight: 500; color: var(--fg-muted); background: transparent; border: none; cursor: pointer; white-space: nowrap; transition: all 150ms ease; }
+    .tab-pill:hover { color: var(--fg); background: var(--surface-hover); }
+    .tab-pill.active { background: var(--secondary); color: var(--secondary-foreground); font-weight: 600; box-shadow: var(--shadow-xs); }
+    .tab-badge { font-size: 10px; font-weight: 700; font-family: var(--font-mono); font-variant-numeric: tabular-nums; padding: 2px 6px; border-radius: 6px; background: var(--surface); color: var(--fg-muted); border: 1px solid var(--border-subtle); }
+    .tab-pill.active .tab-badge { background: rgba(255,255,255,0.2); color: #FFFFFF; border-color: transparent; }
+
+    .tabs-underline { display: flex; gap: 1.5rem; border-bottom: 1px solid var(--border); overflow-x: auto; }
+    .tab-underline { display: inline-flex; align-items: center; gap: 6px; padding: 12px 0; border: none; border-bottom: 2px solid transparent; background: transparent; font-size: 13px; font-weight: 500; color: var(--fg-muted); cursor: pointer; white-space: nowrap; transition: all 150ms ease; }
+    .tab-underline:hover { color: var(--fg); border-bottom-color: var(--border-strong); }
+    .tab-underline.active { color: var(--fg); font-weight: 700; border-bottom-color: var(--primary); }
+
+    /* Tooltip */
+    .tt-wrap { position: relative; display: inline-flex; align-items: center; }
+    .tt-tip { position: absolute; z-index: 40; white-space: nowrap; padding: 4px 10px; background: var(--secondary); color: var(--secondary-foreground); border: 1px solid var(--border); font-size: 11px; font-weight: 500; border-radius: 8px; box-shadow: var(--shadow-card); opacity: 0; pointer-events: none; transition: opacity 150ms ease; }
+    .tt-wrap:hover .tt-tip { opacity: 1; }
+    .tt-top { bottom: 100%; left: 50%; transform: translateX(-50%); margin-bottom: 6px; }
+    .tt-bottom { top: 100%; left: 50%; transform: translateX(-50%); margin-top: 6px; }
+    .tt-left { right: 100%; top: 50%; transform: translateY(-50%); margin-right: 6px; }
+    .tt-right { left: 100%; top: 50%; transform: translateY(-50%); margin-left: 6px; }
+
+    /* Checkbox */
+    .chk-wrap { display: inline-flex; align-items: flex-start; gap: 0.625rem; cursor: pointer; user-select: none; }
+    .chk-box { width: 18px; height: 18px; border-radius: 6px; border: 1px solid var(--input-border); background: var(--input-bg); display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; margin-top: 2px; transition: all 150ms ease; }
+    .chk-box.checked { background: var(--primary); border-color: var(--primary); color: var(--primary-foreground); }
+    .chk-box.error { border-color: #FB7185; }
+    .chk-box.disabled { opacity: 0.5; cursor: not-allowed; }
+
+    /* Typography Spec */
+    .t-h1 { font-size: clamp(2.25rem, 4.5vw, 3.875rem); font-weight: 700; letter-spacing: -0.035em; line-height: 1.06; color: var(--fg); }
+    .t-h2 { font-size: 1.75rem; font-weight: 700; letter-spacing: -0.025em; line-height: 1.2; color: var(--fg); }
+    .t-h3 { font-size: 1.25rem; font-weight: 700; letter-spacing: -0.02em; line-height: 1.3; color: var(--fg); }
+    .t-h4 { font-size: 1rem; font-weight: 700; letter-spacing: -0.015em; line-height: 1.35; color: var(--fg); }
+    .t-bold-l { font-size: 1.125rem; font-weight: 700; line-height: 1.4; color: var(--fg); }
+    .t-bold-m { font-size: 0.875rem; font-weight: 700; line-height: 1.4; color: var(--fg); }
+    .t-bold-s { font-size: 0.75rem; font-weight: 700; line-height: 1.35; color: var(--fg); }
+    .t-paragraph { font-size: 1.0625rem; font-weight: 400; line-height: 1.6; color: var(--fg-secondary); }
+    .t-reg-l { font-size: 0.9375rem; font-weight: 400; line-height: 1.55; color: var(--fg-secondary); }
+    .t-reg-m { font-size: 0.875rem; font-weight: 400; line-height: 1.5; color: var(--fg-muted); }
+    .t-reg-s { font-size: 0.75rem; font-weight: 400; line-height: 1.45; color: var(--fg-muted); }
+    .t-mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; font-size: 1.5rem; font-weight: 700; letter-spacing: -0.02em; color: var(--fg); }
+    .t-serif { font-family: var(--font-serif); font-size: 1.5rem; font-style: italic; font-weight: 600; color: var(--fg); }
+
+    .type-row { display: grid; grid-template-columns: 160px 1fr 120px; align-items: baseline; gap: 1.25rem; padding: 1.25rem 0; border-bottom: 1px solid var(--border-subtle); }
+    @media (max-width: 768px) { .type-row { grid-template-columns: 1fr; gap: 0.375rem; } .type-meta { text-align: left !important; } }
+    .type-name { font-size: 0.75rem; font-weight: 600; color: var(--fg-muted); font-family: var(--font-mono); }
+    .type-meta { text-align: right; font-family: var(--font-mono); font-variant-numeric: tabular-nums; font-size: 0.75rem; color: var(--fg-subtle); white-space: nowrap; }
+
+    /* Grids */
+    .grid-2 { display: grid; grid-template-columns: 1fr; gap: 1rem; }
+    .grid-3 { display: grid; grid-template-columns: 1fr; gap: 1rem; }
+    .grid-4 { display: grid; grid-template-columns: 1fr; gap: 1rem; }
+    .grid-5 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 0.75rem; }
+    @media (min-width: 640px) { .grid-2 { grid-template-columns: repeat(2, 1fr); } .grid-3 { grid-template-columns: repeat(2, 1fr); } .grid-4 { grid-template-columns: repeat(2, 1fr); } .grid-5 { grid-template-columns: repeat(3, 1fr); } }
+    @media (min-width: 1024px) { .grid-3 { grid-template-columns: repeat(3, 1fr); } .grid-4 { grid-template-columns: repeat(4, 1fr); } .grid-5 { grid-template-columns: repeat(5, 1fr); } }
+
+    /* Tables */
+    .table-wrap { overflow-x: auto; border-radius: 22px; border: 1px solid var(--border); background: var(--surface); box-shadow: var(--shadow-card); }
+    table.ds-table { width: 100%; border-collapse: collapse; text-align: left; font-size: 0.8125rem; }
+    table.ds-table th { background: var(--table-header); color: var(--fg-muted); font-size: 0.6875rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; padding: 0.875rem 1rem; border-bottom: 1px solid var(--border); white-space: nowrap; }
+    table.ds-table td { padding: 0.875rem 1rem; border-bottom: 1px solid var(--border-subtle); color: var(--fg-secondary); vertical-align: middle; }
+    table.ds-table tr:last-child td { border-bottom: none; }
+    table.ds-table tbody tr:hover { background: var(--table-hover); }
+
+    /* Hero App Window */
+    .hero-window { margin-top: 3rem; border-radius: 28px; background: var(--surface); border: 1px solid var(--border); box-shadow: 0 32px 70px -24px rgba(17, 19, 24, 0.16); overflow: hidden; }
+    .dark .hero-window { box-shadow: 0 32px 70px -24px rgba(0, 0, 0, 0.65); }
+    .hero-window-bar { height: 48px; background: var(--surface-subtle); border-bottom: 1px solid var(--border-subtle); padding: 0 1.25rem; display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+    .hero-window-grid { display: grid; grid-template-columns: 1fr; min-height: 360px; }
+    @media (min-width: 1024px) { .hero-window-grid { grid-template-columns: 220px 1fr; } }
+    .hero-sidebar { display: none; border-right: 1px solid var(--border-subtle); padding: 1rem; flex-direction: column; justify-content: space-between; background: var(--surface); }
+    @media (min-width: 1024px) { .hero-sidebar { display: flex; } }
+    .hero-nav-item { display: flex; align-items: center; gap: 0.625rem; padding: 0.5rem 0.75rem; border-radius: 12px; font-size: 0.75rem; font-weight: 500; color: var(--fg-muted); border: none; background: transparent; cursor: pointer; width: 100%; text-align: left; transition: all 150ms ease; }
+    .hero-nav-item:hover { background: var(--surface-hover); color: var(--fg); }
+    .hero-nav-item.active { background: var(--bento-lavender-bg); color: var(--bento-lavender-ink); font-weight: 600; }
+
+    /* Modal & Drawer Live Overlays */
+    .overlay-backdrop { position: fixed; inset: 0; z-index: 100; background: var(--overlay); backdrop-filter: blur(4px); display: none; align-items: center; justify-content: center; padding: 1rem; }
+    .overlay-backdrop.open { display: flex; }
+    .modal-panel { width: 100%; max-width: 520px; background: var(--surface); border: 1px solid var(--border); border-radius: 24px; box-shadow: var(--shadow-elevated); overflow: hidden; animation: slideInUp 240ms var(--ease-out-subtle); }
+    .drawer-backdrop { position: fixed; inset: 0; z-index: 100; background: var(--overlay); backdrop-filter: blur(3px); display: none; justify-content: flex-end; }
+    .drawer-backdrop.open { display: flex; }
+    .drawer-panel { width: 100%; max-width: 420px; height: 100%; background: var(--surface); border-left: 1px solid var(--border); box-shadow: var(--shadow-elevated); display: flex; flex-direction: column; animation: slideInUp 220ms var(--ease-out-subtle); }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- ==================== TOP HORIZONTAL NAV ==================== -->
+  <header class="top-nav">
+    <div class="container top-nav-inner">
+      <a href="#hero" style="display:flex;align-items:center;gap:0.625rem;white-space:nowrap;">
+        <span class="brand-mark sm solid" aria-hidden="true">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"/></svg>
+        </span>
+        <span style="font-size:0.9375rem;font-weight:700;letter-spacing:-0.02em;color:var(--fg);">Ateliê Sagrado</span>
+        <span class="badge badge-primary badge-xs pill">Design System</span>
+      </a>
+
+      <nav class="nav-links" aria-label="Seções do Design System" id="topNavLinks">
+        <a href="#typography">Tipografia</a>
+        <a href="#colors">Cores</a>
+        <a href="#components">Componentes</a>
+        <a href="#layout">Layout</a>
+        <a href="#motion">Motion</a>
+        <a href="#icons">Ícones</a>
+        <a href="#audit">Auditoria</a>
+      </nav>
+
+      <div style="display:flex;align-items:center;gap:0.5rem;">
+        <span id="activePresetBadge" class="badge badge-neutral badge-xs pill" style="display:none;"></span>
+        <button id="themeToggle" type="button" class="btn btn-outline btn-sm" title="Alternar tema claro/escuro">
+          <span id="themeIcon" aria-hidden="true">🌙</span>
+          <span id="themeLabel">Escuro</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main id="hero">
+    <!-- ==================== 0) HERO (EXACT CLONE, TEXT ADAPTED) ==================== -->
+    <section class="architectural-grid" style="position:relative;overflow:hidden;padding:3.5rem 0 4.5rem;">
+      <div aria-hidden="true" style="pointer-events:none;position:absolute;top:-112px;right:22%;width:520px;height:360px;border-radius:9999px;background:rgba(var(--primary-rgb),0.08);filter:blur(100px);"></div>
+      <div aria-hidden="true" style="pointer-events:none;position:absolute;top:80px;left:32px;width:340px;height:280px;border-radius:9999px;background:rgba(124,111,240,0.08);filter:blur(100px);"></div>
+
+      <div class="container" style="position:relative;z-index:1;">
+        <div style="max-width:780px;margin:0 auto;text-align:center;display:flex;flex-direction:column;gap:1.5rem;">
+          <p class="ds-kicker" style="margin:0;">Architectural Bento · Living Design System</p>
+          <h1 class="t-h1">
+            A precisão do sistema para quem projeta com <span style="color:var(--primary);">excelência editorial</span>.
+          </h1>
+          <p class="t-paragraph" style="max-width:650px;margin:0 auto;color:var(--fg-muted);">
+            Referência viva completa dos tokens, tipografia, superfícies bento, todos os primitivos de UI, padrões de layout, motion e auditoria aba a aba do Ateliê Sagrado ERP.
+          </p>
+
+          <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:0.75rem;padding-top:0.5rem;">
+            <a href="#components" class="btn btn-primary btn-lg" style="border-radius:16px;box-shadow:0 12px 28px -10px rgba(var(--primary-rgb),0.45);">
+              <span>Explorar componentes</span>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
+            </a>
+            <a href="#audit" class="btn btn-outline btn-lg" style="border-radius:16px;">
+              <span>Ver auditoria aba a aba</span>
+            </a>
+            <a href="#colors" class="btn btn-ghost btn-md">
+              <span>Tokens &amp; Presets</span>
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M7 7h10v10"/><path d="M7 17 17 7"/></svg>
+            </a>
+          </div>
+        </div>
+
+        <!-- Interactive App Window Preview Clone -->
+        <div class="hero-window">
+          <div class="hero-window-bar">
+            <div style="display:flex;align-items:center;gap:0.5rem;">
+              <span style="width:10px;height:10px;border-radius:9999px;background:var(--border-strong);"></span>
+              <span style="width:10px;height:10px;border-radius:9999px;background:var(--border-strong);"></span>
+              <span style="width:10px;height:10px;border-radius:9999px;background:var(--border-strong);"></span>
+              <span id="heroWindowPath" style="margin-left:0.5rem;font-size:0.75rem;color:var(--fg-muted);font-weight:500;">app.ateliesagrado.com.br / dashboard</span>
+            </div>
+            <span class="ds-mono-tag">Preview Interativo · 12 Módulos</span>
+          </div>
+
+          <div class="hero-window-grid">
+            <aside class="hero-sidebar">
+              <div style="display:flex;flex-direction:column;gap:0.25rem;" id="heroMiniNav">
+                <button type="button" class="hero-nav-item active" data-preview="dashboard">Dashboard</button>
+                <button type="button" class="hero-nav-item" data-preview="orders">Pedidos</button>
+                <button type="button" class="hero-nav-item" data-preview="production">Produção</button>
+                <button type="button" class="hero-nav-item" data-preview="quotes">Orçamentos</button>
+                <button type="button" class="hero-nav-item" data-preview="inventory">Estoque</button>
+                <button type="button" class="hero-nav-item" data-preview="financial">Financeiro</button>
+              </div>
+              <div style="font-size:11px;color:var(--fg-subtle);padding:0.5rem 0.75rem;border-top:1px solid var(--border-subtle);">
+                Clique nas abas acima
+              </div>
+            </aside>
+            <div id="heroPreviewBody" class="bg-mesh-atelier" style="padding:1.5rem;display:flex;flex-direction:column;gap:1.25rem;"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 1) TYPOGRAPHY ==================== -->
+    <section id="typography" class="ds-section">
+      <div class="container">
+        <div class="ds-section-head">
+          <div>
+            <span class="ds-kicker">01 · Tipografia</span>
+            <h2 class="ds-title">Famílias, Pesos, Hierarquia e Ritmo</h2>
+            <p class="ds-subtitle">Combinação oficial carregada em <code>src/app/layout.tsx</code> e <code>src/index.css</code>, otimizada para leitura executiva e números alinhados em coluna.</p>
+          </div>
+          <span class="ds-mono-tag">tabular-nums · cv02 cv03 cv04 cv11</span>
+        </div>
+
+        <!-- Font Families Cards -->
+        <div class="grid-3 ds-block">
+          <div class="surface-card" style="padding:1.5rem;">
+            <span class="badge badge-primary badge-xs pill" style="margin-bottom:0.75rem;">UI &amp; Display</span>
+            <div style="font-size:1.5rem;font-weight:700;letter-spacing:-0.025em;">Plus Jakarta Sans</div>
+            <p class="t-reg-s" style="margin-top:0.375rem;">Headings, botões, labels, parágrafos e navegação.</p>
+            <div style="display:flex;gap:0.75rem;margin-top:1rem;padding-top:0.75rem;border-top:1px solid var(--border-subtle);font-size:13px;">
+              <span style="font-weight:400;">400</span>
+              <span style="font-weight:500;">500</span>
+              <span style="font-weight:600;">600</span>
+              <span style="font-weight:700;">700</span>
+              <span style="font-weight:800;">800</span>
+            </div>
+          </div>
+          <div class="surface-card" style="padding:1.5rem;">
+            <span class="badge badge-success badge-xs pill" style="margin-bottom:0.75rem;">KPIs &amp; Dados</span>
+            <div style="font-family:var(--font-mono);font-size:1.375rem;font-weight:700;">JetBrains Mono</div>
+            <p class="t-reg-s" style="margin-top:0.375rem;">Valores monetários, percentuais, códigos e badges numéricos.</p>
+            <div style="font-family:var(--font-mono);font-variant-numeric:tabular-nums;margin-top:1rem;padding-top:0.75rem;border-top:1px solid var(--border-subtle);font-size:12px;color:var(--fg-secondary);">
+              R$ 18.420,50 · #PED-104 · 46,8%
+            </div>
+          </div>
+          <div class="surface-card" style="padding:1.5rem;">
+            <span class="badge badge-purple badge-xs pill" style="margin-bottom:0.75rem;">Editorial</span>
+            <div style="font-family:var(--font-serif);font-size:1.5rem;font-style:italic;font-weight:600;">Playfair Display</div>
+            <p class="t-reg-s" style="margin-top:0.375rem;">Acentos clássicos de marca sacra, citações e capas de PDF.</p>
+            <div style="font-family:var(--font-serif);margin-top:1rem;padding-top:0.75rem;border-top:1px solid var(--border-subtle);font-size:13px;color:var(--fg-secondary);">
+              “Excelência artesanal em cada detalhe.”
+            </div>
+          </div>
+        </div>
+
+        <!-- Spec Table -->
+        <div class="surface-card" style="padding:0.5rem 1.75rem;">
+          <div class="type-row"><span class="type-name">Heading 1</span><h1 class="t-h1">A precisão do ERP artesanal</h1><span class="type-meta">62px / 66px</span></div>
+          <div class="type-row"><span class="type-name">Heading 2</span><h2 class="t-h2">Painel Executivo do Ateliê</h2><span class="type-meta">28px / 34px</span></div>
+          <div class="type-row"><span class="type-name">Heading 3</span><h3 class="t-h3">Produção &amp; Fila de Bancada</h3><span class="type-meta">20px / 26px</span></div>
+          <div class="type-row"><span class="type-name">Heading 4</span><h4 class="t-h4">Resumo do Orçamento #ORC-104</h4><span class="type-meta">16px / 22px</span></div>
+          <div class="type-row"><span class="type-name">Bold L</span><span class="t-bold-l">Terço Noiva Cristal Checo 10mm</span><span class="type-meta">18px / 25px</span></div>
+          <div class="type-row"><span class="type-name">Bold M</span><span class="t-bold-m">Faturamento Consolidado</span><span class="type-meta">14px / 20px</span></div>
+          <div class="type-row"><span class="type-name">Bold S</span><span class="t-bold-s">SALDO RESERVADO</span><span class="type-meta">12px / 16px</span></div>
+          <div class="type-row"><span class="type-name">Paragraph</span><p class="t-paragraph">Controle saldo físico e reservado em três unidades de medida, calcule preços com perdas reais e acompanhe cada encomenda.</p><span class="type-meta">17px / 27px</span></div>
+          <div class="type-row"><span class="type-name">Regular L</span><span class="t-reg-l">Acompanhe sua produção artesanal, nível de insumos e entregas em tempo real.</span><span class="type-meta">15px / 23px</span></div>
+          <div class="type-row"><span class="type-name">Regular M</span><span class="t-reg-m">Última atualização de custo médio realizada hoje às 14:32.</span><span class="type-meta">14px / 21px</span></div>
+          <div class="type-row"><span class="type-name">Regular S</span><span class="t-reg-s">Conversão automática: 1 rolo (100m) → 10.000 cm na ficha técnica.</span><span class="type-meta">12px / 17px</span></div>
+          <div class="type-row"><span class="type-name">Mono Tabular</span><span class="t-mono">R$ 18.420,50 · 46,8%</span><span class="type-meta">24px / 30px</span></div>
+          <div class="type-row" style="border-bottom:none;"><span class="type-name">Serif Editorial</span><span class="t-serif">Ateliê Sagrado — Arte &amp; Precisão</span><span class="type-meta">24px / 32px</span></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 2) COLORS & SURFACES ==================== -->
+    <section id="colors" class="ds-section">
+      <div class="container">
+        <div class="ds-section-head">
+          <div>
+            <span class="ds-kicker">02 · Cores &amp; Superfícies</span>
+            <h2 class="ds-title">Paleta Semântica, Escalas, Bento &amp; Presets</h2>
+            <p class="ds-subtitle">Clique em qualquer preset de <code>src/utils/theme.ts</code> para recolorir ao vivo todos os tokens, botões, badges e destaques desta página.</p>
+          </div>
+          <span class="ds-mono-tag">applyThemeColors() · Light &amp; Dark</span>
+        </div>
+
+        <div class="ds-block">
+          <div class="ds-subhead"><span>Presets de Marca (Interativo)</span><span class="ds-mono-tag">6 combinações</span></div>
+          <div id="presetGrid" class="grid-3"></div>
+        </div>
+
+        <div class="ds-block">
+          <div class="ds-subhead"><span>Superfícies Bento</span><span class="ds-mono-tag">Calibradas para Light &amp; Dark</span></div>
+          <div class="grid-4">
+            <div class="bento-lavender" style="border-radius:22px;padding:1.25rem;">
+              <div style="font-weight:700;font-size:0.875rem;">.bento-lavender</div>
+              <div style="font-family:var(--font-mono);font-size:11px;opacity:0.8;margin-top:0.25rem;">#EAE6FD · Ink #1C1642</div>
+              <div style="font-size:12px;opacity:0.75;margin-top:0.75rem;">Item ativo da sidebar e cards de destaque editorial.</div>
+            </div>
+            <div class="bento-lime" style="border-radius:22px;padding:1.25rem;">
+              <div style="font-weight:700;font-size:0.875rem;">.bento-lime</div>
+              <div style="font-family:var(--font-mono);font-size:11px;opacity:0.8;margin-top:0.25rem;">#E6F5C8 · Ink #1B2C0A</div>
+              <div style="font-size:12px;opacity:0.75;margin-top:0.75rem;">Metas atingidas, margens saudáveis e indicadores positivos.</div>
+            </div>
+            <div class="bento-sky" style="border-radius:22px;padding:1.25rem;">
+              <div style="font-weight:700;font-size:0.875rem;">.bento-sky</div>
+              <div style="font-family:var(--font-mono);font-size:11px;opacity:0.8;margin-top:0.25rem;">#EBF2FF · Ink #0F2357</div>
+              <div style="font-size:12px;opacity:0.75;margin-top:0.75rem;">Propostas, orçamentos e destaques informativos.</div>
+            </div>
+            <div class="bento-obsidian" style="border-radius:22px;padding:1.25rem;">
+              <div style="font-weight:700;font-size:0.875rem;">.bento-obsidian</div>
+              <div style="font-family:var(--font-mono);font-size:11px;color:var(--bento-obsidian-muted);margin-top:0.25rem;">#111318 · Ink #F8FAFC</div>
+              <div style="font-size:12px;color:var(--bento-obsidian-muted);margin-top:0.75rem;">KPI principal e blocos de alto contraste executivo.</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="ds-block">
+          <div class="ds-subhead"><span>Escala Cobalt &amp; Obsidian</span><span class="ds-mono-tag">Tokens base</span></div>
+          <div class="grid-5" id="scaleSwatches"></div>
+        </div>
+
+        <div class="ds-block">
+          <div class="ds-subhead"><span>Superfícies Semânticas, Bordas &amp; Status</span></div>
+          <div class="grid-4" id="semanticSwatches"></div>
+        </div>
+
+        <div class="ds-block">
+          <div class="ds-subhead"><span>Texturas, Mesh &amp; Vidro</span></div>
+          <div class="grid-3">
+            <div class="surface-card architectural-grid" style="height:120px;padding:1.25rem;display:flex;flex-direction:column;justify-content:flex-end;">
+              <div class="t-bold-m">.architectural-grid</div>
+              <div class="t-reg-s">Malha 56px × 56px (Hero / Landing)</div>
+            </div>
+            <div class="architectural-grid-dark" style="height:120px;border-radius:22px;padding:1.25rem;display:flex;flex-direction:column;justify-content:flex-end;color:#F8FAFC;">
+              <div style="font-size:0.875rem;font-weight:700;">.architectural-grid-dark</div>
+              <div style="font-size:12px;color:#9AA5BA;">Malha escura 40px × 40px (Destaque)</div>
+            </div>
+            <div class="surface-card bg-mesh-atelier" style="height:120px;padding:1.25rem;display:flex;flex-direction:column;justify-content:flex-end;">
+              <div class="t-bold-m">.bg-mesh-atelier</div>
+              <div class="t-reg-s">Gradientes radiais sutis de fundo</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 3) UI COMPONENTS ==================== -->
+    <section id="components" class="ds-section">
+      <div class="container">
+        <div class="ds-section-head">
+          <div>
+            <span class="ds-kicker">03 · Componentes de Interface</span>
+            <h2 class="ds-title">Biblioteca Completa (<code>src/components/ui/</code>)</h2>
+            <p class="ds-subtitle">Todos os primitivos reais com variantes, tamanhos, estados interativos, overlays, tabelas, filtros e KPI cards.</p>
+          </div>
+          <span class="ds-mono-tag">18 Primitivos Documentados</span>
+        </div>
+
+        <!-- 3.1 PageHeader -->
+        <div class="surface-card ds-block" style="padding:1.5rem;">
+          <div class="ds-subhead"><span>PageHeader</span><span class="ds-mono-tag">PageHeader.tsx</span></div>
+          <div style="padding-bottom:0.875rem;border-bottom:1px solid var(--border);display:flex;flex-direction:column;gap:0.75rem;">
+            <div style="font-size:12px;color:var(--fg-muted);display:flex;gap:0.375rem;">
+              <span>Início</span><span style="color:var(--fg-subtle);">/</span><span>Operação</span><span style="color:var(--fg-subtle);">/</span><strong style="color:var(--fg);">Pedidos</strong>
+            </div>
+            <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:1rem;">
+              <div>
+                <span style="font-size:12px;font-weight:600;color:var(--primary);">Módulo Comercial</span>
+                <h3 class="t-h2" style="margin-top:2px;">Gestão de Pedidos</h3>
+                <p class="t-reg-m" style="margin-top:2px;">Acompanhe encomendas, prazos de entrega e baixa automática de estoque.</p>
+              </div>
+              <div style="display:flex;gap:0.5rem;flex-wrap:wrap;">
+                <button type="button" class="btn btn-outline btn-md">Exportar PDF</button>
+                <button type="button" class="btn btn-primary btn-md">+ Novo Pedido</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 3.2 Buttons -->
+        <div class="surface-card ds-block" style="padding:1.5rem;">
+          <div class="ds-subhead"><span>Buttons — Variantes, Tamanhos &amp; Estados</span><span class="ds-mono-tag">Button.tsx</span></div>
+          <div style="display:flex;flex-wrap:wrap;gap:0.625rem;margin-bottom:1.25rem;">
+            <button type="button" class="btn btn-primary btn-md">Primary</button>
+            <button type="button" class="btn btn-secondary btn-md">Secondary</button>
+            <button type="button" class="btn btn-outline btn-md">Outline</button>
+            <button type="button" class="btn btn-ghost btn-md">Ghost</button>
+            <button type="button" class="btn btn-subtle btn-md">Subtle</button>
+            <button type="button" class="btn btn-gold btn-md">Gold (Alias)</button>
+            <button type="button" class="btn btn-success btn-md">Success</button>
+            <button type="button" class="btn btn-danger btn-md">Danger</button>
+          </div>
+          <div style="display:flex;flex-wrap:wrap;align-items:center;gap:0.625rem;padding-top:1rem;border-top:1px solid var(--border-subtle);margin-bottom:1.25rem;">
+            <button type="button" class="btn btn-primary btn-xs">Size xs (28px)</button>
+            <button type="button" class="btn btn-primary btn-sm">Size sm (32px)</button>
+            <button type="button" class="btn btn-primary btn-md">Size md (40px)</button>
+            <button type="button" class="btn btn-primary btn-lg">Size lg (46px)</button>
+            <button type="button" class="btn btn-outline btn-icon" aria-label="Adicionar">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14"/><path d="M5 12h14"/></svg>
+            </button>
+          </div>
+          <div style="display:flex;flex-wrap:wrap;align-items:center;gap:0.625rem;padding-top:1rem;border-top:1px solid var(--border-subtle);">
+            <button type="button" class="btn btn-primary btn-md">Default</button>
+            <button type="button" class="btn btn-primary btn-md is-hover">Hover</button>
+            <button type="button" class="btn btn-primary btn-md is-focus">Focus Ring</button>
+            <button type="button" class="btn btn-primary btn-md is-active">Active</button>
+            <button type="button" class="btn btn-primary btn-md" disabled>Disabled</button>
+            <button type="button" class="btn btn-primary btn-md" disabled>
+              <svg class="animate-spin" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a9 9 0 1 1-6.219-8.56"/></svg>
+              Loading
+            </button>
+          </div>
+        </div>
+
+        <!-- 3.3 Badges & Tabs -->
+        <div class="grid-2 ds-block">
+          <div class="surface-card" style="padding:1.5rem;">
+            <div class="ds-subhead"><span>Badges</span><span class="ds-mono-tag">Badge.tsx</span></div>
+            <div style="display:flex;flex-wrap:wrap;gap:0.5rem;margin-bottom:1rem;">
+              <span class="badge badge-neutral badge-sm">Neutral</span>
+              <span class="badge badge-secondary badge-sm">Secondary</span>
+              <span class="badge badge-primary badge-sm">Primary</span>
+              <span class="badge badge-gold badge-sm">Gold</span>
+              <span class="badge badge-success badge-sm"><span class="badge-dot"></span>Pago</span>
+              <span class="badge badge-warning badge-sm"><span class="badge-dot"></span>Atenção</span>
+              <span class="badge badge-danger badge-sm"><span class="badge-dot"></span>Crítico</span>
+              <span class="badge badge-info badge-sm"><span class="badge-dot"></span>Info</span>
+              <span class="badge badge-purple badge-sm"><span class="badge-dot"></span>Studio 3D</span>
+            </div>
+            <div style="display:flex;flex-wrap:wrap;gap:0.5rem;padding-top:0.875rem;border-top:1px solid var(--border-subtle);">
+              <span class="badge badge-primary badge-xs pill">xs · 10px</span>
+              <span class="badge badge-success badge-sm pill">sm · 11px</span>
+              <span class="badge badge-neutral badge-md pill">md · 12px</span>
+            </div>
+          </div>
+
+          <div class="surface-card" style="padding:1.5rem;">
+            <div class="ds-subhead"><span>Tabs (Interativo)</span><span class="ds-mono-tag">Tabs.tsx</span></div>
+            <div class="tabs-pills" role="tablist" style="margin-bottom:1.25rem;" data-tab-group="pills">
+              <button type="button" class="tab-pill active">Resumo <span class="tab-badge">12</span></button>
+              <button type="button" class="tab-pill">Estoque</button>
+              <button type="button" class="tab-pill">Financeiro</button>
+            </div>
+            <div class="tabs-underline" role="tablist" data-tab-group="underline">
+              <button type="button" class="tab-underline active">Visão Geral</button>
+              <button type="button" class="tab-underline">Contas a Receber</button>
+              <button type="button" class="tab-underline">Gateway PIX</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- 3.4 StatCards (Bento KPI Gallery with Sparklines & Segmented Bars) -->
+        <div class="surface-card ds-block" style="padding:1.5rem;">
+          <div class="ds-subhead"><span>StatCard &amp; Bento KPIs (com Sparkline &amp; Barras)</span><span class="ds-mono-tag">Card.tsx · DashboardKpis.tsx</span></div>
+          <div class="grid-4">
+            <div class="bento-obsidian" style="border-radius:22px;padding:1.25rem;display:flex;flex-direction:column;justify-content:space-between;">
+              <div style="font-size:12px;color:var(--bento-obsidian-muted);font-weight:600;">Faturamento Mensal</div>
+              <div style="display:flex;align-items:flex-end;justify-content:space-between;gap:0.5rem;margin-top:0.875rem;">
+                <div>
+                  <div style="font-family:var(--font-mono);font-variant-numeric:tabular-nums;font-size:1.375rem;font-weight:700;">R$ 18.420</div>
+                  <div style="font-size:11px;color:#BEF264;margin-top:4px;font-weight:600;">↑ +14,2%</div>
+                </div>
+                <svg viewBox="0 0 80 34" width="76" height="32" aria-hidden="true">
+                  <path d="M2 28 C16 24, 24 14, 38 18 C52 22, 62 6, 78 4" fill="none" stroke="#BEF264" stroke-width="2" stroke-linecap="round"/>
+                  <circle cx="78" cy="4" r="2.8" fill="#BEF264"/>
+                </svg>
+              </div>
+            </div>
+
+            <div class="bento-lavender" style="border-radius:22px;padding:1.25rem;display:flex;flex-direction:column;justify-content:space-between;">
+              <div style="font-size:12px;opacity:0.8;font-weight:600;">Em Produção</div>
+              <div style="display:flex;align-items:flex-end;justify-content:space-between;gap:0.5rem;margin-top:0.875rem;">
+                <div>
+                  <div style="font-family:var(--font-mono);font-variant-numeric:tabular-nums;font-size:1.375rem;font-weight:700;">14 peças</div>
+                  <div style="font-size:11px;opacity:0.75;margin-top:4px;">4 prioridades</div>
+                </div>
+                <div style="display:flex;align-items:flex-end;gap:3px;height:28px;">
+                  <span style="width:3px;height:55%;border-radius:99px;background:#6D5BE3;"></span>
+                  <span style="width:3px;height:80%;border-radius:99px;background:#6D5BE3;"></span>
+                  <span style="width:3px;height:65%;border-radius:99px;background:#6D5BE3;"></span>
+                  <span style="width:3px;height:95%;border-radius:99px;background:#6D5BE3;"></span>
+                  <span style="width:3px;height:70%;border-radius:99px;background:rgba(109,91,227,0.28);"></span>
+                  <span style="width:3px;height:50%;border-radius:99px;background:rgba(109,91,227,0.28);"></span>
+                </div>
+              </div>
+            </div>
+
+            <div class="bento-lime" style="border-radius:22px;padding:1.25rem;">
+              <div style="font-size:12px;opacity:0.8;font-weight:600;">Margem Líquida</div>
+              <div style="font-family:var(--font-mono);font-variant-numeric:tabular-nums;font-size:1.375rem;font-weight:700;margin-top:0.875rem;">46,8%</div>
+              <div style="font-size:11px;opacity:0.75;margin-top:4px;">Meta: 42% atingida</div>
+            </div>
+
+            <div class="bento-sky" style="border-radius:22px;padding:1.25rem;">
+              <div style="font-size:12px;opacity:0.8;font-weight:600;">Orçamentos Ativos</div>
+              <div style="font-family:var(--font-mono);font-variant-numeric:tabular-nums;font-size:1.375rem;font-weight:700;margin-top:0.875rem;">9 propostas</div>
+              <div style="font-size:11px;opacity:0.75;margin-top:4px;">R$ 3.640 em reserva</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 3.5 Form Controls -->
+        <div class="surface-card ds-block" style="padding:1.5rem;">
+          <div class="ds-subhead"><span>Inputs, Select, Textarea &amp; Checkbox</span><span class="ds-mono-tag">Input / Select / Textarea / Checkbox</span></div>
+          <div class="grid-3" style="margin-bottom:1rem;">
+            <div class="field"><label class="field-label">Default</label><input class="field-input" type="text" placeholder="Ex: Cristal Checo 8mm" /><span class="field-helper">Texto auxiliar de preenchimento</span></div>
+            <div class="field"><label class="field-label">Focus State</label><input class="field-input is-focus" type="text" value="Terço São Bento" /><span class="field-helper">Ring com --focus-ring</span></div>
+            <div class="field"><label class="field-label">Error State</label><input class="field-input is-error" type="text" value="-10" /><span class="field-error">A quantidade deve ser maior que zero.</span></div>
+          </div>
+          <div class="grid-3" style="margin-bottom:1rem;">
+            <div class="field"><label class="field-label">Success State</label><input class="field-input is-success" type="text" value="contato@atelie.com.br" /><span class="field-success">E-mail validado com sucesso.</span></div>
+            <div class="field"><label class="field-label">Select</label><select class="field-select"><option>Contas &amp; Pedrarias</option><option>Fios &amp; Cordões</option><option>Metais &amp; Cruzes</option></select></div>
+            <div class="field"><label class="field-label">Disabled</label><input class="field-input" type="text" value="Campo bloqueado" disabled /></div>
+          </div>
+          <div class="grid-2" style="padding-top:1rem;border-top:1px solid var(--border-subtle);">
+            <div class="field">
+              <label class="field-label">Textarea (com contador de caracteres)</label>
+              <textarea id="demoTextarea" class="field-textarea" rows="3" maxlength="160" placeholder="Observações de personalização do terço..."></textarea>
+              <div style="display:flex;justify-content:space-between;font-size:11px;color:var(--fg-muted);">
+                <span>Incluído no PDF do orçamento</span>
+                <span id="demoCharCount" style="font-family:var(--font-mono);">0/160</span>
+              </div>
+            </div>
+            <div style="display:flex;flex-direction:column;gap:0.75rem;justify-content:center;">
+              <label class="chk-wrap" data-toggle-chk>
+                <span class="chk-box checked">✓</span>
+                <span><strong style="font-size:12px;display:block;">Reservar insumos automaticamente</strong><span style="font-size:11px;color:var(--fg-muted);">Separa o saldo físico do disponível ao salvar.</span></span>
+              </label>
+              <label class="chk-wrap" data-toggle-chk>
+                <span class="chk-box"></span>
+                <span><strong style="font-size:12px;display:block;">Enviar confirmação por e-mail</strong><span style="font-size:11px;color:var(--fg-muted);">Dispara resumo via Resend.</span></span>
+              </label>
+              <div class="chk-wrap" style="opacity:0.55;cursor:not-allowed;">
+                <span class="chk-box disabled"></span>
+                <span><strong style="font-size:12px;display:block;">Opção desabilitada</strong></span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 3.6 FilterBar + DataTable (Live Interactive) -->
+        <div class="surface-card ds-block" style="padding:1.5rem;">
+          <div class="ds-subhead"><span>FilterBar &amp; DataTable (Interativo)</span><span class="ds-mono-tag">FilterBar.tsx · DataTable.tsx</span></div>
+          <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:0.75rem;margin-bottom:1rem;">
+            <input id="demoSearch" class="field-input" type="text" placeholder="Buscar insumo por código ou nome..." style="max-width:340px;" />
+            <div style="display:flex;flex-wrap:wrap;align-items:center;gap:0.5rem;">
+              <div class="tabs-pills" id="stockFilterPills">
+                <button type="button" class="tab-pill active" data-status="all">Todos <span class="tab-badge">4</span></button>
+                <button type="button" class="tab-pill" data-status="normal">Normal</button>
+                <button type="button" class="tab-pill" data-status="warning">Atenção</button>
+                <button type="button" class="tab-pill" data-status="critical">Crítico</button>
+              </div>
+              <button type="button" id="toggleTableSkeleton" class="btn btn-outline btn-sm">Simular Skeleton</button>
+            </div>
+          </div>
+          <div class="table-wrap" style="box-shadow:none;">
+            <table class="ds-table">
+              <thead>
+                <tr>
+                  <th>Código</th>
+                  <th>Insumo</th>
+                  <th>Categoria</th>
+                  <th>Físico</th>
+                  <th>Reservado</th>
+                  <th>Custo Médio</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody id="demoStockBody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- 3.7 Alerts -->
+        <div class="grid-2 ds-block">
+          <div class="alert alert-info"><span class="alert-icon">ℹ</span><div><div class="alert-title">Informação do Sistema</div><div class="alert-body">Os orçamentos aprovados reservam insumos automaticamente.</div></div></div>
+          <div class="alert alert-success"><span class="alert-icon">✓</span><div><div class="alert-title">Baixa concluída</div><div class="alert-body">Pedido #PED-104 atualizado e estoque sincronizado.</div></div></div>
+          <div class="alert alert-warning"><span class="alert-icon">⚠</span><div><div class="alert-title">Estoque abaixo do mínimo</div><div class="alert-body">Cristal Checo 8mm possui apenas 60 unidades disponíveis.</div></div></div>
+          <div class="alert alert-error"><span class="alert-icon">✕</span><div><div class="alert-title">Falha na validação</div><div class="alert-body">Verifique o custo médio antes de salvar a ficha técnica.</div></div></div>
+        </div>
+
+        <!-- 3.8 Overlays (Modal, Drawer, Tooltip) + EmptyState + BrandMark -->
+        <div class="grid-2">
+          <div class="surface-card" style="padding:1.5rem;display:flex;flex-direction:column;gap:1rem;">
+            <div class="ds-subhead" style="margin:0;"><span>Overlays &amp; Tooltips</span><span class="ds-mono-tag">Modal / Drawer / Tooltip</span></div>
+            <div style="display:flex;flex-wrap:wrap;gap:0.625rem;">
+              <button type="button" id="openModalBtn" class="btn btn-primary btn-md">Abrir Modal</button>
+              <button type="button" id="openDrawerBtn" class="btn btn-secondary btn-md">Abrir Drawer</button>
+            </div>
+            <div style="display:flex;flex-wrap:wrap;gap:0.75rem;padding-top:0.75rem;border-top:1px solid var(--border-subtle);">
+              <span class="tt-wrap"><button type="button" class="btn btn-outline btn-sm">Top</button><span class="tt-tip tt-top">Tooltip acima</span></span>
+              <span class="tt-wrap"><button type="button" class="btn btn-outline btn-sm">Bottom</button><span class="tt-tip tt-bottom">Tooltip abaixo</span></span>
+              <span class="tt-wrap"><button type="button" class="btn btn-outline btn-sm">Left</button><span class="tt-tip tt-left">Esquerda</span></span>
+              <span class="tt-wrap"><button type="button" class="btn btn-outline btn-sm">Right</button><span class="tt-tip tt-right">Direita</span></span>
+            </div>
+            <div style="display:flex;flex-wrap:wrap;align-items:center;gap:0.75rem;padding-top:0.75rem;border-top:1px solid var(--border-subtle);">
+              <span class="brand-mark xs solid"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"/></svg></span>
+              <span class="brand-mark sm solid"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"/></svg></span>
+              <span class="brand-mark md soft"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"/></svg></span>
+              <span class="brand-mark lg outline"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"/></svg></span>
+            </div>
+          </div>
+
+          <div style="padding:2rem 1.25rem;text-align:center;border-radius:22px;border:1px dashed var(--border-strong);background:var(--surface-subtle);display:flex;flex-direction:column;align-items:center;justify-content:center;">
+            <div style="width:48px;height:48px;border-radius:16px;background:var(--primary-soft);border:1px solid var(--primary-soft-border);display:flex;align-items:center;justify-content:center;color:var(--primary);margin-bottom:0.75rem;">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/></svg>
+            </div>
+            <div class="t-h4">Nenhum registro encontrado</div>
+            <p class="t-reg-s" style="max-width:280px;margin:0.35rem 0 1rem;">Use o botão abaixo para cadastrar o primeiro item neste módulo.</p>
+            <div style="display:flex;gap:0.5rem;">
+              <button type="button" class="btn btn-primary btn-sm">Novo Cadastro</button>
+              <button type="button" class="btn btn-outline btn-sm">Limpar Filtros</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 4) LAYOUT & SPACING ==================== -->
+    <section id="layout" class="ds-section">
+      <div class="container">
+        <div class="ds-section-head">
+          <div>
+            <span class="ds-kicker">04 · Layout &amp; Espaçamento</span>
+            <h2 class="ds-title">Containers, Raios, Elevação &amp; Padrões Reais</h2>
+            <p class="ds-subtitle">Estrutura de <code>DashboardLayout</code>, <code>Sidebar</code> (256px / 80px), <code>Header</code> (64px) e <code>MobileBottomNav</code>.</p>
+          </div>
+          <span class="ds-mono-tag">Radius 22px · Gap 16px/24px</span>
+        </div>
+
+        <div class="grid-3 ds-block">
+          <div class="surface-card" style="padding:1.25rem;box-shadow:var(--shadow-xs);"><div class="t-bold-m">--shadow-xs</div><div class="t-reg-s">Botões, inputs e controles compactos.</div></div>
+          <div class="surface-card" style="padding:1.25rem;box-shadow:var(--shadow-card);"><div class="t-bold-m">--shadow-card</div><div class="t-reg-s">Cards bento, tabelas e painéis principais.</div></div>
+          <div class="surface-card" style="padding:1.25rem;box-shadow:var(--shadow-elevated);"><div class="t-bold-m">--shadow-elevated</div><div class="t-reg-s">Modais, popovers, dropdowns e sidebar mobile.</div></div>
+        </div>
+
+        <div class="surface-card ds-block" style="padding:1.5rem;">
+          <div class="ds-subhead"><span>Escala de Raios (Border Radius)</span></div>
+          <div class="grid-5">
+            <div style="border:1px solid var(--border-strong);background:var(--surface-subtle);padding:1rem;border-radius:8px;text-align:center;"><div class="t-bold-s">8px</div><div class="t-reg-s">btn-xs/sm</div></div>
+            <div style="border:1px solid var(--border-strong);background:var(--surface-subtle);padding:1rem;border-radius:12px;text-align:center;"><div class="t-bold-s">12px</div><div class="t-reg-s">Inputs / btn-md</div></div>
+            <div style="border:1px solid var(--border-strong);background:var(--surface-subtle);padding:1rem;border-radius:16px;text-align:center;"><div class="t-bold-s">16px</div><div class="t-reg-s">Alerts / Tabs</div></div>
+            <div style="border:1px solid var(--border-strong);background:var(--surface-subtle);padding:1rem;border-radius:22px;text-align:center;"><div class="t-bold-s">22px</div><div class="t-reg-s">Bento Cards</div></div>
+            <div style="border:1px solid var(--border-strong);background:var(--surface-subtle);padding:1rem;border-radius:28px;text-align:center;"><div class="t-bold-s">28px</div><div class="t-reg-s">Hero Window</div></div>
+          </div>
+        </div>
+
+        <div class="surface-card" style="padding:1.5rem;">
+          <div class="ds-subhead"><span>Escala de Containers (DashboardLayout.tsx)</span></div>
+          <div style="display:flex;flex-direction:column;gap:0.625rem;">
+            <div style="display:flex;align-items:center;gap:0.75rem;"><span style="width:72px;font-family:var(--font-mono);font-size:11px;color:var(--fg-muted);">sm</span><div style="height:22px;width:48%;border-radius:8px;background:var(--primary-soft);border:1px solid var(--primary-soft-border);display:flex;align-items:center;padding:0 8px;font-size:11px;font-family:var(--font-mono);">max-w-3xl · 768px</div></div>
+            <div style="display:flex;align-items:center;gap:0.75rem;"><span style="width:72px;font-family:var(--font-mono);font-size:11px;color:var(--fg-muted);">md</span><div style="height:22px;width:64%;border-radius:8px;background:var(--primary-soft);border:1px solid var(--primary-soft-border);display:flex;align-items:center;padding:0 8px;font-size:11px;font-family:var(--font-mono);">max-w-5xl · 1024px</div></div>
+            <div style="display:flex;align-items:center;gap:0.75rem;"><span style="width:72px;font-family:var(--font-mono);font-size:11px;color:var(--fg-muted);">xl</span><div style="height:22px;width:80%;border-radius:8px;background:var(--primary-soft);border:1px solid var(--primary-soft-border);display:flex;align-items:center;padding:0 8px;font-size:11px;font-family:var(--font-mono);">max-w-7xl · 1280px</div></div>
+            <div style="display:flex;align-items:center;gap:0.75rem;"><span style="width:72px;font-family:var(--font-mono);font-size:11px;color:var(--fg-muted);">2xl</span><div style="height:22px;width:100%;border-radius:8px;background:var(--bento-lavender-bg);border:1px solid var(--bento-lavender-border);display:flex;align-items:center;padding:0 8px;font-size:11px;font-family:var(--font-mono);color:var(--bento-lavender-ink);">max-w-[1600px] · Padrão ERP</div></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 5) MOTION & INTERACTION ==================== -->
+    <section id="motion" class="ds-section">
+      <div class="container">
+        <div class="ds-section-head">
+          <div>
+            <span class="ds-kicker">05 · Motion &amp; Interação</span>
+            <h2 class="ds-title">Timing Tokens &amp; Galeria Interativa</h2>
+            <p class="ds-subtitle">Tokens de <code>src/index.css</code> e primitivos de <code>MotionPrimitives.tsx</code> com suporte total a <code>prefers-reduced-motion</code>.</p>
+          </div>
+          <span class="ds-mono-tag">cubic-bezier(0.16, 1, 0.3, 1)</span>
+        </div>
+
+        <div class="grid-4 ds-block">
+          <div class="surface-card" style="padding:1.25rem;"><div class="t-bold-s" style="color:var(--primary);">--duration-instant</div><div class="t-mono" style="margin-top:4px;">120ms</div><div class="t-reg-s">Hover, press, foco.</div></div>
+          <div class="surface-card" style="padding:1.25rem;"><div class="t-bold-s" style="color:var(--primary);">--duration-control</div><div class="t-mono" style="margin-top:4px;">180ms</div><div class="t-reg-s">Switches, tabs, cards.</div></div>
+          <div class="surface-card" style="padding:1.25rem;"><div class="t-bold-s" style="color:var(--primary);">--duration-panel</div><div class="t-mono" style="margin-top:4px;">240ms</div><div class="t-reg-s">Drawers, modais, sheets.</div></div>
+          <div class="surface-card" style="padding:1.25rem;"><div class="t-bold-s" style="color:var(--primary);">--duration-enter</div><div class="t-mono" style="margin-top:4px;">280ms</div><div class="t-reg-s">Stagger &amp; reveal.</div></div>
+        </div>
+
+        <div class="grid-3">
+          <div class="flashlight-card" style="padding:1.5rem;" data-flashlight>
+            <div class="flashlight-border"></div>
+            <div style="position:relative;z-index:4;">
+              <div class="t-bold-m" style="margin-bottom:0.25rem;">Flashlight Card</div>
+              <p class="t-reg-s">Passe o cursor sobre este card para ativar o brilho radial dinâmico na borda e superfície.</p>
+            </div>
+          </div>
+
+          <div class="surface-card" style="padding:1.5rem;display:flex;flex-direction:column;justify-content:space-between;gap:0.75rem;">
+            <div>
+              <div class="t-bold-m" style="margin-bottom:0.25rem;">AnimatedMetric Counter</div>
+              <div id="metricDemo" class="t-mono">R$ 18.420,50</div>
+            </div>
+            <button type="button" id="replayMetricBtn" class="btn btn-outline btn-xs" style="align-self:flex-start;">Repetir animação</button>
+          </div>
+
+          <div class="surface-card" style="padding:1.5rem;">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.5rem;">
+              <div class="t-bold-m">Skeleton Shimmer</div>
+              <button type="button" id="replaySlideBtn" class="btn btn-ghost btn-xs">Slide Up</button>
+            </div>
+            <div id="slideDemoBox">
+              <div class="skeleton-shimmer" style="height:14px;width:78%;margin-bottom:8px;"></div>
+              <div class="skeleton-shimmer" style="height:12px;width:52%;"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 6) ICONS ==================== -->
+    <section id="icons" class="ds-section">
+      <div class="container">
+        <div class="ds-section-head">
+          <div>
+            <span class="ds-kicker">06 · Ícones</span>
+            <h2 class="ds-title">Lucide React, BrandMark &amp; Escala de Tamanhos</h2>
+            <p class="ds-subtitle">Traço consistente (<code>strokeWidth: 2</code>) com herança automática de cor via <code>currentColor</code>.</p>
+          </div>
+          <span class="ds-mono-tag">10 BrandIconKey · 5 Tamanhos</span>
+        </div>
+
+        <div class="surface-card ds-block" style="padding:1.5rem;">
+          <div class="ds-subhead"><span>10 Opções de Marca (BrandMark.tsx)</span></div>
+          <div style="display:flex;flex-wrap:wrap;gap:0.875rem;" id="iconGallery"></div>
+        </div>
+
+        <div class="surface-card" style="padding:1.5rem;">
+          <div class="ds-subhead"><span>Variantes de Tamanho &amp; Herança de Cor</span></div>
+          <div style="display:flex;flex-wrap:wrap;align-items:flex-end;gap:1.75rem;">
+            <div style="display:flex;flex-direction:column;align-items:center;gap:6px;color:var(--fg-muted);"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"/></svg><span class="t-reg-s">14px</span></div>
+            <div style="display:flex;flex-direction:column;align-items:center;gap:6px;color:var(--fg);"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"/></svg><span class="t-reg-s">16px</span></div>
+            <div style="display:flex;flex-direction:column;align-items:center;gap:6px;color:var(--primary);"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"/></svg><span class="t-reg-s">18px</span></div>
+            <div style="display:flex;flex-direction:column;align-items:center;gap:6px;color:var(--success);"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"/></svg><span class="t-reg-s">20px</span></div>
+            <div style="display:flex;flex-direction:column;align-items:center;gap:6px;color:var(--warning);"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"/></svg><span class="t-reg-s">24px</span></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 7) REVISÃO ABA A ABA ==================== -->
+    <section id="audit" class="ds-section">
+      <div class="container">
+        <div class="ds-section-head">
+          <div>
+            <span class="ds-kicker">07 · Revisão Aba a Aba</span>
+            <h2 class="ds-title">Auditoria &amp; Padronização dos 12 Módulos do ERP</h2>
+            <p class="ds-subtitle">Inventário técnico verificado diretamente nos arquivos <code>src/components/*View.tsx</code> com filtro por status de aderência.</p>
+          </div>
+          <div class="tabs-pills" id="auditFilterPills">
+            <button type="button" class="tab-pill active" data-audit="all">Todos <span class="tab-badge">12</span></button>
+            <button type="button" class="tab-pill" data-audit="ready">Aderentes</button>
+            <button type="button" class="tab-pill" data-audit="pending">Pendentes</button>
+          </div>
+        </div>
+
+        <div class="grid-4 ds-block">
+          <div class="surface-card" style="padding:1.25rem;"><div class="t-reg-s">Total de Módulos</div><div class="t-mono" style="margin-top:4px;">12</div></div>
+          <div class="bento-lime" style="border-radius:22px;padding:1.25rem;"><div style="font-size:12px;opacity:0.8;">Usam &lt;Button&gt;</div><div style="font-family:var(--font-mono);font-size:1.5rem;font-weight:700;margin-top:4px;">12/12</div></div>
+          <div class="bento-sky" style="border-radius:22px;padding:1.25rem;"><div style="font-size:12px;opacity:0.8;">Usam &lt;PageHeader&gt;</div><div style="font-family:var(--font-mono);font-size:1.5rem;font-weight:700;margin-top:4px;">6/12</div></div>
+          <div class="bento-lavender" style="border-radius:22px;padding:1.25rem;"><div style="font-size:12px;opacity:0.8;">Usam &lt;Tabs&gt; UI</div><div style="font-family:var(--font-mono);font-size:1.5rem;font-weight:700;margin-top:4px;">2/12</div></div>
+        </div>
+
+        <div class="table-wrap">
+          <table class="ds-table">
+            <thead>
+              <tr>
+                <th>Módulo / Aba</th>
+                <th>Arquivo</th>
+                <th>PageHeader</th>
+                <th>StatCard</th>
+                <th>Tabs UI</th>
+                <th>Button UI</th>
+                <th>Recomendação de Padronização</th>
+              </tr>
+            </thead>
+            <tbody id="auditTableBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer style="border-top:1px solid var(--border);padding:2rem 0;color:var(--fg-muted);font-size:0.8125rem;">
+    <div class="container" style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:1rem;">
+      <span><strong>Ateliê Sagrado ERP</strong> — Architectural Bento Living Design System</span>
+      <span style="font-family:var(--font-mono);font-size:11px;">src/index.css · src/utils/theme.ts · src/components/ui/</span>
+    </div>
+  </footer>
+
+  <!-- Live Modal Overlay -->
+  <div id="demoModal" class="overlay-backdrop" role="dialog" aria-modal="true" aria-labelledby="demoModalTitle">
+    <div class="modal-panel">
+      <div style="padding:1.25rem 1.5rem;border-bottom:1px solid var(--border-subtle);display:flex;align-items:flex-start;justify-content:space-between;gap:1rem;">
+        <div>
+          <h3 id="demoModalTitle" class="t-h4">Confirmar Ação</h3>
+          <p class="t-reg-s" style="margin-top:2px;">Exemplo fiel do componente <code>Modal.tsx</code> com ESC e backdrop.</p>
+        </div>
+        <button type="button" class="btn btn-ghost btn-icon" data-close-modal aria-label="Fechar">✕</button>
+      </div>
+      <div style="padding:1.25rem 1.5rem;font-size:0.875rem;color:var(--fg-secondary);">
+        Os insumos reservados serão baixados automaticamente do estoque físico ao aprovar o pedido <strong>#PED-104</strong>.
+      </div>
+      <div style="padding:1rem 1.5rem;background:var(--surface-subtle);border-top:1px solid var(--border-subtle);display:flex;justify-content:flex-end;gap:0.5rem;">
+        <button type="button" class="btn btn-outline btn-sm" data-close-modal>Cancelar</button>
+        <button type="button" class="btn btn-primary btn-sm" data-close-modal>Aprovar Pedido</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Live Drawer Overlay -->
+  <div id="demoDrawer" class="drawer-backdrop" role="dialog" aria-modal="true" aria-labelledby="demoDrawerTitle">
+    <div class="drawer-panel">
+      <div style="padding:1.25rem 1.5rem;border-bottom:1px solid var(--border-subtle);display:flex;align-items:flex-start;justify-content:space-between;gap:1rem;">
+        <div>
+          <h3 id="demoDrawerTitle" class="t-h4">Detalhes do Insumo</h3>
+          <p class="t-reg-s" style="margin-top:2px;">Componente <code>Drawer.tsx</code> lateral deslizante.</p>
+        </div>
+        <button type="button" class="btn btn-ghost btn-icon" data-close-drawer aria-label="Fechar">✕</button>
+      </div>
+      <div style="padding:1.25rem 1.5rem;flex:1;overflow-y:auto;display:flex;flex-direction:column;gap:1rem;">
+        <div class="bento-sky" style="border-radius:16px;padding:1rem;">
+          <div style="font-size:11px;font-weight:700;opacity:0.75;">SALDO DISPONÍVEL</div>
+          <div style="font-family:var(--font-mono);font-size:1.5rem;font-weight:700;margin-top:4px;">60 un</div>
+        </div>
+        <div class="field"><label class="field-label">Nome</label><input class="field-input" value="Cristal Checo 8mm Aurora Boreal" /></div>
+        <div class="field"><label class="field-label">Custo Médio</label><input class="field-input" value="R$ 0,48" /></div>
+      </div>
+      <div style="padding:1rem 1.5rem;background:var(--surface-subtle);border-top:1px solid var(--border-subtle);display:flex;justify-content:flex-end;gap:0.5rem;">
+        <button type="button" class="btn btn-outline btn-sm" data-close-drawer>Fechar</button>
+        <button type="button" class="btn btn-primary btn-sm" data-close-drawer>Salvar</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // 1. Light / Dark Toggle
+    const themeToggle = document.getElementById('themeToggle');
+    const themeIcon = document.getElementById('themeIcon');
+    const themeLabel = document.getElementById('themeLabel');
+    function syncThemeUI() {
+      const isDark = document.documentElement.classList.contains('dark');
+      themeIcon.textContent = isDark ? '☀️' : '🌙';
+      themeLabel.textContent = isDark ? 'Claro' : 'Escuro';
+    }
+    syncThemeUI();
+    themeToggle.addEventListener('click', () => {
+      const isDark = document.documentElement.classList.toggle('dark');
+      document.documentElement.style.colorScheme = isDark ? 'dark' : 'light';
+      try { localStorage.setItem('ds_theme', isDark ? 'dark' : 'light'); } catch (e) {}
+      syncThemeUI();
+    });
+
+    // 2. Hero Interactive App Preview
+    const HERO_PREVIEWS = {
+      dashboard: { path: 'dashboard', title: 'KPIs & Superfícies Bento', cards: [['bento-obsidian', 'Faturamento Mês', 'R$ 18.420', '+14,2% vs mês ant.'], ['bento-lavender', 'Em Produção', '14 peças', '4 prioridades hoje'], ['bento-lime', 'Margem Média', '46,8%', 'Meta atingida'], ['bento-sky', 'Orçamentos Ativos', '9 propostas', 'R$ 3.640 reservados']] },
+      orders: { path: 'pedidos', title: 'Gestão de Pedidos', cards: [['bento-sky', 'Aguardando', '6 pedidos', 'R$ 1.840'], ['bento-lavender', 'Na Bancada', '8 pedidos', 'Prazo 48h'], ['bento-lime', 'Finalizados', '22 pedidos', 'No mês'], ['bento-obsidian', 'Ticket Médio', 'R$ 265', '+8,1%']] },
+      production: { path: 'producao', title: 'Fila de Produção', cards: [['bento-lavender', 'Separação', '3 peças', 'Kit pronto'], ['bento-sky', 'Montagem', '7 peças', 'Cronômetro ativo'], ['bento-lime', 'Acabamento', '4 peças', 'Estojo veludo'], ['bento-obsidian', 'Lead Time', '2,4 dias', 'Média atual']] },
+      quotes: { path: 'orcamentos', title: 'Propostas & Reservas', cards: [['bento-sky', 'Enviados', '9 propostas', 'R$ 3.640'], ['bento-lime', 'Aprovados', '14 propostas', 'Conversão 64%'], ['bento-lavender', 'Insumos Reserv.', '180 un', 'Protegido'], ['bento-obsidian', 'Aguard. Resposta', '5 clientes', 'Follow-up']] },
+      inventory: { path: 'estoque', title: 'Controle em 3 Unidades', cards: [['bento-obsidian', 'Valor em Estoque', 'R$ 12.890', 'Custo médio'], ['bento-sky', 'Itens Ativos', '148 insumos', '3 categorias'], ['bento-lavender', 'Reservados', '292 un', 'Em orçamentos'], ['bento-lime', 'Cobertura', '38 dias', 'Média geral']] },
+      financial: { path: 'financeiro', title: 'Fluxo de Caixa & DRE', cards: [['bento-lime', 'Entradas Mês', 'R$ 21.300', '+18%'], ['bento-lavender', 'Saídas Mês', 'R$ 8.940', 'Insumos + fixos'], ['bento-obsidian', 'Saldo Líquido', 'R$ 12.360', 'Caixa livre'], ['bento-sky', 'PIX Recebido', 'R$ 9.420', 'Automático']] }
+    };
+    function renderHeroPreview(key) {
+      const p = HERO_PREVIEWS[key] || HERO_PREVIEWS.dashboard;
+      document.getElementById('heroWindowPath').textContent = 'app.ateliesagrado.com.br / ' + p.path;
+      document.getElementById('heroPreviewBody').innerHTML = `
+        <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:0.75rem;">
+          <div>
+            <div style="font-size:12px;color:var(--primary);font-weight:600;">Visão do Módulo</div>
+            <div style="font-size:1.25rem;font-weight:700;letter-spacing:-0.02em;">${p.title}</div>
+          </div>
+          <div style="display:flex;gap:0.5rem;">
+            <span class="badge badge-success badge-md pill"><span class="badge-dot"></span>Tokens ativos</span>
+            <span class="badge badge-primary badge-md pill">6 Presets</span>
+          </div>
+        </div>
+        <div class="grid-4">
+          ${p.cards.map(c => `
+            <div class="${c[0]}" style="border-radius:22px;padding:1.125rem;">
+              <div style="font-size:12px;opacity:0.78;font-weight:600;">${c[1]}</div>
+              <div style="font-family:var(--font-mono);font-variant-numeric:tabular-nums;font-size:1.375rem;font-weight:700;margin-top:0.75rem;">${c[2]}</div>
+              <div style="font-size:11px;opacity:0.75;margin-top:0.5rem;">${c[3]}</div>
+            </div>
+          `).join('')}
+        </div>
+      `;
+    }
+    renderHeroPreview('dashboard');
+    document.querySelectorAll('#heroMiniNav button').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('#heroMiniNav button').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        renderHeroPreview(btn.dataset.preview);
+      });
+    });
+
+    // 3. Brand Presets & Color Swatches
+    const PRESETS = [
+      { id: 'safira-editorial', name: 'Safira & Obsidiana', desc: 'Azul cobalto limpo com contraste executivo', primary: '#2D5BE3', secondary: '#111318', accent: '#10B981' },
+      { id: 'lavanda-lima', name: 'Lavanda & Lima', desc: 'Estética bento contemporânea de alto contraste', primary: '#6D5BE3', secondary: '#111318', accent: '#84CC16' },
+      { id: 'esmeralda-imperial', name: 'Esmeralda Mineral', desc: 'Verde mineral sofisticado com base neutra fria', primary: '#059669', secondary: '#111318', accent: '#2D5BE3' },
+      { id: 'ouro-ardosia', name: 'Ouro Sacro & Ardósia', desc: 'Identidade clássica artesanal com contraste executivo', primary: '#B8862A', secondary: '#1E293B', accent: '#059669' },
+      { id: 'ametista-indigo', name: 'Ametista Litúrgica', desc: 'Violeta profundo para marcas autorais', primary: '#7C3AED', secondary: '#1E1B4B', accent: '#0EA5E9' },
+      { id: 'grafite-minimal', name: 'Grafite Minimalista', desc: 'Monocromático contemporâneo de alta legibilidade', primary: '#334155', secondary: '#0F172A', accent: '#2D5BE3' }
+    ];
+    function hexToRgb(hex) {
+      const n = parseInt(hex.replace('#', ''), 16);
+      return ((n >> 16) & 255) + ', ' + ((n >> 8) & 255) + ', ' + (n & 255);
+    }
+    let activePreset = 'safira-editorial';
+    const presetGrid = document.getElementById('presetGrid');
+    function renderPresets() {
+      presetGrid.innerHTML = PRESETS.map(p => {
+        const active = p.id === activePreset;
+        return `
+          <button type="button" data-preset="${p.id}" class="surface-card erp-card-hover" style="padding:1rem;text-align:left;cursor:pointer;border-color:${active ? 'var(--primary)' : 'var(--border)'};width:100%;">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:0.5rem;margin-bottom:0.5rem;">
+              <div style="display:flex;gap:4px;">
+                <span style="width:16px;height:16px;border-radius:9999px;background:${p.primary};"></span>
+                <span style="width:16px;height:16px;border-radius:9999px;background:${p.secondary};"></span>
+                <span style="width:16px;height:16px;border-radius:9999px;background:${p.accent};"></span>
+              </div>
+              ${active ? '<span class="badge badge-primary badge-xs pill">Ativo</span>' : ''}
+            </div>
+            <div style="font-size:0.875rem;font-weight:700;color:var(--fg);">${p.name}</div>
+            <div style="font-size:0.75rem;color:var(--fg-muted);margin-top:2px;">${p.desc}</div>
+          </button>
+        `;
+      }).join('');
+      presetGrid.querySelectorAll('[data-preset]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const p = PRESETS.find(x => x.id === btn.dataset.preset);
+          if (!p) return;
+          activePreset = p.id;
+          const r = document.documentElement;
+          r.style.setProperty('--primary', p.primary);
+          r.style.setProperty('--primary-hover', p.primary);
+          r.style.setProperty('--primary-rgb', hexToRgb(p.primary));
+          r.style.setProperty('--primary-soft', `rgba(${hexToRgb(p.primary)}, 0.12)`);
+          r.style.setProperty('--primary-soft-border', `rgba(${hexToRgb(p.primary)}, 0.28)`);
+          r.style.setProperty('--accent', p.accent);
+          r.style.setProperty('--ring', `rgba(${hexToRgb(p.primary)}, 0.34)`);
+          r.style.setProperty('--focus-ring', `rgba(${hexToRgb(p.primary)}, 0.18)`);
+          renderPresets();
+        });
+      });
+    }
+    renderPresets();
+
+    document.getElementById('scaleSwatches').innerHTML = [
+      ['cobalt-400', '#5B82F2'], ['cobalt-500', '#2D5BE3'], ['cobalt-600', '#2349BD'], ['cobalt-700', '#1B3A97'], ['obsidian-900', '#111318']
+    ].map(s => `<div class="surface-card" style="padding:0.75rem;"><div style="height:40px;border-radius:10px;background:${s[1]};margin-bottom:0.5rem;"></div><div style="font-size:12px;font-weight:700;">${s[0]}</div><div style="font-size:11px;font-family:var(--font-mono);color:var(--fg-muted);">${s[1]}</div></div>`).join('');
+
+    document.getElementById('semanticSwatches').innerHTML = [
+      ['--bg-canvas', 'var(--bg-canvas)', '#F4F5F8 / #0C0F16'],
+      ['--surface', 'var(--surface)', '#FFFFFF / #131722'],
+      ['--success', '#059669', 'Aprovado / Pago'],
+      ['--warning', '#D97706', 'Estoque baixo'],
+      ['--destructive', '#DC2626', 'Erro / Crítico'],
+      ['--info', '#0284C7', 'Informativo'],
+      ['--border', 'var(--border-strong)', 'Divisores / Cards'],
+      ['--fg-muted', 'var(--fg-muted)', 'Textos secundários']
+    ].map(s => `<div class="surface-card" style="padding:0.875rem;"><div style="height:42px;border-radius:10px;background:${s[1]};border:1px solid var(--border);margin-bottom:0.5rem;"></div><div style="font-size:12px;font-weight:700;">${s[0]}</div><div style="font-size:11px;font-family:var(--font-mono);color:var(--fg-muted);">${s[2]}</div></div>`).join('');
+
+    // 4. Tabs
+    document.querySelectorAll('[data-tab-group]').forEach(group => {
+      const buttons = group.querySelectorAll('button');
+      buttons.forEach(btn => btn.addEventListener('click', () => { buttons.forEach(b => b.classList.remove('active')); btn.classList.add('active'); }));
+    });
+
+    // 5. Textarea Counter & Checkboxes
+    const demoTextarea = document.getElementById('demoTextarea');
+    const demoCharCount = document.getElementById('demoCharCount');
+    demoTextarea.addEventListener('input', () => { demoCharCount.textContent = demoTextarea.value.length + '/160'; });
+    document.querySelectorAll('[data-toggle-chk]').forEach(el => {
+      el.addEventListener('click', () => {
+        const box = el.querySelector('.chk-box');
+        const checked = box.classList.toggle('checked');
+        box.textContent = checked ? '✓' : '';
+      });
+    });
+
+    // 6. Interactive FilterBar + DataTable
+    const STOCK_DATA = [
+      { code: 'INS-001', name: 'Cristal Checo 8mm Aurora Boreal', cat: 'Contas', phys: '240 un', res: '180 un', cost: 'R$ 0,48', status: 'critical' },
+      { code: 'INS-002', name: 'Fio Cordone Poliamida 210', cat: 'Fios', phys: '120 m', res: '45 m', cost: 'R$ 0,85', status: 'warning' },
+      { code: 'INS-003', name: 'Crucifixo Barroco Ouro 18k', cat: 'Metais', phys: '32 un', res: '8 un', cost: 'R$ 14,50', status: 'normal' },
+      { code: 'INS-004', name: 'Pérola Shell 10mm Marfim', cat: 'Contas', phys: '195 un', res: '59 un', cost: 'R$ 0,92', status: 'normal' }
+    ];
+    let stockStatus = 'all';
+    let showSkeleton = false;
+    function renderStockTable() {
+      const tbody = document.getElementById('demoStockBody');
+      if (showSkeleton) {
+        tbody.innerHTML = [1, 2, 3].map(() => `<tr><td colspan="7"><div class="skeleton-shimmer" style="height:22px;width:100%;"></div></td></tr>`).join('');
+        return;
+      }
+      const q = document.getElementById('demoSearch').value.trim().toLowerCase();
+      const rows = STOCK_DATA.filter(r => (stockStatus === 'all' || r.status === stockStatus) && (!q || r.name.toLowerCase().includes(q) || r.code.toLowerCase().includes(q)));
+      const map = { critical: ['badge-danger', 'Crítico'], warning: ['badge-warning', 'Atenção'], normal: ['badge-success', 'Normal'] };
+      tbody.innerHTML = rows.length ? rows.map(r => `
+        <tr>
+          <td style="font-family:var(--font-mono);font-size:12px;">${r.code}</td>
+          <td style="font-weight:600;color:var(--fg);">${r.name}</td>
+          <td>${r.cat}</td>
+          <td style="font-family:var(--font-mono);">${r.phys}</td>
+          <td style="font-family:var(--font-mono);">${r.res}</td>
+          <td style="font-family:var(--font-mono);font-weight:600;">${r.cost}</td>
+          <td><span class="badge ${map[r.status][0]} badge-xs pill"><span class="badge-dot"></span>${map[r.status][1]}</span></td>
+        </tr>
+      `).join('') : `<tr><td colspan="7" style="text-align:center;padding:2rem;color:var(--fg-muted);">Nenhum insumo encontrado.</td></tr>`;
+    }
+    renderStockTable();
+    document.getElementById('demoSearch').addEventListener('input', renderStockTable);
+    document.querySelectorAll('#stockFilterPills button').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('#stockFilterPills button').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        stockStatus = btn.dataset.status;
+        renderStockTable();
+      });
+    });
+    document.getElementById('toggleTableSkeleton').addEventListener('click', e => {
+      showSkeleton = !showSkeleton;
+      e.target.textContent = showSkeleton ? 'Mostrar Dados' : 'Simular Skeleton';
+      renderStockTable();
+    });
+
+    // 7. Overlays (Modal & Drawer)
+    const modal = document.getElementById('demoModal');
+    const drawer = document.getElementById('demoDrawer');
+    document.getElementById('openModalBtn').addEventListener('click', () => modal.classList.add('open'));
+    document.getElementById('openDrawerBtn').addEventListener('click', () => drawer.classList.add('open'));
+    document.querySelectorAll('[data-close-modal]').forEach(b => b.addEventListener('click', () => modal.classList.remove('open')));
+    document.querySelectorAll('[data-close-drawer]').forEach(b => b.addEventListener('click', () => drawer.classList.remove('open')));
+    modal.addEventListener('click', e => { if (e.target === modal) modal.classList.remove('open'); });
+    drawer.addEventListener('click', e => { if (e.target === drawer) drawer.classList.remove('open'); });
+    window.addEventListener('keydown', e => { if (e.key === 'Escape') { modal.classList.remove('open'); drawer.classList.remove('open'); } });
+
+    // 8. Flashlight, AnimatedMetric & Slide Demo
+    document.querySelectorAll('[data-flashlight]').forEach(card => {
+      card.addEventListener('mousemove', e => {
+        const rect = card.getBoundingClientRect();
+        card.style.setProperty('--mouse-x', (e.clientX - rect.left) + 'px');
+        card.style.setProperty('--mouse-y', (e.clientY - rect.top) + 'px');
+      });
+    });
+    document.getElementById('replayMetricBtn').addEventListener('click', () => {
+      const el = document.getElementById('metricDemo');
+      const target = 18420.5;
+      const start = performance.now();
+      function tick(now) {
+        const p = Math.min(1, (now - start) / 600);
+        const val = target * (1 - Math.pow(1 - p, 3));
+        el.textContent = 'R$ ' + val.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+        if (p < 1) requestAnimationFrame(tick);
+      }
+      requestAnimationFrame(tick);
+    });
+    document.getElementById('replaySlideBtn').addEventListener('click', () => {
+      const box = document.getElementById('slideDemoBox');
+      box.classList.remove('animate-slide-in-up');
+      void box.offsetWidth;
+      box.classList.add('animate-slide-in-up');
+    });
+
+    // 9. Icons Gallery
+    const BRAND_ICONS = [
+      { key: 'compass', label: 'Bússola', path: '<circle cx="12" cy="12" r="10"/><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"/>' },
+      { key: 'sparkles', label: 'Estrelas', path: '<path d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275Z"/>' },
+      { key: 'crown', label: 'Coroa', path: '<path d="m2 4 3 12h14l3-12-6 7-4-7-4 7-6-7zm3 16h14"/>' },
+      { key: 'gem', label: 'Gema', path: '<path d="M6 3h12l4 6-10 13L2 9Z"/>' },
+      { key: 'shield', label: 'Escudo', path: '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>' },
+      { key: 'layers', label: 'Camadas', path: '<polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/>' },
+      { key: 'feather', label: 'Pena', path: '<path d="M20.24 12.24a6 6 0 0 0-8.49-8.49L5 10.5V19h8.5z"/><line x1="16" y1="8" x2="2" y2="22"/>' },
+      { key: 'award', label: 'Medalha', path: '<circle cx="12" cy="8" r="6"/><path d="M15.477 12.89 17 22l-5-3-5 3 1.523-9.11"/>' },
+      { key: 'sun', label: 'Sol', path: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>' },
+      { key: 'heart', label: 'Coração', path: '<path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/>' }
+    ];
+    document.getElementById('iconGallery').innerHTML = BRAND_ICONS.map(ic => `
+      <div style="display:flex;flex-direction:column;align-items:center;gap:0.375rem;min-width:80px;padding:0.75rem 0.5rem;border-radius:14px;border:1px solid var(--border-subtle);background:var(--surface-subtle);">
+        <span style="color:var(--primary);display:flex;"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ic.path}</svg></span>
+        <span style="font-size:11px;font-weight:600;color:var(--fg-secondary);">${ic.label}</span>
+        <span style="font-size:10px;font-family:var(--font-mono);color:var(--fg-subtle);">${ic.key}</span>
+      </div>
+    `).join('');
+
+    // 10. Audit Table with Filter
+    const AUDIT_ROWS = [
+      { tab: 'Dashboard', file: 'DashboardView.tsx', ph: false, sc: false, tabs: true, btn: true, ready: false, note: 'Usa DashboardHeader customizado; alinhar espaçamento com PageHeader.' },
+      { tab: 'Pedidos', file: 'OrdersView.tsx', ph: true, sc: true, tabs: false, btn: true, ready: true, note: 'Padrão de referência; migrar abas internas para <Tabs>.' },
+      { tab: 'Produção', file: 'ProductionView.tsx', ph: true, sc: true, tabs: true, btn: true, ready: true, note: '100% aderente ao Design System.' },
+      { tab: 'Orçamentos', file: 'QuotesView.tsx', ph: true, sc: true, tabs: false, btn: true, ready: true, note: 'Padrão de referência; unificar título de modal com CardTitle.' },
+      { tab: 'Clientes', file: 'ClientsView.tsx', ph: true, sc: true, tabs: false, btn: true, ready: true, note: 'Padrão de referência; padronizar ações de exclusão.' },
+      { tab: 'Produtos', file: 'ProductsView.tsx', ph: false, sc: false, tabs: false, btn: true, ready: false, note: 'Substituir headers <h2> manuais por <PageHeader> e KPIs por <StatCard>.' },
+      { tab: 'Precificação', file: 'PricingView.tsx', ph: false, sc: false, tabs: false, btn: true, ready: false, note: 'Adotar <PageHeader> e <StatCard> nos resultados de margem.' },
+      { tab: 'Estoque', file: 'InventoryView.tsx', ph: false, sc: false, tabs: false, btn: true, ready: false, note: 'Substituir header customizado por <PageHeader> e padronizar filtros.' },
+      { tab: 'Compras', file: 'PurchasesView.tsx', ph: false, sc: false, tabs: false, btn: true, ready: false, note: 'Adotar <PageHeader> no topo do módulo.' },
+      { tab: 'Studio Virtual', file: 'StudioAdminView.tsx', ph: false, sc: false, tabs: false, btn: true, ready: false, note: 'Trocar <h1> manual por <PageHeader> para consistência de escala.' },
+      { tab: 'Financeiro', file: 'FinancialView.tsx', ph: true, sc: true, tabs: false, btn: true, ready: true, note: 'Migrar seleção de sub-abas (Receber/Pagar/Gateway) para <Tabs>.' },
+      { tab: 'Configurações', file: 'SettingsView.tsx', ph: true, sc: false, tabs: false, btn: true, ready: true, note: 'Padronizar abas internas com <Tabs variant="underline">.' }
+    ];
+    let auditFilter = 'all';
+    const yes = '<span class="badge badge-success badge-xs pill">Sim</span>';
+    const no = '<span class="badge badge-warning badge-xs pill">Pendente</span>';
+    function renderAudit() {
+      const list = AUDIT_ROWS.filter(r => auditFilter === 'all' || (auditFilter === 'ready' ? r.ready : !r.ready));
+      document.getElementById('auditTableBody').innerHTML = list.map(r => `
+        <tr>
+          <td style="font-weight:700;color:var(--fg);white-space:nowrap;">${r.tab}</td>
+          <td><code style="font-size:11px;">${r.file}</code></td>
+          <td>${r.ph ? yes : no}</td>
+          <td>${r.sc ? yes : no}</td>
+          <td>${r.tabs ? yes : no}</td>
+          <td>${r.btn ? yes : no}</td>
+          <td>${r.note}</td>
+        </tr>
+      `).join('');
+    }
+    renderAudit();
+    document.querySelectorAll('#auditFilterPills button').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('#auditFilterPills button').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        auditFilter = btn.dataset.audit;
+        renderAudit();
+      });
+    });
+
+    // 11. Scroll Spy for Sticky Top Nav
+    const navAnchors = document.querySelectorAll('#topNavLinks a');
+    const sections = Array.from(navAnchors).map(a => document.querySelector(a.getAttribute('href')));
+    window.addEventListener('scroll', () => {
+      const y = window.scrollY + 120;
+      sections.forEach((sec, idx) => {
+        if (!sec) return;
+        const active = y >= sec.offsetTop && y < sec.offsetTop + sec.offsetHeight;
+        navAnchors[idx].classList.toggle('active', active);
+      });
+    }, { passive: true });
+  </script>
+</body>
+</html>

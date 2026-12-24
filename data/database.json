@@ -1,0 +1,197 @@
+{
+  "tenants": [
+    {
+      "id": "tenant_atelie_sagrado",
+      "name": "Ateliê Sagrado",
+      "slug": "matriz",
+      "document": "12.345.678/0001-90",
+      "razaoSocial": "Ateliê Sagrado Arte Sacra LTDA",
+      "nomeFantasia": "Ateliê Sagrado",
+      "email": "contato@ateliesagrado.com.br",
+      "phone": "(11) 98765-4321",
+      "address": "Rua das Flores, 120 - Centro, São Paulo/SP",
+      "primaryColor": "#D4AF37",
+      "planId": "professional",
+      "status": "active",
+      "ownerId": "u1",
+      "createdAt": "2026-01-01T00:00:00.000Z"
+    }
+  ],
+  "users": [
+    {
+      "id": "u1",
+      "username": "admin",
+      "name": "Administrador Titular",
+      "email": "admin@atelie.com",
+      "password": "scrypt:627df77946a66194450beba72fa91fee:46acf1b076562c2aa0e6691ca278c1597950443c5ee7a71a5cf22560af24dd3ddaf7891858bb23bd46c5d49c0010a3d023d2b968550229e7d2ec64d437ac33fb",
+      "role": "ADMIN",
+      "tenantId": "tenant_atelie_sagrado",
+      "photo": "",
+      "preferences": {
+        "theme": "light",
+        "language": "pt-BR"
+      },
+      "createdAt": "2026-12-24T21:26:50.989Z"
+    }
+  ],
+  "clients": [],
+  "inventory": [],
+  "products": [],
+  "quotes": [],
+  "orders": [],
+  "productionTasks": [],
+  "transactions": [],
+  "settings": {
+    "companyName": "Ateliê Sagrado",
+    "logo": "📿",
+    "cnpj": "12.345.678/0001-90",
+    "phone": "(11) 98765-4321",
+    "address": "Rua das Rosas, 108, Bairro das Graças - São Paulo/SP",
+    "defaultMarginPercent": 120,
+    "indirectCosts": 5.5,
+    "laborHourlyRate": 25,
+    "theme": "light",
+    "language": "pt-BR",
+    "notificationsEnabled": true
+  },
+  "tenantSettings": {
+    "tenant_atelie_sagrado": {
+      "companyName": "Ateliê Sagrado",
+      "logo": "📿",
+      "cnpj": "12.345.678/0001-90",
+      "phone": "(11) 98765-4321",
+      "address": "Rua das Rosas, 108, Bairro das Graças - São Paulo/SP",
+      "defaultMarginPercent": 120,
+      "indirectCosts": 5.5,
+      "laborHourlyRate": 25,
+      "theme": "light",
+      "language": "pt-BR",
+      "notificationsEnabled": true
+    }
+  },
+  "notifications": [],
+  "auditLogs": [
+    {
+      "id": "l1",
+      "tenantId": "tenant_atelie_sagrado",
+      "user": "admin@atelie.com",
+      "action": "Sistema Inicializado",
+      "timestamp": "2026-12-24T21:26:50.993Z",
+      "details": "Ateliê Sagrado ERP inicializado em Next.js App Router."
+    }
+  ],
+  "payables": [],
+  "receivables": [],
+  "paymentCharges": [],
+  "paymentConfig": {
+    "enabled": false,
+    "gateway": "pix_bacen",
+    "pixKey": "",
+    "autoReconcile": true,
+    "sandbox": false
+  },
+  "tenantPaymentConfigs": {
+    "tenant_atelie_sagrado": {
+      "enabled": false,
+      "gateway": "pix_bacen",
+      "pixKey": "",
+      "autoReconcile": true,
+      "sandbox": false
+    }
+  },
+  "subscriptions": [],
+  "ateliers": [
+    {
+      "id": "atl_matriz",
+      "organizationId": "tenant_atelie_sagrado",
+      "name": "Bancada Central de Montagem",
+      "code": "ATL-01",
+      "operatorIds": [
+        "u1"
+      ],
+      "isActive": true,
+      "notes": "Unidade principal de confecção",
+      "createdAt": "2026-12-24T21:26:50.993Z"
+    }
+  ],
+  "passwordResetTokens": [],
+  "studioClients": [],
+  "studioCreations": [],
+  "studioConfigs": {
+    "tenant_atelie_sagrado": {
+      "materials": {},
+      "templates": [
+        {
+          "id": "tpl_mariano_tradicional",
+          "name": "Terço Mariano Tradicional",
+          "subtitle": "5 Mistérios · 59 Contas",
+          "description": "Estrutura clássica completa com 5 dezenas de Ave-Marias, 6 contas de Pai-Nosso, entremeio central e crucifixo.",
+          "decadesCount": 5,
+          "avePerDecade": 10,
+          "stemAveCount": 3,
+          "stemPaiCount": 2,
+          "includeSpacers": false,
+          "cordMetersPerUnit": 1.8,
+          "estimatedMinutes": 45,
+          "enabled": true
+        },
+        {
+          "id": "tpl_noiva_luxo",
+          "name": "Terço de Noiva & Gala",
+          "subtitle": "5 Mistérios · Com Separadores",
+          "description": "Composição refinada com tulipas ou separadores decorativos ladeando cada conta dos mistérios para destaque cerimonial.",
+          "decadesCount": 5,
+          "avePerDecade": 10,
+          "stemAveCount": 3,
+          "stemPaiCount": 2,
+          "includeSpacers": true,
+          "cordMetersPerUnit": 2.2,
+          "estimatedMinutes": 65,
+          "enabled": true
+        },
+        {
+          "id": "tpl_dezena_mao",
+          "name": "Dezena / Terço de Mão",
+          "subtitle": "1 Mistério · 11 Contas",
+          "description": "Modelo compacto com uma dezena completa, entremeio ou medalha e crucifixo para uso diário ou lembrança sacra.",
+          "decadesCount": 1,
+          "avePerDecade": 10,
+          "stemAveCount": 0,
+          "stemPaiCount": 1,
+          "includeSpacers": false,
+          "cordMetersPerUnit": 0.6,
+          "estimatedMinutes": 20,
+          "enabled": true
+        },
+        {
+          "id": "tpl_sacerdotal",
+          "name": "Terço Sacerdotal / Franciscano",
+          "subtitle": "5 Mistérios · Estrutura Robusta",
+          "description": "Proporção reforçada para contas maiores (8–12 mm), cordão ou corrente resistente e crucifixo de destaque.",
+          "decadesCount": 5,
+          "avePerDecade": 10,
+          "stemAveCount": 3,
+          "stemPaiCount": 2,
+          "includeSpacers": true,
+          "cordMetersPerUnit": 2,
+          "estimatedMinutes": 55,
+          "enabled": true
+        }
+      ],
+      "rules": {
+        "enabled": true,
+        "showPrices": true,
+        "allowCustomEngraving": true,
+        "maxEngravingChars": 36,
+        "allowPerDecadeCustomization": true,
+        "allowCustomSizeOverride": true,
+        "minBeadMm": 4,
+        "maxBeadMm": 14,
+        "defaultMarginPercent": 55,
+        "defaultLaborHourlyRate": 30,
+        "atelierWelcomeMessage": "Idealize seu terço exclusivo escolhendo contas, entremeios, crucifixos e acabamentos reais disponíveis em nosso ateliê.",
+        "requireLoginToSave": false
+      }
+    }
+  }
+}
