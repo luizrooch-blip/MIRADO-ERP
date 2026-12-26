@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none" role="img" aria-label="MIRADO">
+  <defs>
+    <linearGradient id="miradoGoldBg" x1="0" y1="0" x2="128" y2="128" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#CFA964"/>
+      <stop offset="100%" stop-color="#9A7231"/>
+    </linearGradient>
+  </defs>
+  <rect width="128" height="128" rx="30" fill="url(#miradoGoldBg)"/>
+  <rect x="7" y="7" width="114" height="114" rx="24" stroke="#FAF3E2" stroke-opacity="0.32" stroke-width="1.5"/>
+  <path d="M37.38 29L65.73 77.68L92.04 29L98.57 99L87.35 99L83.1 53.89L61.29 91.91L38.06 53.89L35.41 99L29.43 99Z" fill="#FFFFFF"/>
+</svg>

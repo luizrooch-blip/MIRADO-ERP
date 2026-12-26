@@ -4,6 +4,7 @@ import { sendTransactionalEmail } from '../../../lib/email/resend';
 import {
   authenticateRequest,
   checkPermission,
+  checkSubscriptionAccess,
   saveDb,
   writeAuditLog,
 } from '../../../lib/server/erp-backend';
@@ -57,6 +58,8 @@ export async function POST(request: Request) {
     if (errorResponse) return errorResponse;
     const permError = checkPermission(user, 'team', 'create', ['ADMIN']);
     if (permError) return permError;
+    const subError = checkSubscriptionAccess(db, tenantId);
+    if (subError) return subError;
 
     const body = await request.json().catch(() => ({}));
     const email = String(body.email || '').trim().toLowerCase();

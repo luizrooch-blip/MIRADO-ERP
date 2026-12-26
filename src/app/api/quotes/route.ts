@@ -1,6 +1,5 @@
-import { authenticateRequest, checkPermission, matchesTenant, saveDb, writeAuditLog } from '../../../lib/server/erp-backend';
+import { authenticateRequest, checkPermission, checkSubscriptionAccess, matchesTenant, saveDb, writeAuditLog } from '../../../lib/server/erp-backend';
 import { getPlanById } from '../../../domain/billing/plans';
-import { BillingService } from '../../../domain/billing/BillingService';
 import { getCurrentMonthLocalIso, getTodayLocalIso } from '../../../utils/date';
 
 export async function GET(request: Request) {
@@ -18,18 +17,11 @@ export async function POST(request: Request) {
   const roleError = checkPermission(user, 'quotes', 'create', ['VENDEDOR', 'ADMIN']);
   if (roleError) return roleError;
 
-  const orgSub = db.subscriptions.find((s) => s.organizationId === tenantId);
-  const plan = getPlanById(orgSub?.planId || 'free_trial');
+  const subError = checkSubscriptionAccess(db, tenantId);
+  if (subError) return subError;
 
-  if (BillingService.isSubscriptionExpired(orgSub)) {
-    return Response.json(
-      {
-        error: 'Assinatura Expirada',
-        message: 'Assinatura expirada. Seus dados continuam preservados. Algumas operações estão temporariamente limitadas. Renove sua assinatura para continuar operando.',
-      },
-      { status: 403 }
-    );
-  }
+  const orgSub = db.subscriptions.find((s) => s.organizationId === tenantId);
+  const plan = getPlanById(orgSub?.planId || 'basic');
 
   const maxQuotes = plan.limits.maxQuotesPerMonth;
   if (maxQuotes !== -1 && maxQuotes < 9999) {

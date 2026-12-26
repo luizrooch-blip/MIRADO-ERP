@@ -452,7 +452,7 @@ export class LocalAuthRepository implements IAuthRepository {
 
     return {
       success: true,
-      message: `Se o e-mail ${cleanEmail} estiver cadastrado no Ateliê Sagrado, você receberá as instruções de recuperação.`,
+      message: `Se o e-mail ${cleanEmail} estiver cadastrado no MIRADO, você receberá as instruções de recuperação.`,
     };
   }
 

@@ -28,7 +28,7 @@ export async function POST(request: Request) {
     let finalHtml = html as string | undefined;
 
     if (template === 'welcome') {
-      const tpl = welcomeEmailTemplate(data || { name: 'Artesão', atelierName: 'Ateliê Sagrado' });
+      const tpl = welcomeEmailTemplate(data || { name: 'Artesão', atelierName: 'Seu Ateliê' });
       finalSubject = tpl.subject;
       finalHtml = tpl.html;
     } else if (template === 'order_confirmation') {
@@ -44,7 +44,7 @@ export async function POST(request: Request) {
     } else if (template === 'subscription_renewed') {
       const tpl = subscriptionRenewedEmailTemplate(
         data || {
-          atelierName: 'Ateliê Sagrado',
+          atelierName: 'Seu Ateliê',
           cycleLabel: 'Mensal',
           amountFormatted: 'R$ 49,90',
           nextRenewalDate: '--/--/----',

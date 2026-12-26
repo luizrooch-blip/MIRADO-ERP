@@ -49,6 +49,10 @@ import { DashboardFinanceSales } from './dashboard/DashboardFinanceSales';
 import { DashboardProductsPlatform } from './dashboard/DashboardProductsPlatform';
 import { DashboardStockGoals } from './dashboard/DashboardStockGoals';
 import { DashboardAgendaActivities, AgendaItem } from './dashboard/DashboardAgendaActivities';
+import {
+  AtelierOnboardingChecklist,
+  computeOnboardingProgress,
+} from './dashboard/AtelierOnboardingChecklist';
 
 interface DashboardViewProps {
   onViewChange: (view: string, params?: Record<string, any>) => void;
@@ -203,7 +207,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onViewChange, onQu
     syncAllData,
   } = useDb();
 
-  const brandName = settings?.nomeFantasia || settings?.companyName || 'Ateliê Sagrado';
+  const brandName = settings?.nomeFantasia || settings?.companyName || 'MIRADO';
 
   const dndSensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
@@ -222,6 +226,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onViewChange, onQu
   const [isSyncing, setIsSyncing] = useState(false);
   const [lastSyncTime, setLastSyncTime] = useState('');
   const [loadingSkeleton, setLoadingSkeleton] = useState(true);
+  const [onboardingDismissed, setOnboardingDismissed] = useState(false);
   const agendaLoadedRef = useRef(false);
 
   const activeOrders = useMemo(() => orders.filter((o) => !o.isDeleted), [orders]);
@@ -232,6 +237,23 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onViewChange, onQu
   const activeInventory = useMemo(() => inventory.filter((i) => !i.isDeleted), [inventory]);
   const activeClients = useMemo(() => clients.filter((c) => !c.isDeleted), [clients]);
   const activeProducts = useMemo(() => products.filter((p) => !p.isDeleted), [products]);
+  const activeQuotes = useMemo(() => quotes.filter((q) => !q.isDeleted), [quotes]);
+
+  const onboardingStorageKey = `mirado_onboarding_dismissed_v1:${brandName.toLowerCase().trim()}`;
+  const onboardingSummary = useMemo(
+    () =>
+      computeOnboardingProgress({
+        inventoryCount: activeInventory.length,
+        productsCount: activeProducts.length,
+        clientsCount: activeClients.length,
+        quotesOrOrdersCount: activeQuotes.length + activeOrders.length,
+      }),
+    [activeInventory.length, activeProducts.length, activeClients.length, activeQuotes.length, activeOrders.length]
+  );
+
+  useEffect(() => {
+    setOnboardingDismissed(safeStorage.getItem(onboardingStorageKey) === '1');
+  }, [onboardingStorageKey]);
 
   useEffect(() => {
     const savedWidgets = safeStorage.getItem('as_dashboard_widgets_v3');
@@ -752,91 +774,25 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onViewChange, onQu
         />
       </MotionReveal>
 
-      {/* Onboarding Guidance for Clean Accounts */}
-      {activeClients.length === 0 &&
-        activeInventory.length === 0 &&
-        activeProducts.length === 0 &&
-        activeOrders.length === 0 && (
-          <MotionReveal delay={0.06}>
-            <Card padding="lg" className="space-y-4">
-              <div className="border-b border-[var(--border-subtle)] pb-4">
-                <span className="text-xs font-semibold text-[var(--primary)]">
-                  Configuração Inicial do Ateliê
-                </span>
-                <h2 className="text-xl font-bold text-[var(--fg)] mt-1">
-                  Boas-vindas ao {brandName}
-                </h2>
-                <p className="text-xs text-[var(--fg-muted)] mt-1">
-                  Siga os 4 passos abaixo para iniciar sua operação sem dados de demonstração:
-                </p>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                {[
-                  {
-                    step: '01',
-                    title: 'Cadastrar Insumos',
-                    desc: 'Pérolas, fios, metais, cruzes e materiais base para estoque.',
-                    cta: 'Ir para Estoque',
-                    view: 'inventory',
-                    icon: <Package size={17} />,
-                  },
-                  {
-                    step: '02',
-                    title: 'Cadastrar Produtos',
-                    desc: 'Defina composição de insumos, mão de obra e preço de venda.',
-                    cta: 'Ir para Produtos',
-                    view: 'products',
-                    icon: <ShoppingBag size={17} />,
-                  },
-                  {
-                    step: '03',
-                    title: 'Cadastrar Clientes',
-                    desc: 'Pessoas Físicas, noivas, paróquias ou lojistas parceiros.',
-                    cta: 'Ir para Clientes',
-                    view: 'clients',
-                    icon: <Users size={17} />,
-                  },
-                  {
-                    step: '04',
-                    title: 'Emitir Orçamento',
-                    desc: 'Crie propostas comerciais e converta em ordens de produção.',
-                    cta: 'Ir para Orçamentos',
-                    view: 'quotes',
-                    icon: <FileText size={17} />,
-                  },
-                ].map((item) => (
-                  <button
-                    key={item.step}
-                    type="button"
-                    onClick={() => onViewChange(item.view)}
-                    className="p-4 bg-[var(--surface-subtle)] rounded-xl border border-[var(--border)] hover:border-[var(--primary)] transition-all text-left flex flex-col justify-between group cursor-pointer erp-card-hover"
-                  >
-                    <div>
-                      <div className="flex items-center justify-between mb-3">
-                        <div className="w-8 h-8 rounded-lg bg-[var(--surface)] text-[var(--fg-secondary)] flex items-center justify-center border border-[var(--border)]">
-                          {item.icon}
-                        </div>
-                        <span className="font-mono text-xs font-bold text-[var(--fg-subtle)]">
-                          {item.step}
-                        </span>
-                      </div>
-                      <h3 className="font-bold text-sm text-[var(--fg)]">
-                        {item.title}
-                      </h3>
-                      <p className="text-xs text-[var(--fg-muted)] mt-1">
-                        {item.desc}
-                      </p>
-                    </div>
-                    <div className="mt-3 flex items-center gap-1 text-xs font-semibold text-[var(--primary)]">
-                      <span>{item.cta}</span> <ArrowRight size={13} />
-                    </div>
-                  </button>
-                ))}
-              </div>
-            </Card>
-          </MotionReveal>
-        )}
+      {/* Persistent First-Win Onboarding Guidance (stays until all 4 steps complete or user dismisses) */}
+      {!onboardingDismissed && !onboardingSummary.allCompleted && (
+        <MotionReveal delay={0.06}>
+          <AtelierOnboardingChecklist
+            brandName={brandName}
+            counts={{
+              inventoryCount: activeInventory.length,
+              productsCount: activeProducts.length,
+              clientsCount: activeClients.length,
+              quotesOrOrdersCount: activeQuotes.length + activeOrders.length,
+            }}
+            onViewChange={(view) => onViewChange(view)}
+            onDismiss={() => {
+              safeStorage.setItem(onboardingStorageKey, '1');
+              setOnboardingDismissed(true);
+            }}
+          />
+        </MotionReveal>
+      )}
 
       {/* Bento Grid */}
       <div className="grid grid-cols-12 gap-4 sm:gap-5 lg:gap-6 items-start">

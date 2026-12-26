@@ -2,7 +2,8 @@
 
 import React, { Suspense, useEffect, useState } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
-import { CheckCircle2, AlertTriangle, Loader2, ShieldCheck } from 'lucide-react';
+import { CheckCircle2, AlertTriangle, Loader2 } from 'lucide-react';
+import { MiradoLogo } from '../../components/ui/MiradoLogo';
 
 interface InvitePreview {
   email: string;
@@ -88,13 +89,13 @@ function AcceptInviteContent() {
   return (
     <div className="min-h-screen bg-[#F8F9FB] text-[#14161F] flex items-center justify-center p-4">
       <div className="w-full max-w-md rounded-2xl border border-[#E5E7EB] bg-white p-6 sm:p-8 shadow-sm space-y-6">
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-[#2D5BE3]/10 text-[#2D5BE3] flex items-center justify-center">
-            <ShieldCheck size={20} />
-          </div>
-          <div>
-            <h1 className="text-lg font-bold tracking-tight">Convite MIRADO</h1>
-            <p className="text-xs text-[#6B7280]">Acesso seguro ao ambiente da equipe</p>
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <MiradoLogo variant="icon" tone="dark" className="w-10 h-10 rounded-xl shadow-sm" />
+            <div>
+              <MiradoLogo variant="wordmark" tone="dark" className="h-4 w-auto mb-0.5" />
+              <p className="text-xs text-[#6B7280]">Convite de acesso seguro ao ambiente</p>
+            </div>
           </div>
         </div>
 

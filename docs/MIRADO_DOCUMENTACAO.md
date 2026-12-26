@@ -68,4 +68,4 @@ Execute no SQL Editor do Supabase (ou via Supabase CLI `supabase db push`):
 3. `supabase/migrations/003_mirado_upgrades.sql`
 
 ## 4. Referência de Design System Vivo
-Abra `design-system.html` na raiz do projeto para explorar todos os tokens, tipografia, superfícies bento, componentes, motion e auditoria aba a aba.
+Abra `docs/design-system.html` para explorar todos os tokens, tipografia, superfícies bento, componentes, motion e auditoria aba a aba.

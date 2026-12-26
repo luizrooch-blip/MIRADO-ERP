@@ -26,7 +26,7 @@ function mapSupabaseUser(supaUser: User): UserAccount {
     roleLabel: meta.role_label || 'Administrador',
     phone: meta.phone || supaUser.phone,
     photoUrl: meta.avatar_url || meta.photo_url,
-    companyName: meta.company_name || 'Ateliê Sagrado',
+    companyName: meta.company_name || 'MIRADO',
     emailVerified: Boolean(supaUser.email_confirmed_at),
     twoFactorEnabled: false,
     createdAt: supaUser.created_at,

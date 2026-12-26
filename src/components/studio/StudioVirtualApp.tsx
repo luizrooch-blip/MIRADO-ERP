@@ -80,7 +80,7 @@ export function StudioVirtualApp({
   const [loadError, setLoadError] = useState('');
   const [atelier, setAtelier] = useState<StudioAtelierPublicInfo>({
     tenantId: initialTenantId,
-    companyName: 'MIRADA Ateliê',
+    companyName: 'MIRADO',
     logo: '📿',
     slogan: 'Personalização Artesanal 2D',
     primaryColor: '#2D5BE3',
@@ -112,6 +112,7 @@ export function StudioVirtualApp({
   const [clientPhotoOriginalUrl, setClientPhotoOriginalUrl] = useState<string>('');
   const [clientPhotoProcessedUrl, setClientPhotoProcessedUrl] = useState<string>('');
   const [photoModalOpen, setPhotoModalOpen] = useState(false);
+  const [photoUploadError, setPhotoUploadError] = useState('');
 
   // Proposal Review screen state
   const [screenMode, setScreenMode] = useState<'editor' | 'review'>('editor');
@@ -380,7 +381,18 @@ export function StudioVirtualApp({
   const handleClientPhotoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    if (file.size > 4 * 1024 * 1024) return;
+    const allowedTypes = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
+    if (!allowedTypes.includes(file.type)) {
+      setPhotoUploadError('Formato não suportado. Envie uma imagem JPEG, PNG, WebP ou GIF.');
+      e.target.value = '';
+      return;
+    }
+    if (file.size > 4 * 1024 * 1024) {
+      setPhotoUploadError('A imagem deve ter no máximo 4 MB.');
+      e.target.value = '';
+      return;
+    }
+    setPhotoUploadError('');
     const reader = new FileReader();
     reader.onload = () => {
       if (typeof reader.result === 'string') {
@@ -830,23 +842,28 @@ export function StudioVirtualApp({
                               setClientPhotoOriginalUrl('');
                               setClientPhotoProcessedUrl('');
                             }}
-                            className="p-1.5 rounded-lg text-[#667085] hover:text-rose-600"
+                            className="min-w-[44px] min-h-[44px] inline-flex items-center justify-center rounded-xl text-[#667085] hover:text-rose-600 transition-colors cursor-pointer"
                             aria-label="Remover foto"
                           >
-                            <Trash2 className="w-4 h-4" />
+                            <Trash2 className="w-4 h-4" aria-hidden="true" />
                           </button>
                         </div>
                       ) : (
-                        <label className="flex items-center justify-center gap-2 h-11 rounded-xl border border-dashed border-[#D0D5DD] bg-[#F8F9FB] hover:bg-[#F2F4F7] cursor-pointer text-xs font-semibold text-[#374151]">
-                          <ImagePlus className="w-4 h-4 text-[var(--primary)]" />
+                        <label className="flex items-center justify-center gap-2 min-h-[44px] rounded-xl border border-dashed border-[#D0D5DD] bg-[#F8F9FB] hover:bg-[#F2F4F7] cursor-pointer text-xs font-semibold text-[#374151]">
+                          <ImagePlus className="w-4 h-4 text-[var(--primary)]" aria-hidden="true" />
                           <span>Enviar fotografia (recorte circular automático)</span>
                           <input
                             type="file"
-                            accept="image/*"
+                            accept="image/jpeg,image/png,image/webp,image/gif"
                             onChange={handleClientPhotoUpload}
                             className="hidden"
                           />
                         </label>
+                      )}
+                      {photoUploadError && (
+                        <p role="alert" className="text-xs font-medium text-rose-600 mt-1.5">
+                          {photoUploadError}
+                        </p>
                       )}
                     </div>
                   )}

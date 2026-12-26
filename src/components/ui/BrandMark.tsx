@@ -71,7 +71,7 @@ const variantMap = {
 export const BrandMark: React.FC<BrandMarkProps> = ({
   logo,
   brandIcon = 'compass',
-  name = 'ERP',
+  name = 'MIRADO',
   size = 'sm',
   variant = 'solid',
   className = '',

@@ -59,7 +59,7 @@ export async function GET(request: Request) {
 
   const atelier: StudioAtelierPublicInfo = {
     tenantId,
-    companyName: matchedTenant?.nomeFantasia || matchedTenant?.name || settings.companyName || 'MIRADA Ateliê',
+    companyName: matchedTenant?.nomeFantasia || matchedTenant?.name || settings.companyName || 'MIRADO',
     logo: settings.logo || '📿',
     slogan: settings.slogan || 'Personalização Artesanal 2D',
     primaryColor: settings.primaryColor || matchedTenant?.primaryColor || '#2D5BE3',

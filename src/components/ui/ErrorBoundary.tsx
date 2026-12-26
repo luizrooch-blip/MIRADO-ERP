@@ -1,5 +1,6 @@
 import React from 'react';
 import { AlertTriangle, RefreshCw, Trash2 } from 'lucide-react';
+import { MiradoLogo } from './MiradoLogo';
 
 interface Props {
   children: React.ReactNode;
@@ -59,12 +60,15 @@ export class ErrorBoundary extends React.Component<Props, State> {
       return (
         <div className="min-h-screen w-full flex items-center justify-center bg-stone-50 p-6 font-sans select-none">
           <div className="w-full max-w-lg bg-white border border-stone-200 shadow-2xl rounded-3xl p-8 text-center">
-            <div className="inline-flex items-center justify-center w-16 h-16 rounded-2xl bg-amber-50 text-amber-600 border border-amber-200 mb-4 shadow-sm">
-              <AlertTriangle size={32} />
+            <div className="flex justify-center mb-4">
+              <MiradoLogo variant="lockup" tone="dark" className="h-12 w-auto" />
+            </div>
+            <div className="inline-flex items-center justify-center w-12 h-12 rounded-2xl bg-amber-50 text-amber-600 border border-amber-200 mb-3 shadow-sm">
+              <AlertTriangle size={24} />
             </div>
 
-            <h2 className="text-2xl font-serif font-bold text-stone-900 mb-2">
-              Ateliê Sagrado ERP
+            <h2 className="sr-only">
+              MIRADO — ERP &amp; Ateliê Católico
             </h2>
             <p className="text-xs uppercase tracking-wider text-amber-700 font-bold mb-4 font-mono">
               Recuperação de Inicialização

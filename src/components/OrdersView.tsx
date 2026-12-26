@@ -77,7 +77,7 @@ export const OrdersView: React.FC<OrdersViewProps> = ({ initialFilter }) => {
   const activeClients = useMemo(() => clients.filter(c => !c.isDeleted), [clients]);
   const activeProducts = useMemo(() => products.filter(p => !p.isDeleted), [products]);
 
-  const studioBrandName = settings.nomeFantasia || settings.companyName || 'Ateliê Sagrado';
+  const studioBrandName = settings.nomeFantasia || settings.companyName || 'MIRADO';
 
   const getStatusLabel = (s: OrderStatus): string => {
     const labels: Record<OrderStatus, string> = {

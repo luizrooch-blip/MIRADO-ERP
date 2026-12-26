@@ -75,7 +75,7 @@ export const QuotesView: React.FC = () => {
   const activeClients = useMemo(() => clients.filter(c => !c.isDeleted), [clients]);
   const activeProducts = useMemo(() => products.filter(p => !p.isDeleted), [products]);
 
-  const studioBrandName = settings.nomeFantasia || settings.companyName || 'Ateliê Sagrado';
+  const studioBrandName = settings.nomeFantasia || settings.companyName || 'MIRADO';
 
   const quoteKpis = useMemo(() => {
     const waitingCount = activeQuotes.filter(q => q.status === 'pending' || q.status === 'analysis').length;

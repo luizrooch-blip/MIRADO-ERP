@@ -22,7 +22,7 @@ export class LocalBillingRepository implements IBillingRepository {
       } catch { /* ignore */ }
     }
 
-    // Default authentic invoice for the 30-day initial period of Plano Ateliê Sagrado
+    // Default authentic invoice for the 30-day initial period of Plano MIRADO Completo
     const defaultInvoices: BillingInvoice[] = [
       {
         id: 'inv_' + Date.now(),
@@ -30,7 +30,7 @@ export class LocalBillingRepository implements IBillingRepository {
         date: addDaysLocal(getTodayLocalIso(), -5),
         amount: 49.90,
         status: 'paid',
-        planName: 'Plano Ateliê Sagrado (30 dias)',
+        planName: 'Plano MIRADO Completo (30 dias)',
         billingCycle: 'monthly'
       }
     ];

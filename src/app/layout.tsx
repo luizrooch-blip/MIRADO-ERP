@@ -15,7 +15,7 @@ export const metadata: Metadata = {
   appleWebApp: {
     capable: true,
     statusBarStyle: 'default',
-    title: 'MIRADO ERP',
+    title: 'MIRADO',
   },
 };
 
@@ -23,7 +23,10 @@ export const viewport: Viewport = {
   width: 'device-width',
   initialScale: 1,
   viewportFit: 'cover',
-  themeColor: '#F7F8FC',
+  themeColor: [
+    { media: '(prefers-color-scheme: light)', color: '#F3F5F9' },
+    { media: '(prefers-color-scheme: dark)', color: '#090B10' },
+  ],
 };
 
 const themeInitScript = `

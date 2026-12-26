@@ -1,8 +1,21 @@
-import { authenticateRequest } from '../../../../lib/server/erp-backend';
-import { BILLING_PLANS } from '../../../../domain/billing/plans';
+import { getDb } from '../../../../lib/server/erp-backend';
+import { resolveConfiguredPlans, DEFAULT_CYCLE_PRICING, TRIAL_DURATION_DAYS } from '../../../../domain/billing/plans';
 
-export async function GET(request: Request) {
-  const { errorResponse } = authenticateRequest(request);
-  if (errorResponse) return errorResponse;
-  return Response.json(BILLING_PLANS);
+export const dynamic = 'force-dynamic';
+
+/**
+ * Public & authenticated endpoint returning real, configurable MIRADO plans and billing cycles.
+ * Prices can be adjusted via db.settings.billingConfig without code edits.
+ */
+export async function GET() {
+  const db = getDb();
+  const billingConfigOverride = db.settings?.billingConfig;
+  const plans = resolveConfiguredPlans(billingConfigOverride);
+  const primaryPlan = plans[0];
+
+  return Response.json({
+    plans,
+    trialDays: primaryPlan?.trialDays ?? TRIAL_DURATION_DAYS,
+    cycles: primaryPlan?.cycles ?? DEFAULT_CYCLE_PRICING,
+  });
 }

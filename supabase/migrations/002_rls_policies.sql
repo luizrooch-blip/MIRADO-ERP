@@ -1,5 +1,5 @@
 -- =============================================================================
--- Ateliê Sagrado ERP - Row Level Security (RLS) & Provisionamento Automático
+-- MIRADO — ERP & Ateliê Católico - Row Level Security (RLS) & Provisionamento Automático
 -- Garante isolamento estrito multi-tenant no PostgreSQL (Supabase)
 -- =============================================================================
 

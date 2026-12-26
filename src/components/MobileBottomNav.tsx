@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   LayoutDashboard,
   ShoppingCart,
@@ -50,6 +50,15 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
   const [showModulesSheet, setShowModulesSheet] = useState(false);
   const { user: authUser } = useAuth();
   const { canAccessModule } = usePermissions();
+
+  useEffect(() => {
+    if (!showModulesSheet) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setShowModulesSheet(false);
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [showModulesSheet]);
 
   const hasAuthContextUser = Boolean(authUser);
   const canViewModule = (moduleId: string): boolean => {
@@ -223,10 +232,16 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
   return (
     <>
       {showModulesSheet && (
-        <div className="fixed inset-0 z-50 lg:hidden flex flex-col justify-end print:hidden">
+        <div
+          className="fixed inset-0 z-50 lg:hidden flex flex-col justify-end print:hidden"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="mobile-modules-sheet-title"
+        >
           <div
             className="fixed inset-0 bg-[var(--overlay)] backdrop-blur-sm animate-fade-in"
             onClick={() => setShowModulesSheet(false)}
+            aria-hidden="true"
           />
           <div className="relative z-10 bg-[var(--surface)] text-[var(--fg)] border-t border-[var(--border)] rounded-t-3xl shadow-[var(--shadow-elevated)] max-h-[86dvh] flex flex-col overflow-hidden animate-modal-enter pb-safe">
             <div className="pt-2.5 pb-1 flex justify-center shrink-0">
@@ -235,7 +250,10 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
 
             <div className="px-5 py-3 border-b border-[var(--border-subtle)] flex items-center justify-between shrink-0">
               <div>
-                <h3 className="font-bold tracking-tight text-base text-[var(--fg)]">
+                <h3
+                  id="mobile-modules-sheet-title"
+                  className="font-bold tracking-tight text-base text-[var(--fg)]"
+                >
                   Módulos do Sistema
                 </h3>
                 <p className="text-[11px] text-[var(--fg-muted)]">
@@ -245,10 +263,10 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
               <button
                 type="button"
                 onClick={() => setShowModulesSheet(false)}
-                className="w-10 h-10 rounded-xl bg-[var(--surface-subtle)] text-[var(--fg-muted)] hover:text-[var(--fg)] flex items-center justify-center cursor-pointer active:scale-95"
+                className="w-11 h-11 rounded-xl bg-[var(--surface-subtle)] text-[var(--fg-muted)] hover:text-[var(--fg)] flex items-center justify-center cursor-pointer active:scale-95"
                 aria-label="Fechar menu de módulos"
               >
-                <X size={18} />
+                <X size={18} aria-hidden="true" />
               </button>
             </div>
 
@@ -366,7 +384,8 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
                   setShowModulesSheet(false);
                   onViewChange(tab.id);
                 }}
-                className={`flex flex-col items-center justify-center gap-0.5 h-full relative transition-colors cursor-pointer select-none active:scale-95 ${
+                aria-current={tab.isActive ? 'page' : undefined}
+                className={`flex flex-col items-center justify-center gap-0.5 h-full min-h-[44px] min-w-[44px] relative transition-colors cursor-pointer select-none active:scale-95 ${
                   tab.isActive
                     ? 'text-[var(--primary)] font-bold'
                     : 'text-[var(--fg-muted)] hover:text-[var(--fg)] font-medium'
@@ -391,6 +410,7 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
               type="button"
               onClick={() => setShowModulesSheet((prev) => !prev)}
               aria-label="Abrir central de módulos e ações rápidas"
+              aria-expanded={showModulesSheet}
               className={`w-12 h-12 rounded-full flex items-center justify-center transition-all cursor-pointer select-none active:scale-95 ${
                 showModulesSheet || isSecondaryActive
                   ? 'bg-[var(--primary)] text-[var(--primary-foreground)] shadow-md ring-4 ring-[var(--ring)]'
@@ -417,7 +437,8 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
                   setShowModulesSheet(false);
                   onViewChange(tab.id);
                 }}
-                className={`flex flex-col items-center justify-center gap-0.5 h-full relative transition-colors cursor-pointer select-none active:scale-95 ${
+                aria-current={tab.isActive ? 'page' : undefined}
+                className={`flex flex-col items-center justify-center gap-0.5 h-full min-h-[44px] min-w-[44px] relative transition-colors cursor-pointer select-none active:scale-95 ${
                   tab.isActive
                     ? 'text-[var(--primary)] font-bold'
                     : 'text-[var(--fg-muted)] hover:text-[var(--fg)] font-medium'

@@ -14,6 +14,7 @@ export interface AppShellProps {
   onSidebarToggle: () => void;
   onSidebarClose: () => void;
   isFirstSetup?: boolean;
+  topBanner?: React.ReactNode;
   children: React.ReactNode;
 }
 
@@ -25,6 +26,7 @@ export const AppShell: React.FC<AppShellProps> = ({
   onSidebarToggle,
   onSidebarClose,
   isFirstSetup = false,
+  topBanner,
   children,
 }) => {
   const [sidebarPinned, setSidebarPinned] = useState(false);
@@ -88,6 +90,8 @@ export const AppShell: React.FC<AppShellProps> = ({
           onViewChange={onViewChange}
           onQuickAction={onQuickAction}
         />
+
+        {topBanner}
 
         <motion.main
           key={currentView}

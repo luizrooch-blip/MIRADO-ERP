@@ -15,6 +15,7 @@ import {
   DEFAULT_ROSARY_TEMPLATES,
 } from '../../../../lib/studio/catalogHelpers';
 import { normalizeBrWhatsapp } from '../../../../lib/studio/whatsapp';
+import { validatePublicImageField } from '../../../../lib/security/fileValidation';
 import type { StudioRequest, StudioRequestStatus } from '../../../../types/studio';
 
 export const dynamic = 'force-dynamic';
@@ -170,6 +171,28 @@ export async function POST(request: Request) {
     cutoutUrl: item.cutoutUrl,
   }));
 
+  const originalPhotoCheck = validatePublicImageField(body.clientPhotoOriginalUrl);
+  if (!originalPhotoCheck.ok) {
+    return Response.json(
+      { error: 'Imagem inválida', message: originalPhotoCheck.message },
+      { status: 400 }
+    );
+  }
+  const processedPhotoCheck = validatePublicImageField(body.clientPhotoProcessedUrl);
+  if (!processedPhotoCheck.ok) {
+    return Response.json(
+      { error: 'Imagem inválida', message: processedPhotoCheck.message },
+      { status: 400 }
+    );
+  }
+  const previewCheck = validatePublicImageField(body.previewImageUrl);
+  if (!previewCheck.ok) {
+    return Response.json(
+      { error: 'Prévia inválida', message: previewCheck.message },
+      { status: 400 }
+    );
+  }
+
   const now = new Date().toISOString();
   const code = nextRequestCode(db, tenantId);
   const newReq: StudioRequest = {
@@ -183,12 +206,9 @@ export async function POST(request: Request) {
     originalSlots: slots,
     originalBom: sanitizedOriginalBom,
     originalPersonalization: personalization,
-    clientPhotoOriginalUrl:
-      typeof body.clientPhotoOriginalUrl === 'string' ? body.clientPhotoOriginalUrl : undefined,
-    clientPhotoProcessedUrl:
-      typeof body.clientPhotoProcessedUrl === 'string' ? body.clientPhotoProcessedUrl : undefined,
-    previewImageUrl:
-      typeof body.previewImageUrl === 'string' ? body.previewImageUrl : undefined,
+    clientPhotoOriginalUrl: originalPhotoCheck.value,
+    clientPhotoProcessedUrl: processedPhotoCheck.value,
+    previewImageUrl: previewCheck.value,
     compositionDescription: bomCalc.compositionDescription || `Modelo ${template.name}`,
     status: 'pendente_avaliacao',
     history: [

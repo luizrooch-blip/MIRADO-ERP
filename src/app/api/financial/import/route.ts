@@ -1,6 +1,13 @@
 import { authenticateRequest, checkRole, saveDb, writeAuditLog } from '../../../../lib/server/erp-backend';
 import { parseCsvLine, parseLocalizedNumber } from '../../../../utils/finance';
 import { getTodayLocalIso, toDateIsoPrefix } from '../../../../utils/date';
+import {
+  ALLOWED_IMPORT_FILE_TYPES,
+  estimateBase64DecodedBytes,
+} from '../../../../lib/security/fileValidation';
+
+const MAX_IMPORT_BYTES = 5 * 1024 * 1024; // 5 MB decoded limit
+const MAX_IMPORT_ROWS = 2000;
 
 export async function POST(request: Request) {
   const { user, tenantId, db, errorResponse } = authenticateRequest(request);
@@ -9,18 +16,51 @@ export async function POST(request: Request) {
   if (roleError) return roleError;
 
   const { fileType, fileContent } = await request.json().catch(() => ({}));
-  if (!fileType || !fileContent) {
-    return Response.json({ error: 'Bad Request', message: 'Dados de importação incompletos.' }, { status: 400 });
+  const normalizedType = String(fileType || '').toLowerCase().trim();
+  if (!normalizedType || typeof fileContent !== 'string' || !fileContent.trim()) {
+    return Response.json(
+      { error: 'Bad Request', message: 'Dados de importação incompletos.' },
+      { status: 400, headers: { 'Cache-Control': 'no-store' } }
+    );
+  }
+
+  if (!ALLOWED_IMPORT_FILE_TYPES.includes(normalizedType as (typeof ALLOWED_IMPORT_FILE_TYPES)[number])) {
+    return Response.json(
+      { error: 'INVALID_FILE_TYPE', message: 'Formato não suportado. Utilize OFX, CSV ou XLSX.' },
+      { status: 400, headers: { 'Cache-Control': 'no-store' } }
+    );
+  }
+
+  const cleanBase64 = fileContent.replace(/\s+/g, '');
+  if (!/^[A-Za-z0-9+/]+={0,2}$/.test(cleanBase64)) {
+    return Response.json(
+      { error: 'INVALID_BASE64', message: 'Conteúdo do arquivo em formato inválido.' },
+      { status: 400, headers: { 'Cache-Control': 'no-store' } }
+    );
+  }
+
+  if (estimateBase64DecodedBytes(cleanBase64) > MAX_IMPORT_BYTES) {
+    return Response.json(
+      { error: 'TOO_LARGE', message: 'O extrato excede o limite máximo de 5 MB.' },
+      { status: 413, headers: { 'Cache-Control': 'no-store' } }
+    );
   }
 
   const importedTransactions: any[] = [];
 
   try {
-    const contentStr = Buffer.from(fileContent, 'base64').toString('utf8');
-    if (fileType === 'ofx') {
+    const contentBuffer = Buffer.from(cleanBase64, 'base64');
+    if (contentBuffer.byteLength > MAX_IMPORT_BYTES) {
+      return Response.json(
+        { error: 'TOO_LARGE', message: 'O extrato excede o limite máximo de 5 MB.' },
+        { status: 413, headers: { 'Cache-Control': 'no-store' } }
+      );
+    }
+    const contentStr = contentBuffer.toString('utf8');
+    if (normalizedType === 'ofx') {
       const transactionBlocks = contentStr.split('<STMTTRN>');
       transactionBlocks.shift();
-      transactionBlocks.forEach((block) => {
+      transactionBlocks.slice(0, MAX_IMPORT_ROWS).forEach((block) => {
         const dateMatch = block.match(/<DTPOSTED>(\d{8})/);
         const amountMatch = block.match(/<TRNAMT>([0-9.,+-]+)/);
         const memoMatch = block.match(/<MEMO>(.*)/) || block.match(/<NAME>(.*)/);
@@ -47,8 +87,8 @@ export async function POST(request: Request) {
           });
         }
       });
-    } else if (fileType === 'csv' || fileType === 'xlsx') {
-      const lines = contentStr.split(/\r?\n/);
+    } else if (normalizedType === 'csv' || normalizedType === 'xlsx') {
+      const lines = contentStr.split(/\r?\n/).slice(0, MAX_IMPORT_ROWS + 1);
       lines.forEach((line, index) => {
         if (index === 0 || !line.trim()) return;
         const columns = parseCsvLine(line);
@@ -97,8 +137,14 @@ export async function POST(request: Request) {
       `Importados ${importedTransactions.length} lançamentos na unidade ${tenantId}`,
       tenantId
     );
-    return Response.json({ success: true, count: importedTransactions.length, data: importedTransactions });
+    return Response.json(
+      { success: true, count: importedTransactions.length, data: importedTransactions },
+      { headers: { 'Cache-Control': 'no-store' } }
+    );
   } catch {
-    return Response.json({ error: 'ImportError', message: 'Ocorreu um erro ao processar o extrato. Verifique a codificação.' }, { status: 500 });
+    return Response.json(
+      { error: 'ImportError', message: 'Ocorreu um erro ao processar o extrato. Verifique a codificação.' },
+      { status: 500, headers: { 'Cache-Control': 'no-store' } }
+    );
   }
 }

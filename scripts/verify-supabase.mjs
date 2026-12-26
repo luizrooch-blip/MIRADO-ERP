@@ -21,6 +21,7 @@ const supabase = createClient(url, key, { auth: { autoRefreshToken: false, persi
 
 const TABLES = [
   'tenants', 'profiles', 'ateliers', 'subscriptions', 'billing_invoices',
+  'trial_eligibility', 'stripe_webhook_events',
   'clients', 'inventory_items', 'products', 'quotes', 'orders',
   'financial_transactions', 'payment_charges', 'audit_logs', 'invitations'
 ];
@@ -59,6 +60,14 @@ async function run() {
   if (pErr) console.log('❌ profiles select:', pErr.message);
   else if (prof && prof.length > 0) console.log('Colunas em profiles:', Object.keys(prof[0]).join(', '));
   else console.log('profiles existe mas está vazia.');
+
+  console.log('\n=== VERIFICAÇÃO DE SUBSCRIPTIONS (TRIAL 20 DIAS) ===');
+  const { data: subRow, error: sErr } = await supabase
+    .from('subscriptions')
+    .select('id, status, canonical_status, trial_started_at, trial_ends_at, trial_used, reactivated_at')
+    .limit(1);
+  if (sErr) console.log('❌ colunas trial em subscriptions (rode migration 008):', sErr.message);
+  else console.log('✅ colunas trial em subscriptions: OK', subRow?.length ? `(${Object.keys(subRow[0]).join(', ')})` : '(tabela vazia)');
 }
 
 run().catch((e) => { console.error('ERR:', e.message); process.exit(1); });

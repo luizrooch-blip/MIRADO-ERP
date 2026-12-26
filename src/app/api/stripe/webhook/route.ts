@@ -1,5 +1,7 @@
 import { processStripeWebhookEvent } from '../../../../lib/stripe/service';
 
+export const dynamic = 'force-dynamic';
+
 export async function POST(request: Request) {
   try {
     const rawBody = await request.text();

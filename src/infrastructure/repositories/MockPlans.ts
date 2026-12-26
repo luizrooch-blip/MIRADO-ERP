@@ -3,9 +3,9 @@ import { Plan } from '../../domain/types/auth';
 export const PLANS_SEED: Plan[] = [
   {
     id: 'basic',
-    name: 'Plano Ateliê Sagrado Completo',
+    name: 'Plano MIRADO Completo',
     badge: 'Acesso Integral & Ilimitado',
-    description: 'Acesso completo, irrestrito e ilimitado a todos os módulos, ferramentas e recursos do Ateliê Sagrado ERP por R$ 49,90/mês.',
+    description: 'Acesso completo, irrestrito e ilimitado a todos os módulos, ferramentas e recursos do MIRADO — ERP & Ateliê Católico por R$ 49,90/mês.',
     priceMonthly: 49.90,
     priceAnnual: 49.90,
     trialDays: 0,

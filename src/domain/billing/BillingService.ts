@@ -1,54 +1,153 @@
-import type { 
-  BillingPlan, 
-  Subscription, 
-  OrganizationUsage, 
-  LimitCheckResult, 
-  PlanFeatures, 
+import type {
+  BillingPlan,
+  Subscription,
+  OrganizationUsage,
+  LimitCheckResult,
+  PlanFeatures,
   BillingCycle,
-  PlanId
+  PlanId,
+  CanonicalSubscriptionStatus,
+  SubscriptionStatus,
+  TrialCommunicationStage,
 } from './types.ts';
-import { getPlanById, BILLING_PLANS } from './plans.ts';
+import { getPlanById, TRIAL_DURATION_DAYS, DEFAULT_CYCLE_PRICING } from './plans.ts';
+
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 export class BillingService {
+  static readonly TRIAL_DAYS = TRIAL_DURATION_DAYS;
+
   /**
-   * Verifica se a assinatura está expirada.
-   * Não apaga dados sob hipótese alguma.
+   * Resolves the canonical SaaS subscription state using persisted timestamps as source of truth.
    */
-  static isSubscriptionExpired(subscription?: Subscription | null): boolean {
-    if (!subscription) return true;
-    if (subscription.status === 'expired') return true;
+  static resolveCanonicalState(
+    subscription?: Partial<Subscription> | null,
+    nowMs: number = Date.now()
+  ): CanonicalSubscriptionStatus {
+    if (!subscription) return 'PENDING';
 
-    // Se estiver em trial, verifica se o prazo de teste acabou
-    if (subscription.status === 'trialing' && subscription.trialEndsAt) {
-      const trialEndTime = new Date(subscription.trialEndsAt).getTime();
-      if (Date.now() > trialEndTime) {
-        return true;
+    const rawCanonical = subscription.canonicalStatus;
+    const status = String(subscription.status || '').toLowerCase();
+
+    // Explicit terminal / billing problem states
+    if (status === 'suspended' || rawCanonical === 'SUSPENDED') return 'SUSPENDED';
+    if (status === 'past_due' || rawCanonical === 'PAST_DUE') return 'PAST_DUE';
+    if (status === 'canceled' || status === 'cancelled' || rawCanonical === 'CANCELED') {
+      return 'CANCELED';
+    }
+    if (status === 'incomplete' || rawCanonical === 'PENDING') return 'PENDING';
+
+    // Trial states — strictly evaluated against persisted trialEndsAt
+    if (status === 'trialing' || rawCanonical === 'TRIAL') {
+      const trialEndRaw = subscription.trialEndsAt || subscription.currentPeriodEnd;
+      if (!trialEndRaw) return 'TRIAL_EXPIRED';
+      const trialEndMs = new Date(trialEndRaw).getTime();
+      if (!Number.isFinite(trialEndMs) || nowMs >= trialEndMs) {
+        return 'TRIAL_EXPIRED';
       }
+      return 'TRIAL';
     }
 
-    // Se estiver cancelada ou com período vencido sem renovação
-    if (subscription.currentPeriodEnd) {
-      const periodEndTime = new Date(subscription.currentPeriodEnd).getTime();
-      // Concede carência de 3 dias de cortesia antes de travar operações de escrita
-      const gracePeriodMs = 3 * 24 * 60 * 60 * 1000;
-      if (Date.now() > periodEndTime + gracePeriodMs && subscription.status !== 'active') {
-        return true;
-      }
+    if (rawCanonical === 'TRIAL_EXPIRED') {
+      return 'TRIAL_EXPIRED';
     }
 
-    return false;
+    if (status === 'expired') {
+      return subscription.trialEndsAt && !subscription.providerSubscriptionId
+        ? 'TRIAL_EXPIRED'
+        : 'SUSPENDED';
+    }
+
+    // Active paid subscription
+    if (status === 'active' || rawCanonical === 'ACTIVE') {
+      if (subscription.currentPeriodEnd) {
+        const endMs = new Date(subscription.currentPeriodEnd).getTime();
+        // 3-day grace period for paid renewals awaiting webhook confirmation
+        const graceMs = 3 * DAY_MS;
+        if (Number.isFinite(endMs) && nowMs > endMs + graceMs) {
+          return subscription.trialEndsAt && !subscription.providerSubscriptionId
+            ? 'TRIAL_EXPIRED'
+            : 'PAST_DUE';
+        }
+      }
+      return 'ACTIVE';
+    }
+
+    return 'PENDING';
   }
 
   /**
-   * Verifica se o plano contempla a feature solicitada.
+   * Maps a canonical state back to legacy SubscriptionStatus for DB compatibility.
    */
+  static toLegacyStatus(canonical: CanonicalSubscriptionStatus): SubscriptionStatus {
+    switch (canonical) {
+      case 'TRIAL':
+        return 'trialing';
+      case 'TRIAL_EXPIRED':
+        return 'expired';
+      case 'ACTIVE':
+        return 'active';
+      case 'PAST_DUE':
+        return 'past_due';
+      case 'SUSPENDED':
+        return 'suspended';
+      case 'CANCELED':
+        return 'canceled';
+      case 'PENDING':
+      default:
+        return 'incomplete';
+    }
+  }
+
+  /**
+   * Operational read/write access rule: only TRIAL (within 20 days) and ACTIVE may write.
+   */
+  static isOperationalWriteAllowed(
+    subscription?: Partial<Subscription> | null,
+    nowMs: number = Date.now()
+  ): boolean {
+    const state = this.resolveCanonicalState(subscription, nowMs);
+    return state === 'TRIAL' || state === 'ACTIVE';
+  }
+
+  /**
+   * True when the subscription cannot perform operational mutations (trial expired, suspended, etc).
+   */
+  static isSubscriptionExpired(
+    subscription?: Partial<Subscription> | null,
+    nowMs: number = Date.now()
+  ): boolean {
+    if (!subscription) return true;
+    const state = this.resolveCanonicalState(subscription, nowMs);
+    return state !== 'TRIAL' && state !== 'ACTIVE';
+  }
+
+  static isTrialExpired(
+    subscription?: Partial<Subscription> | null,
+    nowMs: number = Date.now()
+  ): boolean {
+    return this.resolveCanonicalState(subscription, nowMs) === 'TRIAL_EXPIRED';
+  }
+
+  static isInTrial(
+    subscription?: Partial<Subscription> | null,
+    nowMs: number = Date.now()
+  ): boolean {
+    return this.resolveCanonicalState(subscription, nowMs) === 'TRIAL';
+  }
+
+  static getTrialStage(daysRemaining: number, expired: boolean): TrialCommunicationStage {
+    if (expired || daysRemaining <= 0) return 'expired';
+    if (daysRemaining <= 3) return 'urgent';
+    if (daysRemaining <= 7) return 'approaching';
+    if (daysRemaining >= 18) return 'welcome';
+    return 'ongoing';
+  }
+
   static hasFeature(plan: BillingPlan, featureKey: keyof PlanFeatures): boolean {
     return Boolean(plan.features[featureKey]);
   }
 
-  /**
-   * Formata data para o padrão visual DD/MM/AAAA
-   */
   private static formatDateBR(isoDateString?: string): string {
     if (!isoDateString) return 'próximo ciclo';
     try {
@@ -60,33 +159,43 @@ export class BillingService {
   }
 
   /**
-   * Validação centralizada de limites operacionais da organização.
-   * Diferencia:
-   * 1. Assinatura Expirada (entra em modo somente leitura para novos registros, mas NUNCA apaga dados).
-   * 2. Recurso não contratado no plano.
-   * 3. Limite do período atingido (bloqueia apenas a criação excedente, mantendo acesso a tudo).
+   * Centralized operational limit validation.
    */
   static checkOperationalLimit(
     subscription: Subscription | null,
     plan: BillingPlan,
     usage: OrganizationUsage,
-    resourceKey: 'ordersThisMonth' | 'quotesThisMonth' | 'productionThisMonth' | 'usersCount' | 'ateliersCount' | 'productsCount' | 'storageUsedMb',
+    resourceKey:
+      | 'ordersThisMonth'
+      | 'quotesThisMonth'
+      | 'productionThisMonth'
+      | 'usersCount'
+      | 'ateliersCount'
+      | 'productsCount'
+      | 'storageUsedMb',
     amountToAdd: number = 1
   ): LimitCheckResult {
-    // 1. Checagem de expiração da assinatura
-    if (this.isSubscriptionExpired(subscription)) {
+    const canonical = this.resolveCanonicalState(subscription);
+
+    if (canonical !== 'TRIAL' && canonical !== 'ACTIVE') {
+      const message =
+        canonical === 'TRIAL_EXPIRED'
+          ? 'Seu período gratuito de 20 dias chegou ao fim. Seus dados continuam preservados. Escolha um plano para continuar operando.'
+          : canonical === 'PAST_DUE'
+            ? 'Pagamento pendente. Regularize sua assinatura para liberar novas operações.'
+            : 'Assinatura inativa. Seus dados continuam preservados. Escolha um plano para reativar seu ambiente.';
+
       return {
         allowed: false,
         reason: 'subscription_expired',
         resourceKey,
         current: usage[resourceKey] || 0,
         max: 0,
-        message: 'Assinatura expirada. Seus dados continuam preservados. Algumas operações estão temporariamente limitadas. Renove sua assinatura para continuar operando.',
-        nextPeriodDate: this.formatDateBR(subscription?.currentPeriodEnd)
+        message,
+        nextPeriodDate: this.formatDateBR(subscription?.currentPeriodEnd),
       };
     }
 
-    // 2. Mapeamento de limite máximo conforme plano
     let max = -1;
     let resourceLabel = 'operações';
 
@@ -100,7 +209,7 @@ export class BillingService {
         resourceLabel = 'orçamentos';
         break;
       case 'productionThisMonth':
-        max = plan.limits.maxOrdersPerMonth; // Chão de fábrica acompanha volume de pedidos
+        max = plan.limits.maxOrdersPerMonth;
         resourceLabel = 'ordens de produção';
         break;
       case 'usersCount':
@@ -121,14 +230,13 @@ export class BillingService {
         break;
     }
 
-    // -1 significa ilimitado
     if (max === -1 || max >= 9999) {
       return {
         allowed: true,
         reason: 'ok',
         resourceKey,
         current: usage[resourceKey] || 0,
-        max: 9999
+        max: 9999,
       };
     }
 
@@ -144,7 +252,7 @@ export class BillingService {
         current,
         max,
         nextPeriodDate: nextDate,
-        message: `Limite mensal atingido. Você utilizou ${current} de ${max} ${resourceLabel} disponíveis neste período. Próximo período: ${nextDate}. Para continuar operando agora, consulte as opções de upgrade/renovação.`
+        message: `Limite mensal atingido (${current} de ${max} ${resourceLabel}). Próximo período: ${nextDate}.`,
       };
     }
 
@@ -153,14 +261,17 @@ export class BillingService {
       reason: 'ok',
       resourceKey,
       current,
-      max
+      max,
     };
   }
 
   /**
-   * Gera períodos contratuais precisos com suporte a ciclos Mensal (30 dias), Trimestral (90 dias), Semestral (180 dias) e Anual (365 dias)
+   * Generates billing periods: Mensal (30), Trimestral (90), Semestral (180), Anual (365).
    */
-  static calculatePeriod(cycle: BillingCycle, fromDate: Date = new Date()): { start: string; end: string } {
+  static calculatePeriod(
+    cycle: BillingCycle,
+    fromDate: Date = new Date()
+  ): { start: string; end: string } {
     const start = fromDate.toISOString();
     const end = new Date(fromDate);
     if (cycle === 'annual') {
@@ -170,156 +281,246 @@ export class BillingService {
     } else if (cycle === 'quarterly') {
       end.setDate(end.getDate() + 90);
     } else {
-      // Mensal = 30 dias de validade
       end.setDate(end.getDate() + 30);
     }
     return { start, end: end.toISOString() };
   }
 
-  static getCyclePrice(cycle: BillingCycle): { total: number; monthlyEquivalent: number; discountPercent: number; label: string } {
-    switch (cycle) {
-      case 'quarterly':
-        return { total: 134.70, monthlyEquivalent: 44.90, discountPercent: 10, label: 'Trimestral (3 meses)' };
-      case 'semiannual':
-        return { total: 239.50, monthlyEquivalent: 39.90, discountPercent: 20, label: 'Semestral (6 meses)' };
-      case 'annual':
-        return { total: 419.00, monthlyEquivalent: 34.90, discountPercent: 30, label: 'Anual (12 meses)' };
-      case 'monthly':
-      default:
-        return { total: 49.90, monthlyEquivalent: 49.90, discountPercent: 0, label: 'Mensal (30 dias)' };
-    }
+  /**
+   * Generates exact 20-day free trial period.
+   */
+  static calculateTrialPeriod(
+    fromDate: Date = new Date(),
+    days: number = TRIAL_DURATION_DAYS
+  ): { start: string; end: string } {
+    const start = fromDate.toISOString();
+    const end = new Date(fromDate.getTime() + days * DAY_MS);
+    return { start, end: end.toISOString() };
+  }
+
+  static getCyclePrice(cycle: BillingCycle): {
+    total: number;
+    monthlyEquivalent: number;
+    discountPercent: number;
+    label: string;
+    durationDays: number;
+    savings: number;
+  } {
+    const match =
+      DEFAULT_CYCLE_PRICING.find((c) => c.cycle === cycle) || DEFAULT_CYCLE_PRICING[0];
+    const labelMap: Record<BillingCycle, string> = {
+      monthly: 'Mensal (30 dias)',
+      quarterly: 'Trimestral (3 meses)',
+      semiannual: 'Semestral (6 meses)',
+      annual: 'Anual (12 meses)',
+    };
+    return {
+      total: match.total,
+      monthlyEquivalent: match.monthlyEquivalent,
+      discountPercent: match.discountPercent,
+      durationDays: match.durationDays,
+      savings: match.savings,
+      label: labelMap[match.cycle],
+    };
   }
 
   /**
-   * Cria nova assinatura inicial com validade de 30 dias
+   * Creates the automatic 20-day Free Trial subscription for newly registered accounts/workspaces.
+   * No immediate payment required.
    */
-  static createInitialSubscription(organizationId: string, initialPlanId: PlanId = 'basic'): Subscription {
-    const now = new Date();
-    const { start, end } = this.calculatePeriod('monthly', now);
+  static createTrialSubscription(
+    organizationId: string,
+    ownerUserId?: string,
+    fromDate: Date = new Date()
+  ): Subscription {
+    const { start, end } = this.calculateTrialPeriod(fromDate, TRIAL_DURATION_DAYS);
 
     return {
       id: `sub_${organizationId}_${Date.now()}`,
       organizationId,
+      ownerUserId,
       planId: 'basic',
-      status: 'active',
+      status: 'trialing',
+      canonicalStatus: 'TRIAL',
       billingCycle: 'monthly',
-      price: 49.90,
+      price: 0,
       currency: 'BRL',
-      startedAt: now.toISOString(),
+      startedAt: start,
       currentPeriodStart: start,
       currentPeriodEnd: end,
+      trialStartedAt: start,
+      trialEndsAt: end,
+      trialUsed: true,
       cancelAtPeriodEnd: false,
-      trialEndsAt: undefined,
-      provider: 'internal'
+      provider: 'internal',
     };
   }
 
   /**
-   * Realiza Upgrade de Plano: aplica imediatamente sem perda de dados
+   * Backward-compatible alias — new workspaces always start on the 20-day TRIAL.
    */
-  static upgradeSubscription(
-    currentSub: Subscription, 
-    newPlanId: PlanId, 
-    cycle: BillingCycle = currentSub.billingCycle
+  static createInitialSubscription(
+    organizationId: string,
+    _initialPlanId: PlanId = 'basic',
+    ownerUserId?: string
   ): Subscription {
-    const plan = getPlanById(newPlanId);
-    const { start, end } = this.calculatePeriod(cycle);
+    return this.createTrialSubscription(organizationId, ownerUserId);
+  }
+
+  /**
+   * Converts a trial / expired / canceled subscription to ACTIVE after confirmed payment.
+   * Preserves historical trial dates and records reactivation timestamp when applicable.
+   */
+  static activatePaidSubscription(
+    currentSub: Subscription,
+    cycle: BillingCycle,
+    opts?: {
+      planId?: PlanId;
+      provider?: Subscription['provider'];
+      providerCustomerId?: string;
+      providerSubscriptionId?: string;
+      periodStart?: string;
+      periodEnd?: string;
+    }
+  ): Subscription {
+    const prevState = this.resolveCanonicalState(currentSub);
+    const nowIso = new Date().toISOString();
+    const period =
+      opts?.periodStart && opts?.periodEnd
+        ? { start: opts.periodStart, end: opts.periodEnd }
+        : this.calculatePeriod(cycle);
     const pricing = this.getCyclePrice(cycle);
+
+    const wasInactive =
+      prevState === 'TRIAL_EXPIRED' ||
+      prevState === 'CANCELED' ||
+      prevState === 'SUSPENDED' ||
+      prevState === 'PAST_DUE';
 
     return {
       ...currentSub,
-      planId: newPlanId,
+      planId: opts?.planId || currentSub.planId || 'basic',
       status: 'active',
+      canonicalStatus: 'ACTIVE',
       billingCycle: cycle,
       price: pricing.total,
-      currency: plan.currency,
-      currentPeriodStart: start,
-      currentPeriodEnd: end,
+      currency: 'BRL',
+      currentPeriodStart: period.start,
+      currentPeriodEnd: period.end,
       cancelAtPeriodEnd: false,
-      trialEndsAt: undefined,
-      canceledAt: undefined
+      canceledAt: undefined,
+      trialUsed: true,
+      reactivatedAt: wasInactive ? nowIso : currentSub.reactivatedAt,
+      provider: opts?.provider || currentSub.provider || 'stripe',
+      providerCustomerId: opts?.providerCustomerId || currentSub.providerCustomerId,
+      providerSubscriptionId:
+        opts?.providerSubscriptionId || currentSub.providerSubscriptionId,
     };
   }
 
-  /**
-   * Realiza Downgrade de Plano: atualiza limites para o próximo ciclo sem apagar dados históricos
-   */
-  static downgradeSubscription(
-    currentSub: Subscription, 
-    newPlanId: PlanId, 
+  static upgradeSubscription(
+    currentSub: Subscription,
+    newPlanId: PlanId,
     cycle: BillingCycle = currentSub.billingCycle
   ): Subscription {
-    return this.upgradeSubscription(currentSub, newPlanId, cycle);
+    return this.activatePaidSubscription(currentSub, cycle, { planId: newPlanId });
   }
 
-  /**
-   * Agendamento de Cancelamento no fim do período contratado.
-   * Não apaga dados! Apenas agenda o fim da renovação automática.
-   */
+  static downgradeSubscription(
+    currentSub: Subscription,
+    newPlanId: PlanId,
+    cycle: BillingCycle = currentSub.billingCycle
+  ): Subscription {
+    return this.activatePaidSubscription(currentSub, cycle, { planId: newPlanId });
+  }
+
   static scheduleCancel(currentSub: Subscription): Subscription {
     return {
       ...currentSub,
       cancelAtPeriodEnd: true,
-      canceledAt: new Date().toISOString()
+      canceledAt: new Date().toISOString(),
     };
   }
 
-  /**
-   * Reativação de assinatura que estava com cancelamento agendado.
-   */
   static reactivate(currentSub: Subscription): Subscription {
+    const nowIso = new Date().toISOString();
+    const canonical = this.resolveCanonicalState(currentSub);
+    const isValidTrial = canonical === 'TRIAL';
     return {
       ...currentSub,
       cancelAtPeriodEnd: false,
       canceledAt: undefined,
-      status: 'active'
+      status: isValidTrial ? 'trialing' : 'active',
+      canonicalStatus: isValidTrial ? 'TRIAL' : 'ACTIVE',
+      reactivatedAt: nowIso,
     };
   }
 
-  /**
-   * Renovação de assinatura: inicia novo período contratual (30, 90, 180 ou 365 dias)
-   */
   static renew(currentSub: Subscription, newCycle?: BillingCycle): Subscription {
     const cycle = newCycle || currentSub.billingCycle || 'monthly';
-    // Se a assinatura ainda estiver válida, adiciona o tempo a partir da data de vencimento atual
-    const baseDate = currentSub.status === 'active' && currentSub.currentPeriodEnd && new Date(currentSub.currentPeriodEnd).getTime() > Date.now()
-      ? new Date(currentSub.currentPeriodEnd)
-      : new Date();
+    const canonical = this.resolveCanonicalState(currentSub);
+    // Only stack onto currentPeriodEnd if already on an active PAID subscription
+    const baseDate =
+      canonical === 'ACTIVE' &&
+      currentSub.currentPeriodEnd &&
+      new Date(currentSub.currentPeriodEnd).getTime() > Date.now()
+        ? new Date(currentSub.currentPeriodEnd)
+        : new Date();
 
-    const { start, end } = this.calculatePeriod(cycle, baseDate);
-    const pricing = this.getCyclePrice(cycle);
+    const { end } = this.calculatePeriod(cycle, baseDate);
+    return this.activatePaidSubscription(currentSub, cycle, {
+      periodStart: new Date().toISOString(),
+      periodEnd: end,
+    });
+  }
 
-    return {
-      ...currentSub,
-      status: 'active',
-      billingCycle: cycle,
-      price: pricing.total,
-      currentPeriodStart: new Date().toISOString(),
-      currentPeriodEnd: end,
-      cancelAtPeriodEnd: false,
-      canceledAt: undefined
-    };
+  static getTrialDaysRemaining(
+    subscription?: Partial<Subscription> | null,
+    nowMs: number = Date.now()
+  ): number {
+    if (!subscription) return 0;
+    const canonical = this.resolveCanonicalState(subscription, nowMs);
+    if (canonical !== 'TRIAL') return 0;
+    const endRaw = subscription.trialEndsAt || subscription.currentPeriodEnd;
+    if (!endRaw) return 0;
+    const diff = new Date(endRaw).getTime() - nowMs;
+    return Math.max(0, Math.ceil(diff / DAY_MS));
+  }
+
+  static getDaysUntilRenewal(
+    subscription?: Partial<Subscription> | null,
+    nowMs: number = Date.now()
+  ): number {
+    if (!subscription) return 0;
+    const canonical = this.resolveCanonicalState(subscription, nowMs);
+    if (canonical === 'TRIAL') {
+      return this.getTrialDaysRemaining(subscription, nowMs);
+    }
+    if (!subscription.currentPeriodEnd) return 0;
+    const diff = new Date(subscription.currentPeriodEnd).getTime() - nowMs;
+    return Math.max(0, Math.ceil(diff / DAY_MS));
   }
 
   /**
-   * Calcula dias restantes do período de teste gratuito
+   * Returns a human-friendly Portuguese label for each canonical state.
    */
-  static getTrialDaysRemaining(subscription?: Subscription | null): number {
-    if (!subscription || subscription.status !== 'trialing' || !subscription.trialEndsAt) {
-      return 0;
+  static getStatusLabel(canonical: CanonicalSubscriptionStatus): string {
+    switch (canonical) {
+      case 'TRIAL':
+        return 'Período Gratuito (20 dias)';
+      case 'TRIAL_EXPIRED':
+        return 'Período Gratuito Encerrado';
+      case 'ACTIVE':
+        return 'Assinatura Ativa';
+      case 'PAST_DUE':
+        return 'Pagamento em Atraso';
+      case 'SUSPENDED':
+        return 'Acesso Suspenso';
+      case 'CANCELED':
+        return 'Assinatura Cancelada';
+      case 'PENDING':
+      default:
+        return 'Aguardando Confirmação';
     }
-    const diff = new Date(subscription.trialEndsAt).getTime() - Date.now();
-    return Math.max(0, Math.ceil(diff / (1000 * 60 * 60 * 24)));
-  }
-
-  /**
-   * Calcula dias até a próxima renovação de ciclo
-   */
-  static getDaysUntilRenewal(subscription?: Subscription | null): number {
-    if (!subscription || !subscription.currentPeriodEnd) {
-      return 0;
-    }
-    const diff = new Date(subscription.currentPeriodEnd).getTime() - Date.now();
-    return Math.max(0, Math.ceil(diff / (1000 * 60 * 60 * 24)));
   }
 }

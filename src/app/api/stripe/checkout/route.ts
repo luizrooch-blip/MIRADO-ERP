@@ -1,12 +1,12 @@
-import { authenticateRequest, checkRole } from '../../../../lib/server/erp-backend';
+import { authenticateRequest, checkRole, requireBillingOwner } from '../../../../lib/server/erp-backend';
 import { createStripeCheckoutSession } from '../../../../lib/stripe/service';
 import type { BillingCycle } from '../../../../domain/types/auth';
 
+const VALID_CYCLES = new Set<BillingCycle>(['monthly', 'quarterly', 'semiannual', 'annual']);
+
 export async function POST(request: Request) {
-  const { user, tenantId: authTenantId, errorResponse } = authenticateRequest(request);
+  const { user, tenantId: authTenantId, db, errorResponse } = authenticateRequest(request);
   if (errorResponse) return errorResponse;
-  const roleError = checkRole(user, ['VENDEDOR', 'ADMIN']);
-  if (roleError) return roleError;
 
   try {
     const body = await request.json();
@@ -16,6 +16,14 @@ export async function POST(request: Request) {
       'http://localhost:3000';
 
     const mode = body.mode === 'payment' ? 'payment' : 'subscription';
+    // Collaborators must never contract or change the workspace subscription
+    if (mode === 'subscription') {
+      const ownerError = requireBillingOwner(user, db, authTenantId);
+      if (ownerError) return ownerError;
+    } else {
+      const roleError = checkRole(user, ['VENDEDOR', 'ADMIN']);
+      if (roleError) return roleError;
+    }
     const requestedTenantId = body.tenantId ? String(body.tenantId) : authTenantId;
     if (requestedTenantId !== authTenantId) {
       return Response.json(
@@ -24,18 +32,26 @@ export async function POST(request: Request) {
       );
     }
 
+    const billingCycle: BillingCycle = VALID_CYCLES.has(body.billingCycle)
+      ? body.billingCycle
+      : 'monthly';
+
     const result = await createStripeCheckoutSession({
       mode,
       tenantId: authTenantId,
       customerEmail: body.customerEmail || user.email,
       customerName: body.customerName || user.name,
-      billingCycle: (body.billingCycle as BillingCycle) || 'monthly',
+      billingCycle,
       amountBrl: typeof body.amountBrl === 'number' ? body.amountBrl : undefined,
       description: body.description,
       receivableId: body.receivableId,
       orderId: body.orderId,
-      successUrl: body.successUrl || `${origin}/?checkout=success&session_id={CHECKOUT_SESSION_ID}`,
-      cancelUrl: body.cancelUrl || `${origin}/?checkout=cancelled`,
+      successUrl:
+        body.successUrl ||
+        `${origin}/?checkout=success&cycle=${billingCycle}&session_id={CHECKOUT_SESSION_ID}`,
+      cancelUrl:
+        body.cancelUrl ||
+        `${origin}/?checkout=cancelled&cycle=${billingCycle}`,
     });
 
     return Response.json({ success: true, ...result });

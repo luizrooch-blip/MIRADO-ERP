@@ -14,7 +14,7 @@ export class LocalNotificationRepository implements INotificationRepository {
       {
         id: 'notif_1',
         userId,
-        title: 'Boas-vindas ao Ateliê Sagrado ERP',
+        title: 'Boas-vindas ao MIRADO — ERP & Ateliê Católico',
         message: 'Sua conta e plano estão ativos. Explore as abas de Pedidos, Produtos e Financeiro!',
         type: 'success',
         read: false,

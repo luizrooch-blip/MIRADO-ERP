@@ -65,8 +65,10 @@ export interface UserSubscription {
   id: string;
   userId: string;
   organizationId?: string;
+  ownerUserId?: string;
   planId: PlanId;
-  status: 'active' | 'trialing' | 'past_due' | 'canceled' | 'expired';
+  status: 'active' | 'trialing' | 'past_due' | 'canceled' | 'expired' | 'suspended' | 'incomplete';
+  canonicalStatus?: 'TRIAL' | 'TRIAL_EXPIRED' | 'ACTIVE' | 'PAST_DUE' | 'SUSPENDED' | 'CANCELED' | 'PENDING';
   billingCycle: BillingCycle;
   price?: number;
   currency?: string;
@@ -74,7 +76,12 @@ export interface UserSubscription {
   currentPeriodStart: string;
   currentPeriodEnd: string;
   cancelAtPeriodEnd: boolean;
+  canceledAt?: string;
+  trialStartedAt?: string;
   trialEndsAt?: string;
+  trialUsed?: boolean;
+  reactivatedAt?: string;
+  provider?: 'internal' | 'stripe' | 'asaas' | 'mercadopago';
   usage: SubscriptionUsage;
 }
 

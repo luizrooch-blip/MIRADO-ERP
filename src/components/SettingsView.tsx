@@ -652,8 +652,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const previewAccent = normalizeHex(accentColor, DEFAULT_BRAND_COLORS.accentColor);
   const previewPrimaryFg = getContrastTextColor(previewPrimary);
   const previewSecondaryFg = getContrastTextColor(previewSecondary);
-  const previewBrandName = nomeFantasia.trim() || companyName.trim() || 'Ateliê Sagrado';
-  const previewTagline = systemTagline.trim() || 'ERP Artesanal';
+  const previewBrandName = nomeFantasia.trim() || companyName.trim() || 'Seu Ateliê';
+  const previewTagline = systemTagline.trim() || 'ERP & Ateliê Católico';
 
   return (
     <div className="space-y-6 select-none font-sans max-w-6xl mx-auto animate-slide-in-up">
@@ -760,7 +760,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                         value={nomeFantasia}
                         onChange={(e) => setNomeFantasia(e.target.value)}
                         className={inputBaseClass}
-                        placeholder="Ex: Ateliê Sagrado"
+                        placeholder="Ex.: Ateliê Maria de Nazaré"
                       />
                     </div>
 
@@ -1219,7 +1219,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       value={companyName}
                       onChange={(e) => setCompanyName(e.target.value)}
                       className={inputBaseClass}
-                      placeholder="Ex: Ateliê Sagrado Ltda"
+                      placeholder="Ex.: Ateliê Maria de Nazaré Ltda"
                     />
                   </div>
                   <div>
@@ -1859,7 +1859,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       type="text"
                       value={profileCompany}
                       onChange={(e) => setProfileCompany(e.target.value)}
-                      placeholder="Ex: Ateliê Sagrado"
+                      placeholder="Ex.: Ateliê Maria de Nazaré"
                       className={inputBaseClass}
                     />
                   </div>

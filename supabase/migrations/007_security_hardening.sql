@@ -1,5 +1,5 @@
 -- =============================================================================
--- MIRADA ERP - Migration 007: Security Hardening (Supabase Advisors)
+-- MIRADO — ERP & Ateliê Católico - Migration 007: Security Hardening (Supabase Advisors)
 -- Aditiva, idempotente e segura para RLS existente.
 -- =============================================================================
 

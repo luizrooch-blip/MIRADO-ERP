@@ -1,5 +1,5 @@
 -- =============================================================================
--- MIRADA ERP - Migration 006: Evolução Mestre (Studio 2D, Solicitações, RBAC)
+-- MIRADO — ERP & Ateliê Católico - Migration 006: Evolução Mestre (Studio 2D, Solicitações, RBAC)
 -- Aditiva e idempotente — não remove nem altera dados existentes
 -- =============================================================================
 

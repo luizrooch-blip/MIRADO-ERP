@@ -71,10 +71,21 @@ export const UserProfileView: React.FC = () => {
 
   const handleAvatarSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (file) {
-      const url = URL.createObjectURL(file);
-      setPhotoUrl(url);
+    if (!file) return;
+    const allowedTypes = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
+    if (!allowedTypes.includes(file.type)) {
+      toast.error('Formato inválido', 'Envie apenas imagens JPEG, PNG, WebP ou GIF.');
+      e.target.value = '';
+      return;
     }
+    if (file.size > 2 * 1024 * 1024) {
+      toast.error('Arquivo muito grande', 'A foto de perfil deve ter no máximo 2 MB.');
+      e.target.value = '';
+      return;
+    }
+    const url = URL.createObjectURL(file);
+    setPhotoUrl(url);
+    e.target.value = '';
   };
 
   const handlePasswordSubmit = async (e: React.FormEvent) => {
@@ -136,7 +147,7 @@ export const UserProfileView: React.FC = () => {
                   title="Alterar foto"
                 >
                   <Camera size={14} />
-                  <input type="file" accept="image/*" className="hidden" onChange={handleAvatarSelect} />
+                  <input type="file" accept="image/jpeg,image/png,image/webp,image/gif" className="hidden" onChange={handleAvatarSelect} />
                 </label>
               </div>
 
@@ -159,7 +170,7 @@ export const UserProfileView: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setActiveTab('profile')}
-                className={`shrink-0 whitespace-nowrap min-h-[36px] px-3.5 py-1.5 rounded-xl transition-all cursor-pointer flex items-center gap-1.5 ${
+                className={`shrink-0 whitespace-nowrap min-h-[44px] sm:min-h-[36px] px-3.5 py-1.5 rounded-xl transition-all cursor-pointer flex items-center gap-1.5 ${
                   activeTab === 'profile'
                     ? 'bg-[var(--primary)] text-[var(--primary-foreground)] shadow-xs'
                     : 'text-[var(--fg-muted)] hover:text-[var(--fg)]'
@@ -171,7 +182,7 @@ export const UserProfileView: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setActiveTab('security')}
-                className={`shrink-0 whitespace-nowrap min-h-[36px] px-3.5 py-1.5 rounded-xl transition-all cursor-pointer flex items-center gap-1.5 ${
+                className={`shrink-0 whitespace-nowrap min-h-[44px] sm:min-h-[36px] px-3.5 py-1.5 rounded-xl transition-all cursor-pointer flex items-center gap-1.5 ${
                   activeTab === 'security'
                     ? 'bg-[var(--primary)] text-[var(--primary-foreground)] shadow-xs'
                     : 'text-[var(--fg-muted)] hover:text-[var(--fg)]'
@@ -183,7 +194,7 @@ export const UserProfileView: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setActiveTab('permissions')}
-                className={`shrink-0 whitespace-nowrap min-h-[36px] px-3.5 py-1.5 rounded-xl transition-all cursor-pointer flex items-center gap-1.5 ${
+                className={`shrink-0 whitespace-nowrap min-h-[44px] sm:min-h-[36px] px-3.5 py-1.5 rounded-xl transition-all cursor-pointer flex items-center gap-1.5 ${
                   activeTab === 'permissions'
                     ? 'bg-[var(--primary)] text-[var(--primary-foreground)] shadow-xs'
                     : 'text-[var(--fg-muted)] hover:text-[var(--fg)]'

@@ -122,7 +122,7 @@ export function resolvePdfBranding(
     settings?.nomeFantasia?.trim() ||
     settings?.companyName?.trim() ||
     snapshot?.companyName?.trim() ||
-    'Ateliê Sagrado';
+    'MIRADO';
 
   const tagline =
     settings?.systemTagline?.trim() ||

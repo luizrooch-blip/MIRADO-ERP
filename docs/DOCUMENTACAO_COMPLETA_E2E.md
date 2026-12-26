@@ -1,7 +1,7 @@
-# Ateliê Sagrado ERP — Documentação Completa End-to-End (E2E)
+# MIRADO — ERP & Ateliê Católico — Documentação Completa End-to-End (E2E)
 
 > **Especificação Técnica, Funcional, Arquitetural, Página por Página e Botão por Botão**  
-> **Produto:** Ateliê Sagrado ERP & Studio Virtual 3D  
+> **Produto:** MIRADO — ERP & Ateliê Católico & Studio Virtual 2D/3D  
 > **Stack:** Next.js 14 (App Router) · React 18 · TypeScript 5 · Tailwind CSS v4 · Three.js · `@dnd-kit` · Recharts · jsPDF · Supabase (PostgreSQL + RLS) · Stripe · Resend · Gemini AI · Meshy AI  
 > **Data de Referência:** Dezembro/2026
 
@@ -38,7 +38,7 @@
 
 ## 1. Visão Geral do Produto & Arquitetura
 
-O **Ateliê Sagrado ERP** é um sistema de gestão empresarial multi-tenant projetado especificamente para ateliês de produção artesanal de terços, joias devocionais, artigos religiosos e artesanato sacro. Além da retaguarda completa (ERP com 12 módulos operacionais), o sistema conta com um **Studio Virtual 3D público (`/studio`)** onde clientes externos montam terços personalizados em tempo real com insumos reais do estoque e enviam pedidos de orçamento diretamente para o ERP.
+O **MIRADO — ERP & Ateliê Católico** é um sistema de gestão empresarial multi-tenant projetado especificamente para ateliês de produção artesanal de terços, joias devocionais, artigos religiosos e artesanato sacro. Além da retaguarda completa (ERP com 12 módulos operacionais), o sistema conta com um **Studio Virtual público (`/studio`)** onde clientes externos montam terços personalizados em tempo real com insumos reais do estoque e enviam pedidos de orçamento diretamente para o ERP.
 
 ### 1.1 Arquitetura Geral
 
@@ -225,7 +225,7 @@ O sistema opera com 23 chaves de permissão granulares (`ResourcePermission` em 
 
 ### 3.4 Modelo de Assinatura & Modo Limitado
 
-- **Plano Único Oficial (`src/domain/billing/plans.ts`):** **Plano Ateliê Sagrado Completo** — acesso ilimitado a todos os módulos, usuários, ateliês, produtos, pedidos e orçamentos.
+- **Plano Único Oficial (`src/domain/billing/plans.ts`):** **Plano MIRADO Completo** — acesso ilimitado a todos os módulos, usuários, ateliês, produtos, pedidos e orçamentos.
 - **Ciclos Disponíveis (`SubscriptionBillingView.tsx`):**
 
 | Ciclo | Duração | Preço Total | Equivalente Mensal | Desconto | Economia |

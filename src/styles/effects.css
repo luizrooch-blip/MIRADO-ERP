@@ -725,3 +725,169 @@
     transform: scaleY(1) !important;
   }
 }
+
+/* ==========================================================================
+   MIRADA Sacred Ivory & Champagne Gold — Landing & Auth Animation Primitives
+   Inspired by: animation-clean, modocriador.com.br, auth-aura reference video
+   ========================================================================== */
+
+/* Blur-to-sharp scroll reveal (animation-clean) */
+.mirada-reveal {
+  opacity: 0;
+  filter: blur(8px);
+  transform: translateY(18px);
+  transition:
+    opacity 0.78s cubic-bezier(0.16, 1, 0.3, 1),
+    filter 0.78s cubic-bezier(0.16, 1, 0.3, 1),
+    transform 0.78s cubic-bezier(0.16, 1, 0.3, 1);
+  will-change: opacity, transform, filter;
+}
+.mirada-reveal.is-visible {
+  opacity: 1;
+  filter: blur(0);
+  transform: translateY(0);
+}
+
+/* Rotating golden border-beam button wrapper (animation-clean) */
+.mirada-beam-wrap {
+  position: relative;
+  display: inline-flex;
+  border-radius: 9999px;
+  padding: 1.5px;
+  overflow: hidden;
+  isolation: isolate;
+}
+.mirada-beam-ring {
+  position: absolute;
+  inset: -45%;
+  z-index: -1;
+  background: conic-gradient(
+    from 0deg,
+    transparent 0deg,
+    rgba(232, 200, 134, 0.95) 55deg,
+    rgba(255, 248, 232, 1) 75deg,
+    rgba(184, 142, 74, 0.45) 110deg,
+    transparent 150deg
+  );
+  animation: mirado-rotate-beam 4.2s linear infinite;
+  opacity: 0.75;
+  transition: opacity 0.25s ease;
+}
+.mirada-beam-wrap:hover .mirada-beam-ring {
+  opacity: 1;
+  animation-duration: 2.2s;
+}
+
+/* Cursor-tracking warm gold flashlight card (animation-clean) */
+.mirada-flashlight {
+  position: relative;
+  overflow: hidden;
+  --mx: 50%;
+  --my: 50%;
+}
+.mirada-flashlight::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: radial-gradient(
+    420px circle at var(--mx) var(--my),
+    rgba(184, 142, 74, 0.11),
+    transparent 42%
+  );
+  opacity: 0;
+  transition: opacity 0.35s ease;
+  pointer-events: none;
+  z-index: 1;
+}
+.mirada-flashlight::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 1px;
+  background: radial-gradient(
+    320px circle at var(--mx) var(--my),
+    rgba(184, 142, 74, 0.65),
+    transparent 45%
+  );
+  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  opacity: 0;
+  transition: opacity 0.35s ease;
+  pointer-events: none;
+  z-index: 2;
+}
+.mirada-flashlight:hover::before,
+.mirada-flashlight:hover::after {
+  opacity: 1;
+}
+
+/* Marquee capability strip (animation-clean) */
+.mirada-marquee-track {
+  display: flex;
+  width: max-content;
+  animation: mirado-scroll-left 42s linear infinite;
+}
+.mirada-marquee-track:hover {
+  animation-play-state: paused;
+}
+.mirada-marquee-mask {
+  mask-image: linear-gradient(to right, transparent, #000 8%, #000 92%, transparent);
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 8%, #000 92%, transparent);
+}
+
+/* Organic silk / aura glowing background for Auth (video reference) */
+@keyframes mirada-aura-drift-1 {
+  0%, 100% {
+    transform: translate3d(-6%, -4%, 0) rotate(0deg) scale(1);
+  }
+  50% {
+    transform: translate3d(8%, 6%, 0) rotate(14deg) scale(1.09);
+  }
+}
+@keyframes mirada-aura-drift-2 {
+  0%, 100% {
+    transform: translate3d(6%, 8%, 0) rotate(0deg) scale(1.04);
+  }
+  50% {
+    transform: translate3d(-7%, -5%, 0) rotate(-12deg) scale(0.96);
+  }
+}
+@keyframes mirada-aura-drift-3 {
+  0%, 100% {
+    transform: translate3d(0%, 0%, 0) scale(1);
+    opacity: 0.55;
+  }
+  50% {
+    transform: translate3d(-5%, 5%, 0) scale(1.12);
+    opacity: 0.85;
+  }
+}
+
+.mirada-aura-ribbon-1 {
+  animation: mirada-aura-drift-1 16s ease-in-out infinite;
+}
+.mirada-aura-ribbon-2 {
+  animation: mirada-aura-drift-2 20s ease-in-out infinite;
+}
+.mirada-aura-ribbon-3 {
+  animation: mirada-aura-drift-3 14s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mirada-reveal {
+    opacity: 1 !important;
+    filter: none !important;
+    transform: none !important;
+    transition: none !important;
+  }
+  .mirada-beam-ring,
+  .mirada-marquee-track,
+  .mirada-aura-ribbon-1,
+  .mirada-aura-ribbon-2,
+  .mirada-aura-ribbon-3 {
+    animation: none !important;
+  }
+}

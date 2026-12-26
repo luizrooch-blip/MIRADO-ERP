@@ -1,3 +1,10 @@
+import {
+  ALLOWED_IMAGE_MIME_TYPES,
+  detectMimeFromMagicBytes,
+} from '../../../../lib/security/fileValidation';
+
+const MAX_PROXY_IMAGE_BYTES = 8 * 1024 * 1024;
+
 function isBlockedHost(hostname: string): boolean {
   const lower = hostname.toLowerCase();
   if (
@@ -53,31 +60,51 @@ export async function GET(request: Request) {
     const timer = setTimeout(() => controller.abort(), 8000);
     const upstream = await fetch(parsed.toString(), {
       signal: controller.signal,
+      redirect: 'manual',
       headers: {
-        'User-Agent': 'AtelieSagrado-StudioImageProcessor/1.0',
-        Accept: 'image/*,*/*;q=0.8',
+        'User-Agent': 'MIRADO-StudioImageProcessor/1.0',
+        Accept: 'image/jpeg,image/png,image/webp,image/gif',
       },
     });
     clearTimeout(timer);
+
+    if (upstream.status >= 300 && upstream.status < 400) {
+      return Response.json(
+        { error: 'Redirecionamento não permitido para imagens externas' },
+        { status: 403 }
+      );
+    }
 
     if (!upstream.ok) {
       return Response.json({ error: 'Falha ao carregar imagem remota' }, { status: 502 });
     }
 
-    const contentType = upstream.headers.get('content-type') || 'image/png';
-    if (!contentType.startsWith('image/') && !contentType.includes('octet-stream')) {
-      return Response.json({ error: 'Recurso remoto não é uma imagem válida' }, { status: 400 });
+    const declaredLen = Number(upstream.headers.get('content-length') || 0);
+    if (declaredLen > MAX_PROXY_IMAGE_BYTES) {
+      return Response.json({ error: 'Imagem excede o limite de 8MB' }, { status: 413 });
     }
 
     const arrayBuffer = await upstream.arrayBuffer();
-    if (arrayBuffer.byteLength > 8 * 1024 * 1024) {
+    if (arrayBuffer.byteLength > MAX_PROXY_IMAGE_BYTES) {
       return Response.json({ error: 'Imagem excede o limite de 8MB' }, { status: 413 });
+    }
+
+    const detectedMime = detectMimeFromMagicBytes(new Uint8Array(arrayBuffer));
+    if (
+      !detectedMime ||
+      !ALLOWED_IMAGE_MIME_TYPES.includes(detectedMime as (typeof ALLOWED_IMAGE_MIME_TYPES)[number])
+    ) {
+      return Response.json(
+        { error: 'Recurso remoto não é uma imagem raster válida (JPEG, PNG, WebP ou GIF).' },
+        { status: 400 }
+      );
     }
 
     return new Response(arrayBuffer, {
       status: 200,
       headers: {
-        'Content-Type': contentType.startsWith('image/') ? contentType : 'image/png',
+        'Content-Type': detectedMime,
+        'X-Content-Type-Options': 'nosniff',
         'Cache-Control': 'public, max-age=3600',
         'Access-Control-Allow-Origin': '*',
       },

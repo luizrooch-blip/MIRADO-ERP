@@ -33,7 +33,7 @@ export interface SendEmailResult {
 
 export async function sendTransactionalEmail(payload: SendEmailPayload): Promise<SendEmailResult> {
   const resend = getResendClient();
-  const from = process.env.RESEND_FROM_EMAIL || 'Ateliê Sagrado ERP <onboarding@resend.dev>';
+  const from = process.env.RESEND_FROM_EMAIL || 'MIRADO ERP <onboarding@resend.dev>';
 
   if (!resend) {
     return {

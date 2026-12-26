@@ -32,6 +32,16 @@ import {
 } from '../src/lib/studio/catalogHelpers.ts';
 import { normalizeBrWhatsapp, formatWhatsappInputMask } from '../src/lib/studio/whatsapp.ts';
 import { buildRbacPresetMatrix, RBAC_MODULES } from '../src/domain/types/rbac.ts';
+import {
+  ALLOWED_IMAGE_MIME_TYPES,
+  ALLOWED_RECEIPT_MIME_TYPES,
+  detectMimeFromMagicBytes,
+  safeStorageFilename,
+  sanitizeOcrReceiptPayload,
+  validateBase64Upload,
+  validatePublicImageField,
+} from '../src/lib/security/fileValidation.ts';
+import { computeOnboardingProgress } from '../src/components/dashboard/AtelierOnboardingChecklist.tsx';
 
 let passed = 0;
 let failed = 0;
@@ -286,6 +296,65 @@ assert(prodMatrix.production.edit === true && prodMatrix.financial.view === fals
 
 const stockMatrix = buildRbacPresetMatrix('stockist');
 assert(stockMatrix.inventory.create === true && stockMatrix.purchases.create === true && stockMatrix.financial.view === false, 'Stockist RBAC matrix allows inventory/purchases and blocks financial');
+
+console.log('\n--- 9. FILE UPLOAD SECURITY, GEMINI OCR SANITIZATION & ONBOARDING ---');
+
+const pngBytes = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00]);
+const jpegBytes = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10]);
+const pdfBytes = new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2d, 0x31, 0x2e, 0x37]);
+const fakeExeBytes = new Uint8Array([0x4d, 0x5a, 0x90, 0x00, 0x03, 0x00]); // MZ executable
+
+assert(detectMimeFromMagicBytes(pngBytes) === 'image/png', 'Magic bytes detects PNG');
+assert(detectMimeFromMagicBytes(jpegBytes) === 'image/jpeg', 'Magic bytes detects JPEG');
+assert(detectMimeFromMagicBytes(pdfBytes) === 'application/pdf', 'Magic bytes detects PDF');
+assert(detectMimeFromMagicBytes(fakeExeBytes) === null, 'Magic bytes rejects executable/unknown payload');
+
+const pngBase64 = `data:image/png;base64,${Buffer.from(pngBytes).toString('base64')}`;
+const disguisedExeBase64 = `data:image/jpeg;base64,${Buffer.from(fakeExeBytes).toString('base64')}`;
+assert(
+  validateBase64Upload(pngBase64, { allowedMimeTypes: ALLOWED_IMAGE_MIME_TYPES, maxBytes: 1024 }).ok === true,
+  'validateBase64Upload accepts valid PNG within limit'
+);
+assert(
+  validateBase64Upload(disguisedExeBase64, { allowedMimeTypes: ALLOWED_RECEIPT_MIME_TYPES, maxBytes: 1024 }).ok === false,
+  'validateBase64Upload rejects executable disguised as image/jpeg'
+);
+assert(
+  validateBase64Upload(pngBase64, { allowedMimeTypes: ALLOWED_IMAGE_MIME_TYPES, maxBytes: 4 }).ok === false,
+  'validateBase64Upload rejects oversized base64 payload'
+);
+
+const safeName = safeStorageFilename('../../etc/passwd.png', 'image/png');
+assert(safeName.endsWith('.png') && !safeName.includes('..') && !safeName.includes('/'), 'safeStorageFilename blocks path traversal');
+
+assert(validatePublicImageField('javascript:alert(1)').ok === false, 'validatePublicImageField blocks javascript: URI');
+assert(validatePublicImageField('data:image/svg+xml;base64,PHN2Zz48L3N2Zz4=').ok === false, 'validatePublicImageField blocks SVG data URI');
+assert(validatePublicImageField('https://example.com/terco.png').ok === true, 'validatePublicImageField allows HTTPS image URL');
+assert(validatePublicImageField(pngBase64).ok === true, 'validatePublicImageField allows valid raster data URI');
+
+const cleanOcr = sanitizeOcrReceiptPayload({
+  vendorName: 'Armarinho São José',
+  date: 'invalid-date',
+  totalAmount: -10,
+  category: 'categoria_inventada',
+  items: [
+    { name: 'Pérola 8mm', quantity: 2, unit: 'pacote', unitPrice: 12.5, totalPrice: 25 },
+  ],
+});
+assert(
+  cleanOcr.category === 'materiais' &&
+    cleanOcr.totalAmount === 25 &&
+    /^\d{4}-\d{2}-\d{2}$/.test(cleanOcr.date) &&
+    cleanOcr.items.length === 1,
+  'sanitizeOcrReceiptPayload enforces schema defaults, date format, and recomputes positive total'
+);
+
+const ob0 = computeOnboardingProgress({ inventoryCount: 0, productsCount: 0, clientsCount: 0, quotesOrOrdersCount: 0 });
+assert(ob0.completedCount === 0 && ob0.nextStep?.id === 'inventory' && ob0.allCompleted === false, 'Onboarding starts at step 01');
+const ob1 = computeOnboardingProgress({ inventoryCount: 3, productsCount: 0, clientsCount: 0, quotesOrOrdersCount: 0 });
+assert(ob1.completedCount === 1 && ob1.percent === 25 && ob1.nextStep?.id === 'products' && ob1.allCompleted === false, 'Onboarding persists after step 01 and advances next step');
+const ob4 = computeOnboardingProgress({ inventoryCount: 5, productsCount: 2, clientsCount: 1, quotesOrOrdersCount: 1 });
+assert(ob4.completedCount === 4 && ob4.percent === 100 && ob4.allCompleted === true && ob4.nextStep === null, 'Onboarding marks 100% complete at first quote/order');
 
 console.log(`\n========================================`);
 console.log(`TEST SUMMARY: ${passed} PASSED, ${failed} FAILED`);

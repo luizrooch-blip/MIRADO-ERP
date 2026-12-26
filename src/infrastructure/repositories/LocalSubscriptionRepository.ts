@@ -11,8 +11,25 @@ import { safeStorage } from '../../utils/storage';
 import { getTodayLocalIso } from '../../utils/date';
 
 const SUBS_KEY = 'as_user_subscriptions';
+const TRIAL_REGISTRY_KEY = 'as_trial_registry';
+const TRIAL_DAYS = 20;
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 export class LocalSubscriptionRepository implements ISubscriptionRepository {
+  private getTrialRegistry(): Record<string, { startedAt: string; userId: string }> {
+    const raw = safeStorage.getItem(TRIAL_REGISTRY_KEY);
+    if (!raw) return {};
+    try {
+      return JSON.parse(raw);
+    } catch {
+      return {};
+    }
+  }
+
+  private saveTrialRegistry(reg: Record<string, { startedAt: string; userId: string }>): void {
+    safeStorage.setItem(TRIAL_REGISTRY_KEY, JSON.stringify(reg));
+  }
+
   private getSubscriptions(): Record<string, UserSubscription> {
     const raw = safeStorage.getItem(SUBS_KEY);
     if (!raw) return {};
@@ -38,31 +55,59 @@ export class LocalSubscriptionRepository implements ISubscriptionRepository {
   async getUserSubscription(userId: string): Promise<UserSubscription> {
     const subs = this.getSubscriptions();
     if (subs[userId]) {
-      // Refresh trial expiry check
+      // Strictly evaluate persisted 20-day trial expiry (never resets on login)
       const sub = subs[userId];
-      if (sub.status === 'trialing' && sub.trialEndsAt) {
-        if (new Date(sub.trialEndsAt).getTime() < Date.now()) {
+      if ((sub.status === 'trialing' || sub.canonicalStatus === 'TRIAL') && sub.trialEndsAt) {
+        if (new Date(sub.trialEndsAt).getTime() <= Date.now()) {
           sub.status = 'expired';
+          sub.canonicalStatus = 'TRIAL_EXPIRED';
+          this.saveSubscriptions(subs);
+        } else if (!sub.canonicalStatus) {
+          sub.canonicalStatus = 'TRIAL';
           this.saveSubscriptions(subs);
         }
+      } else if (!sub.canonicalStatus) {
+        sub.canonicalStatus = sub.status === 'active'
+          ? 'ACTIVE'
+          : sub.status === 'past_due'
+            ? 'PAST_DUE'
+            : sub.status === 'canceled'
+              ? 'CANCELED'
+              : sub.status === 'suspended'
+                ? 'SUSPENDED'
+                : sub.status === 'expired'
+                  ? (sub.trialEndsAt ? 'TRIAL_EXPIRED' : 'SUSPENDED')
+                  : 'PENDING';
+        this.saveSubscriptions(subs);
       }
       return sub;
     }
 
-    // Default to Plano Completo R$ 49,90/mês for user
+    // Automatic 20-day Free Trial on new account/workspace creation
     const now = new Date();
-    const periodEnd = new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000); // 30 days period
+    const reg = this.getTrialRegistry();
+    const priorEntry = reg[userId];
+    const startDate = priorEntry?.startedAt ? new Date(priorEntry.startedAt) : now;
+    const trialEnd = new Date(startDate.getTime() + TRIAL_DAYS * DAY_MS);
+    const alreadyExpired = trialEnd.getTime() <= now.getTime();
 
     const newSub: UserSubscription = {
       id: 'sub_' + Date.now(),
       userId,
       planId: 'basic',
-      status: 'active',
+      status: alreadyExpired ? 'expired' : 'trialing',
+      canonicalStatus: alreadyExpired ? 'TRIAL_EXPIRED' : 'TRIAL',
       billingCycle: 'monthly',
-      startDate: now.toISOString(),
-      currentPeriodStart: now.toISOString(),
-      currentPeriodEnd: periodEnd.toISOString(),
+      price: 0,
+      currency: 'BRL',
+      startDate: startDate.toISOString(),
+      currentPeriodStart: startDate.toISOString(),
+      currentPeriodEnd: trialEnd.toISOString(),
+      trialStartedAt: startDate.toISOString(),
+      trialEndsAt: trialEnd.toISOString(),
+      trialUsed: true,
       cancelAtPeriodEnd: false,
+      provider: 'internal',
       usage: {
         usersCount: 1,
         productsCount: 0,
@@ -72,6 +117,11 @@ export class LocalSubscriptionRepository implements ISubscriptionRepository {
         creditsUsed: 0
       }
     };
+
+    if (!priorEntry) {
+      reg[userId] = { startedAt: startDate.toISOString(), userId };
+      this.saveTrialRegistry(reg);
+    }
 
     subs[userId] = newSub;
     this.saveSubscriptions(subs);
@@ -174,13 +224,18 @@ export class LocalSubscriptionRepository implements ISubscriptionRepository {
     const updated: UserSubscription = {
       ...sub,
       status: 'active',
+      canonicalStatus: 'ACTIVE',
       billingCycle: activeCycle,
       price: this.getCyclePrice(activeCycle),
       currency: 'BRL',
       currentPeriodStart: now.toISOString(),
       currentPeriodEnd: periodEnd.toISOString(),
       cancelAtPeriodEnd: false,
-      trialEndsAt: undefined,
+      trialUsed: true,
+      reactivatedAt:
+        sub.status === 'expired' || sub.status === 'canceled' || sub.status === 'suspended'
+          ? now.toISOString()
+          : sub.reactivatedAt,
       usage: {
         ...sub.usage,
         ordersThisMonth: 0,
@@ -205,7 +260,7 @@ export class LocalSubscriptionRepository implements ISubscriptionRepository {
         date: getTodayLocalIso(now),
         amount: this.getCyclePrice(activeCycle),
         status: 'paid' as const,
-        planName: `Plano Ateliê Sagrado (${cycleNameMap[activeCycle]})`,
+        planName: `Plano MIRADO Completo (${cycleNameMap[activeCycle]})`,
         billingCycle: activeCycle
       };
       safeStorage.setItem(invoicesKey, JSON.stringify([newInvoice, ...invs]));

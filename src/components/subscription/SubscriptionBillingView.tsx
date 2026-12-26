@@ -101,6 +101,14 @@ export const SubscriptionBillingView: React.FC<SubscriptionBillingViewProps> = (
 
   const {
     subscription,
+    canonicalStatus,
+    statusLabel,
+    isTrial,
+    isTrialExpired,
+    trialStartedAt,
+    trialEndsAt,
+    reactivatedAt,
+    canManageSubscription,
     invoices,
     daysUntilRenewal,
     isExpired,
@@ -114,7 +122,7 @@ export const SubscriptionBillingView: React.FC<SubscriptionBillingViewProps> = (
       .then((r) => (r.ok ? r.json() : null))
       .then((data) => {
         if (!active || !data) return;
-        setStripeConfigured(Boolean(data.integrations?.stripe));
+        setStripeConfigured(Boolean(data.stack?.stripe ?? data.integrations?.stripe));
       })
       .catch(() => {
         if (active) setStripeConfigured(false);
@@ -126,7 +134,7 @@ export const SubscriptionBillingView: React.FC<SubscriptionBillingViewProps> = (
 
   const { products, orders, quotes, inventory, clients, settings } = useDb();
 
-  const brandName = settings?.nomeFantasia || settings?.companyName || 'Ateliê Sagrado';
+  const brandName = settings?.nomeFantasia || settings?.companyName || 'MIRADO';
 
   const [selectedInvoice, setSelectedInvoice] = useState<BillingInvoice | null>(null);
   const [invoiceFilterYear, setInvoiceFilterYear] = useState<string>('all');
@@ -140,8 +148,9 @@ export const SubscriptionBillingView: React.FC<SubscriptionBillingViewProps> = (
   const activeCycleOption = CYCLE_OPTIONS.find((c) => c.cycle === selectedCycle) || CYCLE_OPTIONS[0];
 
   const currentDaysLeft = isExpired ? 0 : Math.max(0, daysUntilRenewal);
-  const totalDaysInCurrentCycle =
-    subscription?.billingCycle === 'annual'
+  const totalDaysInCurrentCycle = isTrial
+    ? 20
+    : subscription?.billingCycle === 'annual'
       ? 365
       : subscription?.billingCycle === 'semiannual'
         ? 180
@@ -154,15 +163,28 @@ export const SubscriptionBillingView: React.FC<SubscriptionBillingViewProps> = (
   const formatDateBR = (iso?: string) => formatSafeDateBR(iso, '--/--/----');
 
   const handleExecuteRenewal = async () => {
+    if (!canManageSubscription) {
+      toast.error(
+        'Acesso restrito',
+        'Apenas o administrador principal do ateliê pode contratar ou alterar a assinatura.'
+      );
+      return;
+    }
+
     setIsRenewing(true);
     try {
+      const jwt =
+        typeof window !== 'undefined' ? window.localStorage.getItem('as_jwt') : null;
       const checkoutRes = await fetch('/api/stripe/checkout', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          ...(jwt ? { Authorization: `Bearer ${jwt}` } : {}),
+        },
         body: JSON.stringify({
           mode: 'subscription',
           billingCycle: selectedCycle,
-          tenantId: subscription?.organizationId || 'tenant_atelie_sagrado',
+          tenantId: subscription?.organizationId || undefined,
         }),
       });
 
@@ -174,10 +196,19 @@ export const SubscriptionBillingView: React.FC<SubscriptionBillingViewProps> = (
         }
       }
 
+      if (stripeConfigured) {
+        toast.error(
+          'Falha ao iniciar checkout',
+          'Não foi possível abrir o checkout da Stripe. Tente novamente em instantes.'
+        );
+        return;
+      }
+
+      // Sandbox-only fallback when STRIPE_SECRET_KEY is not configured
       await renewSubscription(selectedCycle);
       toast.success(
-        'Assinatura Renovada com Sucesso!',
-        `Seu plano foi renovado no ciclo ${activeCycleOption.name} (+${activeCycleOption.durationDays} dias). Acesso integral garantido!`
+        'Assinatura Atualizada (Sandbox)',
+        `Ambiente ativado no ciclo ${activeCycleOption.name} (+${activeCycleOption.durationDays} dias).`
       );
       setShowConfirmModal(false);
     } catch {
@@ -222,14 +253,25 @@ export const SubscriptionBillingView: React.FC<SubscriptionBillingViewProps> = (
               </p>
             </div>
 
-            <div className="flex items-center gap-2 self-start sm:self-auto shrink-0">
+            <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto shrink-0">
+              <a
+                href="/planos"
+                className="text-xs font-semibold text-[var(--primary)] hover:underline inline-flex items-center gap-1 px-2"
+              >
+                <span>Página de planos</span>
+                <ArrowUpRight size={13} />
+              </a>
               {isExpired ? (
                 <Badge variant="warning" size="md" icon={<AlertTriangle size={14} />}>
-                  Vencida · Modo Limitado
+                  {statusLabel || canonicalStatus}
+                </Badge>
+              ) : isTrial ? (
+                <Badge variant="primary" size="md" icon={<Sparkles size={14} />}>
+                  {statusLabel || 'Período Gratuito (20 dias)'}
                 </Badge>
               ) : (
                 <Badge variant="success" size="md" icon={<ShieldCheck size={14} />}>
-                  Assinatura Válida · Acesso Integral
+                  {statusLabel || 'Assinatura Ativa'}
                 </Badge>
               )}
             </div>
@@ -312,19 +354,47 @@ export const SubscriptionBillingView: React.FC<SubscriptionBillingViewProps> = (
                     <span>Status da Validade</span>
                   </div>
                   <h3 className="text-lg sm:text-xl font-bold tracking-tight text-[var(--fg)]">
-                    {isExpired
-                      ? 'Assinatura Vencida (0 dias restantes)'
-                      : `Assinatura Válida · ${currentDaysLeft} dias restantes`}
+                    {isTrialExpired
+                      ? 'Seu período gratuito de 20 dias chegou ao fim'
+                      : isExpired
+                        ? `${statusLabel} (0 dias restantes)`
+                        : isTrial
+                          ? 'Você está utilizando o período gratuito de 20 dias.'
+                          : `Assinatura Válida · ${currentDaysLeft} dias restantes`}
                   </h3>
                   <p className="text-xs text-[var(--fg-muted)]">
-                    Período atual:{' '}
-                    <strong className="font-mono text-[var(--fg)]">
-                      {formatDateBR(subscription?.currentPeriodStart)}
-                    </strong>{' '}
-                    até{' '}
-                    <strong className="font-mono text-[var(--fg)]">
-                      {formatDateBR(subscription?.currentPeriodEnd)}
-                    </strong>
+                    {isTrial ? (
+                      <>
+                        Início do trial:{' '}
+                        <strong className="font-mono text-[var(--fg)]">
+                          {formatDateBR(trialStartedAt || subscription?.currentPeriodStart)}
+                        </strong>{' '}
+                        · Encerramento:{' '}
+                        <strong className="font-mono text-[var(--fg)]">
+                          {formatDateBR(trialEndsAt || subscription?.currentPeriodEnd)}
+                        </strong>{' '}
+                        · <strong className="text-[var(--fg)]">{currentDaysLeft} dias restantes</strong>
+                      </>
+                    ) : (
+                      <>
+                        Período atual:{' '}
+                        <strong className="font-mono text-[var(--fg)]">
+                          {formatDateBR(subscription?.currentPeriodStart)}
+                        </strong>{' '}
+                        até{' '}
+                        <strong className="font-mono text-[var(--fg)]">
+                          {formatDateBR(subscription?.currentPeriodEnd)}
+                        </strong>
+                        {reactivatedAt ? (
+                          <>
+                            {' '}· Reativada em{' '}
+                            <strong className="font-mono text-[var(--fg)]">
+                              {formatDateBR(reactivatedAt)}
+                            </strong>
+                          </>
+                        ) : null}
+                      </>
+                    )}
                   </p>
                 </div>
 
@@ -503,11 +573,16 @@ export const SubscriptionBillingView: React.FC<SubscriptionBillingViewProps> = (
               <Button
                 type="button"
                 variant="primary"
+                disabled={!canManageSubscription}
                 onClick={() => setShowConfirmModal(true)}
                 leftIcon={<Zap size={15} />}
                 className="w-full sm:w-auto min-h-[42px]"
               >
-                Confirmar Renovação ({activeCycleOption.name})
+                {canManageSubscription
+                  ? isTrial || isExpired
+                    ? `Assinar (${activeCycleOption.name})`
+                    : `Confirmar Renovação (${activeCycleOption.name})`
+                  : 'Restrito ao administrador'}
               </Button>
             </div>
 

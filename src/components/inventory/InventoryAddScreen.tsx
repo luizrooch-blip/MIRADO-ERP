@@ -100,6 +100,17 @@ export const InventoryAddScreen: React.FC<InventoryAddScreenProps> = ({
   const handleImageFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    const allowedTypes = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
+    if (!allowedTypes.includes(file.type)) {
+      toast.error('Formato inválido', 'Envie apenas imagens JPEG, PNG, WebP ou GIF.');
+      e.target.value = '';
+      return;
+    }
+    if (file.size > 4 * 1024 * 1024) {
+      toast.error('Arquivo muito grande', 'A imagem do insumo deve ter no máximo 4 MB.');
+      e.target.value = '';
+      return;
+    }
     const reader = new FileReader();
     reader.onload = () => {
       const img = new Image();
@@ -352,7 +363,7 @@ export const InventoryAddScreen: React.FC<InventoryAddScreenProps> = ({
                   <label className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-[var(--primary-soft-border)] bg-[var(--primary-soft)] hover:opacity-90 text-[var(--primary)] text-xs font-semibold cursor-pointer transition-opacity whitespace-nowrap">
                     <Upload size={14} />
                     <span>Enviar Foto</span>
-                    <input type="file" accept="image/*" onChange={handleImageFileUpload} className="hidden" />
+                    <input type="file" accept="image/jpeg,image/png,image/webp,image/gif" onChange={handleImageFileUpload} className="hidden" />
                   </label>
                   {imageUrl && (
                     <button

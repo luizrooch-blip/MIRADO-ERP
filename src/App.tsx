@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import dynamic from 'next/dynamic';
 import { DbProvider, useDb } from './context/DbContext';
 import { AuthProvider } from './context/AuthContext';
@@ -12,6 +12,10 @@ import { KineticLoader, MorphingBlob, KpiGridSkeleton, TableSkeleton } from './c
 
 import { useAuth } from './hooks/useAuth';
 import { useSubscription } from './hooks/useSubscription';
+import { TrialStatusBanner } from './components/subscription/TrialStatusBanner';
+import { TrialExpiredGate } from './components/subscription/TrialExpiredGate';
+import type { BillingCycle } from './domain/types/auth';
+import type { ServerStackCapabilities } from './components/ErpClientShell';
 
 const ViewFallback = () => (
   <div className="space-y-5 py-2 animate-fade-in">
@@ -84,30 +88,115 @@ const ReportsView = dynamic(
   { ssr: false, loading: ViewFallback }
 );
 
-export const AppContent: React.FC = () => {
+const VALID_CYCLES = new Set<BillingCycle>(['monthly', 'quarterly', 'semiannual', 'annual']);
+
+interface AppRouteProps {
+  stackCapabilities?: ServerStackCapabilities;
+  initialScreen?: 'app' | 'landing' | 'auth';
+  initialAuthMode?: 'login' | 'register' | 'recover' | 'verify' | 'reset';
+  initialBillingCycle?: BillingCycle;
+}
+
+export const AppContent: React.FC<AppRouteProps> = ({
+  stackCapabilities,
+  initialScreen = 'app',
+  initialAuthMode: propAuthMode = 'login',
+  initialBillingCycle: propBillingCycle = 'semiannual',
+}) => {
   const { user: dbUser, settings } = useDb();
   const { user: authUser, loading: authLoading } = useAuth();
   const [currentView, setCurrentView] = useState('dashboard');
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [viewParams, setViewParams] = useState<Record<string, any>>({});
 
-  // Public Landing Page URL detection (?page=landing, #landing, /landing)
+  // Public Landing / Auth URL detection (?page=landing, #landing, /landing, /auth)
   const initialWantsLanding =
-    typeof window !== 'undefined' &&
-    (new URLSearchParams(window.location.search).get('page') === 'landing' ||
-      window.location.hash === '#landing' ||
-      window.location.pathname === '/landing');
+    initialScreen === 'landing' ||
+    (typeof window !== 'undefined' &&
+      (new URLSearchParams(window.location.search).get('page') === 'landing' ||
+        window.location.hash === '#landing' ||
+        window.location.pathname === '/landing'));
+
+  const initialWantsAuth =
+    initialScreen === 'auth' ||
+    (typeof window !== 'undefined' &&
+      (new URLSearchParams(window.location.search).get('page') === 'auth' ||
+        window.location.hash === '#auth' ||
+        window.location.pathname === '/auth'));
 
   const [publicLandingActive, setPublicLandingActive] = useState<boolean>(initialWantsLanding);
   const [unauthScreen, setUnauthScreen] = useState<'landing' | 'auth'>(
-    initialWantsLanding ? 'landing' : 'auth'
+    initialWantsLanding ? 'landing' : initialWantsAuth ? 'auth' : 'auth'
   );
-  const [authInitialMode, setAuthInitialMode] = useState<'login' | 'register'>('login');
+  const [authInitialMode, setAuthInitialMode] = useState<
+    'login' | 'register' | 'recover' | 'verify' | 'reset'
+  >(propAuthMode);
+  const [selectedBillingCycle, setSelectedBillingCycle] = useState<BillingCycle>(propBillingCycle);
+  const [prefillEmail, setPrefillEmail] = useState<string>('');
+  const [prefillAtelier, setPrefillAtelier] = useState<string>('');
 
   const user = authUser || dbUser;
 
+  // Handle Stripe Checkout return feedback (?checkout=success|cancelled)
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    const checkoutState = params.get('checkout');
+    const cycleParam = params.get('cycle') as BillingCycle | null;
+
+    if (cycleParam && VALID_CYCLES.has(cycleParam)) {
+      setSelectedBillingCycle(cycleParam);
+    }
+
+    if (checkoutState === 'success') {
+      toast.info(
+        'Confirmando pagamento com a Stripe...',
+        'Assim que o webhook confirmar a transação, seu plano será ativado automaticamente.'
+      );
+      params.delete('checkout');
+      params.delete('session_id');
+      params.delete('cycle');
+      const nextQuery = params.toString();
+      window.history.replaceState({}, '', `${window.location.pathname}${nextQuery ? `?${nextQuery}` : ''}`);
+    } else if (checkoutState === 'cancelled') {
+      toast.info(
+        'Checkout cancelado',
+        'Nenhuma cobrança foi realizada. Você pode retomar a contratação quando quiser.'
+      );
+      params.delete('checkout');
+      params.delete('cycle');
+      const nextQuery = params.toString();
+      window.history.replaceState({}, '', `${window.location.pathname}${nextQuery ? `?${nextQuery}` : ''}`);
+    }
+
+    if (params.get('view') === 'subscription') {
+      setViewParams((prev) => ({
+        ...prev,
+        settings: { ...(prev.settings || {}), tab: 'subscription' },
+      }));
+      setCurrentView('settings');
+      params.delete('view');
+      const nextQuery = params.toString();
+      window.history.replaceState({}, '', `${window.location.pathname}${nextQuery ? `?${nextQuery}` : ''}`);
+    }
+  }, []);
+
   const isFirstSetup = settings?.firstSetup;
   const activeView = isFirstSetup ? 'settings' : currentView;
+
+  const openAuthScreen = (
+    mode: 'login' | 'register' | 'recover' | 'verify' | 'reset',
+    options?: { billingCycle?: BillingCycle; email?: string; atelierName?: string }
+  ) => {
+    setAuthInitialMode(mode);
+    if (options?.billingCycle && VALID_CYCLES.has(options.billingCycle)) {
+      setSelectedBillingCycle(options.billingCycle);
+    }
+    if (options?.email) setPrefillEmail(options.email);
+    if (options?.atelierName) setPrefillAtelier(options.atelierName);
+    setPublicLandingActive(false);
+    setUnauthScreen('auth');
+  };
 
   // Handle Navigation with optional filter parameters and consolidated Settings sub-tab redirects
   const handleNavigate = (view: string, params?: Record<string, any>) => {
@@ -150,18 +239,36 @@ export const AppContent: React.FC = () => {
       ? 'subscription'
       : activeView;
 
-  useSubscription(handleNavigate, effectiveSubscriptionView);
+  const subState = useSubscription(handleNavigate, effectiveSubscriptionView);
+  const {
+    canonicalStatus,
+    daysRemaining,
+    trialStage,
+    isExpired: isSubExpired,
+    canManageSubscription,
+    refreshSubscriptionState,
+  } = subState;
+
+  // Re-verify backend status after returning from Stripe Checkout
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    if (new URLSearchParams(window.location.search).get('checkout') === 'success') {
+      refreshSubscriptionState();
+    }
+  }, [refreshSubscriptionState]);
 
   // Show loading indicator during initial authentication check
   if (authLoading) {
-    const brandName = settings?.nomeFantasia || settings?.companyName || 'Ateliê Sagrado';
+    const brandName = settings?.nomeFantasia || settings?.companyName || 'MIRADO';
     return (
-      <div className="relative overflow-hidden flex min-h-screen items-center justify-center bg-[var(--bg-canvas)] text-[var(--fg)]">
+      <div className="relative overflow-hidden flex min-h-screen items-center justify-center bg-[#FAF7F2] dark:bg-[#0D0B09] text-[var(--fg)]">
         <MorphingBlob tone="primary" className="w-80 h-80 -top-16 -left-16" />
         <MorphingBlob tone="accent" className="w-72 h-72 -bottom-16 -right-16" />
         <div className="relative z-10 flex flex-col items-center gap-4">
           <KineticLoader variant="radar" size={52} />
-          <p className="text-sm font-semibold tracking-tight text-[var(--fg)]">Carregando {brandName}...</p>
+          <p className="text-sm font-semibold tracking-tight text-[#1F1C18] dark:text-[#F5EFE6]">
+            Carregando {brandName}...
+          </p>
           <KineticLoader variant="dots" size={28} />
         </div>
       </div>
@@ -188,6 +295,7 @@ export const AppContent: React.FC = () => {
           }}
           isAuthenticated={true}
           userName={user?.name}
+          stripeConfigured={Boolean(stackCapabilities?.stripe)}
         />
         <ToastContainer />
       </>
@@ -199,19 +307,17 @@ export const AppContent: React.FC = () => {
       return (
         <>
           <LandingPageView
-            onLogin={() => {
-              setAuthInitialMode('login');
-              setUnauthScreen('auth');
-            }}
-            onRegister={() => {
-              setAuthInitialMode('register');
-              setUnauthScreen('auth');
-            }}
-            onOpenApp={() => {
-              setAuthInitialMode('login');
-              setUnauthScreen('auth');
-            }}
+            onLogin={() => openAuthScreen('login')}
+            onRegister={(_planId, billingCycle, leadData) =>
+              openAuthScreen('register', {
+                billingCycle,
+                email: leadData?.email,
+                atelierName: leadData?.atelierName,
+              })
+            }
+            onOpenApp={() => openAuthScreen('login')}
             isAuthenticated={false}
+            stripeConfigured={Boolean(stackCapabilities?.stripe)}
           />
           <ToastContainer />
         </>
@@ -222,6 +328,12 @@ export const AppContent: React.FC = () => {
       <>
         <ModernAuthView
           initialMode={authInitialMode}
+          initialBillingCycle={selectedBillingCycle}
+          initialEmail={prefillEmail}
+          initialAtelierName={prefillAtelier}
+          stripeConfigured={Boolean(stackCapabilities?.stripe)}
+          supabaseConfigured={Boolean(stackCapabilities?.supabase)}
+          resendConfigured={Boolean(stackCapabilities?.resend)}
           onBackToLanding={() => setUnauthScreen('landing')}
         />
         <ToastContainer />
@@ -251,8 +363,24 @@ export const AppContent: React.FC = () => {
     }
   };
 
-  // Render active ERP view
+  // Render active ERP view (enforces transition screen when trial expired / subscription inactive)
+  const isSubscriptionSettingsView =
+    activeView === 'settings' && viewParams.settings?.tab === 'subscription';
+
   const renderMainContent = () => {
+    if (isSubExpired && !isSubscriptionSettingsView) {
+      return (
+        <TrialExpiredGate
+          canonicalStatus={canonicalStatus}
+          canManageSubscription={canManageSubscription}
+          onGoToSubscription={() => handleNavigate('subscription')}
+          onGoToPlans={() => {
+            if (typeof window !== 'undefined') window.location.assign('/planos');
+          }}
+        />
+      );
+    }
+
     switch (activeView) {
       case 'dashboard':
         return <DashboardView onViewChange={handleNavigate} onQuickAction={handleQuickAction} />;
@@ -299,6 +427,17 @@ export const AppContent: React.FC = () => {
       onSidebarToggle={() => setSidebarOpen(!sidebarOpen)}
       onSidebarClose={() => setSidebarOpen(false)}
       isFirstSetup={Boolean(isFirstSetup)}
+      topBanner={
+        <TrialStatusBanner
+          canonicalStatus={canonicalStatus}
+          daysRemaining={daysRemaining}
+          trialStage={trialStage}
+          onOpenPlans={() => {
+            if (typeof window !== 'undefined') window.location.assign('/planos');
+          }}
+          onOpenSubscription={() => handleNavigate('subscription')}
+        />
+      }
     >
       <AnimatePresence mode="wait">
         <motion.div
@@ -315,12 +454,25 @@ export const AppContent: React.FC = () => {
   );
 };
 
-export default function App({ children }: { children?: React.ReactNode }) {
+export default function App({
+  children,
+  stackCapabilities,
+  initialScreen,
+  initialAuthMode,
+  initialBillingCycle,
+}: AppRouteProps & { children?: React.ReactNode }) {
   return (
     <MotionConfig reducedMotion="user">
       <AuthProvider>
         <DbProvider>
-          {children || <AppContent />}
+          {children || (
+            <AppContent
+              stackCapabilities={stackCapabilities}
+              initialScreen={initialScreen}
+              initialAuthMode={initialAuthMode}
+              initialBillingCycle={initialBillingCycle}
+            />
+          )}
         </DbProvider>
       </AuthProvider>
     </MotionConfig>

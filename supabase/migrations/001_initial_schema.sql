@@ -1,5 +1,5 @@
 -- =============================================================================
--- Ateliê Sagrado ERP - Schema Inicial PostgreSQL (Supabase)
+-- MIRADO — ERP & Ateliê Católico - Schema Inicial PostgreSQL (Supabase)
 -- Multi-tenant com isolamento por tenant_id e suporte a Stripe + Resend
 -- =============================================================================
 

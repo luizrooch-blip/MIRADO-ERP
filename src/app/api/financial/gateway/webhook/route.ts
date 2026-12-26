@@ -7,6 +7,8 @@ import {
 } from '../../../../../lib/server/erp-backend';
 import { roundCurrency } from '../../../../../utils/finance';
 
+export const dynamic = 'force-dynamic';
+
 function verifyWebhookOrSession(request: Request): { authorized: boolean; actor: string; tenantLimit?: string } {
   const configuredSecret = process.env.GATEWAY_WEBHOOK_SECRET;
   const providedSecret = request.headers.get('x-webhook-secret') || '';

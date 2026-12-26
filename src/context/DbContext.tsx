@@ -622,7 +622,7 @@ export const DbProvider: React.FC<{ children: React.ReactNode }> = ({ children }
  // Synchronize institutional document title dynamically
  useEffect(() => {
   if (typeof document !== 'undefined') {
-    const brandName = settings?.nomeFantasia || settings?.companyName || 'Ateliê Sagrado';
+    const brandName = settings?.nomeFantasia || settings?.companyName || 'MIRADO';
     const tagline = settings?.systemTagline || 'ERP Artesanal';
     document.title = `${brandName} — ${tagline}`;
   }
@@ -1200,7 +1200,7 @@ export const DbProvider: React.FC<{ children: React.ReactNode }> = ({ children }
      addTransaction({
        type: 'expense',
        category: 'Perda/Ajuste de Estoque',
-       contactName: contactName || 'Ateliê Sagrado',
+       contactName: contactName || 'MIRADO',
        value: 0,
        date: getTodayLocalIso(),
        paymentMethod: 'Outros',
@@ -1270,7 +1270,7 @@ export const DbProvider: React.FC<{ children: React.ReactNode }> = ({ children }
    return;
   }
   const snapshot: DocumentSnapshot = {
-    companyName: settings.nomeFantasia || settings.companyName || 'Ateliê Sagrado',
+    companyName: settings.nomeFantasia || settings.companyName || 'MIRADO',
     tagline: settings.systemTagline || 'ERP Artesanal',
     brandIcon: settings.brandIcon || 'compass',
     cnpj: settings.cnpj || '',
@@ -1446,7 +1446,7 @@ export const DbProvider: React.FC<{ children: React.ReactNode }> = ({ children }
 
  // 4. Generate new Order
   const snapshot: DocumentSnapshot = quote.snapshot || {
-    companyName: settings.nomeFantasia || settings.companyName || 'Ateliê Sagrado',
+    companyName: settings.nomeFantasia || settings.companyName || 'MIRADO',
     tagline: settings.systemTagline || 'ERP Artesanal',
     brandIcon: settings.brandIcon || 'compass',
     cnpj: settings.cnpj || '',
@@ -1493,7 +1493,7 @@ export const DbProvider: React.FC<{ children: React.ReactNode }> = ({ children }
  id: 't_' + Date.now(), 
  date: new Date().toISOString().replace('T', ' ').substring(0, 16), 
  description: `Pedido gerado a partir do orçamento ${originQuoteCode}`, 
- user: user?.name || "Ateliê Sagrado" 
+ user: user?.name || "MIRADO" 
  }
  ],
  createdAt: new Date().toISOString()
@@ -1661,13 +1661,13 @@ export const DbProvider: React.FC<{ children: React.ReactNode }> = ({ children }
  id: 't_' + Date.now(),
  date: new Date().toISOString().replace('T', ' ').substring(0, 16),
  description: "Pedido recebido e cadastrado no sistema",
- user: user?.name || "Ateliê Sagrado"
+ user: user?.name || "MIRADO"
  }
  ],
  createdAt: new Date().toISOString()
  };
  newOrder.snapshot = {
-    companyName: settings.nomeFantasia || settings.companyName || 'Ateliê Sagrado',
+    companyName: settings.nomeFantasia || settings.companyName || 'MIRADO',
     tagline: settings.systemTagline || 'ERP Artesanal',
     brandIcon: settings.brandIcon || 'compass',
     cnpj: settings.cnpj || '',
@@ -1846,7 +1846,7 @@ export const DbProvider: React.FC<{ children: React.ReactNode }> = ({ children }
       id: 't_' + Date.now() + '_status',
       date: new Date().toISOString().replace('T', ' ').substring(0, 16),
       description: `Status do pedido alterado para "${getStatusLabel(fieldsToUpdate.status)}"`,
-      user: user?.name || "Ateliê Sagrado"
+      user: user?.name || "MIRADO"
      });
     }
     return {
@@ -2056,7 +2056,7 @@ export const DbProvider: React.FC<{ children: React.ReactNode }> = ({ children }
        id: 't_' + Date.now() + '_cancel',
        date: new Date().toISOString().replace('T', ' ').substring(0, 16),
        description: `Pedido cancelado pelo usuário. Insumos estornados e receitas estornadas.`,
-       user: user?.name || "Ateliê Sagrado"
+       user: user?.name || "MIRADO"
      }
    ];
 
@@ -2147,7 +2147,7 @@ export const DbProvider: React.FC<{ children: React.ReactNode }> = ({ children }
  id: 't_' + Date.now(),
  date: new Date().toISOString().replace('T', ' ').substring(0, 16),
  description,
- user: user?.name || "Ateliê Sagrado"
+ user: user?.name || "MIRADO"
  }
  ]
  };
@@ -2199,7 +2199,7 @@ export const DbProvider: React.FC<{ children: React.ReactNode }> = ({ children }
     id: 't_' + Date.now() + '_task_status',
     date: new Date().toISOString().replace('T', ' ').substring(0, 16),
     description: `Chão de Fábrica: Item "${affectedTask.productName}" avançou para o estágio "${newStatusLabel}"`,
-    user: user?.name || "Ateliê Sagrado"
+    user: user?.name || "MIRADO"
    });
 
    if (updatedFields.status === 'done') {
@@ -2236,7 +2236,7 @@ export const DbProvider: React.FC<{ children: React.ReactNode }> = ({ children }
     id: 't_' + Date.now() + '_task_resp',
     date: new Date().toISOString().replace('T', ' ').substring(0, 16),
     description: `Chão de Fábrica: Artesão "${updatedFields.responsible}" vinculado como responsável pelo item "${affectedTask.productName}"`,
-    user: user?.name || "Ateliê Sagrado"
+    user: user?.name || "MIRADO"
    });
   }
 
@@ -2501,7 +2501,7 @@ export const DbProvider: React.FC<{ children: React.ReactNode }> = ({ children }
          totalInstallments: count,
          status: 'pending',
          dueDate: addMonthsClamped(baseDueIso, i - 1),
-         paymentLink: `https://pay.ateliesagrado.com/c/${instId}`,
+         paymentLink: `https://pay.mirado.com.br/c/${instId}`,
          createdAt: new Date().toISOString()
        });
      }

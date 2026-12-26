@@ -24,8 +24,8 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
 
-  const brandName = settings?.nomeFantasia || settings?.companyName || 'Ateliê Sagrado';
-  const brandTagline = settings?.systemTagline?.trim() || 'ERP Artesanal';
+  const brandName = settings?.nomeFantasia || settings?.companyName || 'MIRADO';
+  const brandTagline = settings?.systemTagline?.trim() || 'ERP & Ateliê Católico';
 
   useEffect(() => {
     if (isOpen) {

@@ -1,4 +1,4 @@
-import { authenticateRequest, checkPermission, matchesTenant, saveDb, writeAuditLog } from '../../../lib/server/erp-backend';
+import { authenticateRequest, checkPermission, checkSubscriptionAccess, matchesTenant, saveDb, writeAuditLog } from '../../../lib/server/erp-backend';
 
 export async function GET(request: Request) {
   const { user, tenantId, db, errorResponse } = authenticateRequest(request);
@@ -14,6 +14,8 @@ export async function POST(request: Request) {
   if (errorResponse) return errorResponse;
   const roleError = checkPermission(user, 'financial', 'create', ['ADMIN']);
   if (roleError) return roleError;
+  const subError = checkSubscriptionAccess(db, tenantId);
+  if (subError) return subError;
 
   const { type, category, contactName, value, date, paymentMethod, notes } = await request.json().catch(() => ({}));
   if (!category || !contactName || value === undefined) {

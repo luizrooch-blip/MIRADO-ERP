@@ -1,11 +1,11 @@
-import { authenticateRequest, checkRole, saveDb, writeAuditLog } from '../../../../lib/server/erp-backend';
+import { authenticateRequest, requireBillingOwner, saveDb, writeAuditLog } from '../../../../lib/server/erp-backend';
 import { BillingService } from '../../../../domain/billing/BillingService';
 
 export async function POST(request: Request) {
   const { user, tenantId, db, errorResponse } = authenticateRequest(request);
   if (errorResponse) return errorResponse;
-  const roleError = checkRole(user, ['ADMIN']);
-  if (roleError) return roleError;
+  const ownerError = requireBillingOwner(user, db, tenantId);
+  if (ownerError) return ownerError;
 
   const subIdx = db.subscriptions.findIndex((s) => s.organizationId === tenantId);
   if (subIdx === -1) {

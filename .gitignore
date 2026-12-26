@@ -3,16 +3,18 @@ node_modules/
 .pnp
 .pnp.js
 
-# Build outputs (Next.js dev, Vercel, TypeScript)
+# Build outputs (Next.js dev/prod, Vercel, TypeScript)
+.next/
 .next-dev/
 out/
 .vercel/
 .turbo/
 *.tsbuildinfo
 
-# Supabase local temp
+# Supabase local temp & scratch files
 supabase/.temp/
 supabase/.branches/
+supabase/_remote_schema_check.sql
 
 # Testing and Coverage
 coverage/

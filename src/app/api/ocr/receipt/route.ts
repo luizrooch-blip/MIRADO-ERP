@@ -1,19 +1,12 @@
 import { GoogleGenAI } from '@google/genai';
 import { authenticateRequest, checkRole, writeAuditLog } from '../../../../lib/server/erp-backend';
+import {
+  ALLOWED_RECEIPT_MIME_TYPES,
+  sanitizeOcrReceiptPayload,
+  validateBase64Upload,
+} from '../../../../lib/security/fileValidation';
 
-function extractBase64Payload(input: string): { mimeType: string; data: string } {
-  const dataUriMatch = input.match(/^data:([a-zA-Z0-9/+.-]+);base64,(.+)$/s);
-  if (dataUriMatch) {
-    return {
-      mimeType: dataUriMatch[1].toLowerCase(),
-      data: dataUriMatch[2].trim(),
-    };
-  }
-  return {
-    mimeType: 'image/jpeg',
-    data: input.trim(),
-  };
-}
+const MAX_RECEIPT_BYTES = 10 * 1024 * 1024; // 10 MB decoded limit
 
 export async function POST(request: Request) {
   const { user, tenantId, db, errorResponse } = authenticateRequest(request);
@@ -22,14 +15,19 @@ export async function POST(request: Request) {
   if (roleError) return roleError;
 
   const { imageBase64 } = await request.json().catch(() => ({}));
-  if (!imageBase64 || typeof imageBase64 !== 'string') {
+  const validatedFile = validateBase64Upload(imageBase64, {
+    allowedMimeTypes: ALLOWED_RECEIPT_MIME_TYPES,
+    maxBytes: MAX_RECEIPT_BYTES,
+  });
+  if (!validatedFile.ok || !validatedFile.mimeType || !validatedFile.rawBase64) {
+    const status = validatedFile.code === 'TOO_LARGE' ? 413 : 400;
     return Response.json(
-      { error: 'Bad Request', message: 'Nenhuma imagem ou PDF em formato base64 fornecida.' },
-      { status: 400 }
+      { error: validatedFile.code || 'INVALID_FILE', message: validatedFile.message || 'Arquivo inválido.' },
+      { status, headers: { 'Cache-Control': 'no-store' } }
     );
   }
 
-  const { mimeType, data: rawBase64 } = extractBase64Payload(imageBase64);
+  const { mimeType, rawBase64 } = validatedFile;
 
   const geminiKey = process.env.GEMINI_API_KEY;
   if (!geminiKey) {
@@ -39,7 +37,7 @@ export async function POST(request: Request) {
         message:
           'Leitura automática de comprovantes (OCR) não está configurada. Defina a variável GEMINI_API_KEY no servidor para habilitar o processamento real.',
       },
-      { status: 503 }
+      { status: 503, headers: { 'Cache-Control': 'no-store' } }
     );
   }
 
@@ -87,25 +85,28 @@ export async function POST(request: Request) {
     });
 
     const jsonText = interaction.output_text || '';
-    const cleanJson = jsonText.trim().replace(/^```json/, '').replace(/```$/, '').trim();
-    const parsedData = JSON.parse(cleanJson);
+    const cleanJson = jsonText.trim().replace(/^```(?:json)?/i, '').replace(/```$/, '').trim();
+    const rawParsed = JSON.parse(cleanJson);
+    const parsedData = sanitizeOcrReceiptPayload(rawParsed);
 
     writeAuditLog(
       db,
       user.email,
       'OCR Recibo Efetuado',
-      `Lido comprovante de ${parsedData.vendorName} no valor de R$ ${parsedData.totalAmount}`,
+      `Lido comprovante de ${parsedData.vendorName} no valor de R$ ${parsedData.totalAmount.toFixed(2)}`,
       tenantId
     );
-    return Response.json({ success: true, data: parsedData });
-  } catch (error: any) {
+    return Response.json(
+      { success: true, data: parsedData },
+      { headers: { 'Cache-Control': 'no-store' } }
+    );
+  } catch {
     return Response.json(
       {
         error: 'AI_OCR_ERROR',
-        message: 'Falha ao processar o recibo via Inteligência Artificial. Verifique a nitidez da imagem.',
-        details: error?.message,
+        message: 'Falha ao processar o recibo via Inteligência Artificial. Verifique a nitidez do arquivo.',
       },
-      { status: 500 }
+      { status: 500, headers: { 'Cache-Control': 'no-store' } }
     );
   }
 }

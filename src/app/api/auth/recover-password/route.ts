@@ -41,6 +41,6 @@ export async function POST(request: Request) {
 
   return Response.json({
     success: true,
-    message: `Se o e-mail ${cleanEmail} estiver cadastrado no Ateliê Sagrado, você receberá as instruções de recuperação em sua caixa de entrada.`,
+    message: `Se o e-mail ${cleanEmail} estiver cadastrado no MIRADO, você receberá as instruções de recuperação em sua caixa de entrada.`,
   });
 }

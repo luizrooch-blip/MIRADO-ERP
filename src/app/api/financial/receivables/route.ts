@@ -53,7 +53,7 @@ export async function POST(request: Request) {
       installmentNumber: i,
       totalInstallments: installmentsCount,
       status: 'pending',
-      paymentLink: `https://pay.ateliesagrado.com/c/${instId}`,
+      paymentLink: `https://pay.mirado.com.br/c/${instId}`,
       notes: notes || '',
       createdAt: new Date().toISOString(),
     };

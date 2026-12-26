@@ -1,5 +1,5 @@
 /**
- * Timezone-safe date utilities for Ateliê Sagrado ERP.
+ * Timezone-safe date utilities for MIRADO — ERP & Ateliê Católico.
  * Prevents UTC-3 / browser timezone drift on YYYY-MM-DD strings and
  * prevents month-overflow on end-of-month installment calculations (e.g. Jan 31 -> Feb 28).
  */

@@ -1,4 +1,4 @@
-import { authenticateRequest, checkPermission, decryptField, encryptField, matchesTenant, saveDb, writeAuditLog } from '../../../lib/server/erp-backend';
+import { authenticateRequest, checkPermission, checkSubscriptionAccess, decryptField, encryptField, matchesTenant, saveDb, writeAuditLog } from '../../../lib/server/erp-backend';
 
 export async function GET(request: Request) {
   const { user, tenantId, db, errorResponse } = authenticateRequest(request);
@@ -53,6 +53,8 @@ export async function POST(request: Request) {
   if (errorResponse) return errorResponse;
   const roleError = checkPermission(user, 'clients', 'create', ['VENDEDOR', 'ADMIN']);
   if (roleError) return roleError;
+  const subError = checkSubscriptionAccess(db, tenantId);
+  if (subError) return subError;
 
   const body = await request.json().catch(() => ({}));
   const { type, name, cpf, cnpj, email, phone, whatsapp, cep, street, number, complement, neighborhood, city, state, responsavel, nomeFantasia } = body;

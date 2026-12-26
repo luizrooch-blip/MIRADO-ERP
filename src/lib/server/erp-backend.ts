@@ -58,6 +58,19 @@ export interface ErpDatabaseSchema {
   studioConfigs?: Record<string, StudioTenantConfig>;
   teamInvitations: any[];
   notificationPrefs?: Record<string, { newStudioRequest: boolean; pendingDigest: boolean; quoteFollowup: boolean }>;
+  trialRegistry?: Array<{
+    identityKey: string;
+    email: string;
+    userId: string;
+    tenantId: string;
+    startedAt: string;
+  }>;
+  stripeWebhookEvents?: Array<{
+    eventId: string;
+    eventType: string;
+    processedAt: string;
+  }>;
+  billingInvoices?: any[];
 }
 
 export interface RequestUser {
@@ -298,7 +311,7 @@ function createDefaultDatabase(): ErpDatabaseSchema {
         user: 'admin@atelie.com',
         action: 'Sistema Inicializado',
         timestamp: new Date().toISOString(),
-        details: 'Ateliê Sagrado ERP inicializado em Next.js App Router.',
+        details: 'MIRADO — ERP & Ateliê Católico inicializado em Next.js App Router.',
       },
     ],
     payables: [],
@@ -361,6 +374,9 @@ export function getDb(): ErpDatabaseSchema {
 
   db.tenants = db.tenants || [];
   db.subscriptions = db.subscriptions || [];
+  db.trialRegistry = db.trialRegistry || [];
+  db.stripeWebhookEvents = db.stripeWebhookEvents || [];
+  db.billingInvoices = db.billingInvoices || [];
   db.ateliers = db.ateliers || [];
   db.users = db.users || [];
   db.clients = db.clients || [];
@@ -646,6 +662,134 @@ export function checkPermission(
   }
 
   return checkRole(user, fallbackRoles);
+}
+
+/**
+ * Checks whether the authenticated user is the workspace owner or master administrator.
+ * Collaborators must never contract, cancel, or modify the workspace subscription.
+ */
+export function isTenantBillingOwner(
+  user: RequestUser | undefined,
+  db: ErpDatabaseSchema,
+  tenantId: string
+): boolean {
+  if (!user || !user.id) return false;
+  const tenant = db.tenants.find((t: any) => t.id === tenantId);
+  if (tenant && tenant.ownerId && tenant.ownerId === user.id) return true;
+  if (user.isOwner) return true;
+  const roleUpper = String(user.role || '').toUpperCase();
+  return roleUpper === 'ADMIN' || user.isAdmin === true;
+}
+
+export function requireBillingOwner(
+  user: RequestUser | undefined,
+  db: ErpDatabaseSchema,
+  tenantId: string
+): Response | null {
+  if (!isTenantBillingOwner(user, db, tenantId)) {
+    return Response.json(
+      {
+        error: 'Acesso restrito',
+        message:
+          'Apenas o administrador principal do ateliê pode contratar, alterar ou cancelar a assinatura.',
+      },
+      { status: 403 }
+    );
+  }
+  return null;
+}
+
+/**
+ * Reads the workspace subscription from persisted DB state and automatically transitions
+ * expired 20-day trials to TRIAL_EXPIRED on the server side.
+ */
+export function getTenantSubscriptionState(db: ErpDatabaseSchema, tenantId: string) {
+  const { BillingService } = require('../../domain/billing/BillingService');
+  let subIdx = db.subscriptions.findIndex((s: any) => s.organizationId === tenantId);
+
+  if (subIdx === -1) {
+    // Existing legacy seeded workspace fallback — never resets an already recorded trial
+    const tenant = db.tenants.find((t: any) => t.id === tenantId);
+    const createdAt = tenant?.createdAt ? new Date(tenant.createdAt) : new Date();
+    const trialSub = BillingService.createTrialSubscription(tenantId, tenant?.ownerId, createdAt);
+    db.subscriptions.push(trialSub);
+    subIdx = db.subscriptions.length - 1;
+    saveDb(db);
+  }
+
+  const sub = db.subscriptions[subIdx];
+  const canonicalStatus = BillingService.resolveCanonicalState(sub);
+  const legacyStatus = BillingService.toLegacyStatus(canonicalStatus);
+
+  if (sub.canonicalStatus !== canonicalStatus || sub.status !== legacyStatus) {
+    const prev = sub.canonicalStatus || sub.status;
+    sub.canonicalStatus = canonicalStatus;
+    sub.status = legacyStatus;
+    if (canonicalStatus === 'TRIAL_EXPIRED' && !sub.expiredAt) {
+      sub.expiredAt = new Date().toISOString();
+      writeAuditLog(
+        db,
+        'sistema@mirado',
+        'Trial Encerrado',
+        `Período gratuito de 20 dias encerrado automaticamente (${tenantId}). Dados preservados.`,
+        tenantId
+      );
+    } else if (prev !== canonicalStatus) {
+      saveDb(db);
+    }
+  }
+
+  const writeAllowed = BillingService.isOperationalWriteAllowed(sub);
+  const daysRemaining = BillingService.getDaysUntilRenewal(sub);
+  const trialDaysRemaining = BillingService.getTrialDaysRemaining(sub);
+  const isTrial = canonicalStatus === 'TRIAL';
+  const isTrialExpired = canonicalStatus === 'TRIAL_EXPIRED';
+  const isExpired = !writeAllowed;
+
+  return {
+    subscription: sub,
+    canonicalStatus,
+    writeAllowed,
+    daysRemaining,
+    trialDaysRemaining,
+    isTrial,
+    isTrialExpired,
+    isExpired,
+    trialStage: BillingService.getTrialStage(
+      isTrial ? trialDaysRemaining : daysRemaining,
+      isTrialExpired
+    ),
+  };
+}
+
+/**
+ * Backend enforcement guard for operational mutations.
+ * Returns 402 Payment Required when the workspace trial expired or subscription is inactive.
+ * Read-only GET requests and billing endpoints remain accessible to preserve all data.
+ */
+export function checkSubscriptionAccess(
+  db: ErpDatabaseSchema,
+  tenantId: string
+): Response | null {
+  const state = getTenantSubscriptionState(db, tenantId);
+  if (state.writeAllowed) return null;
+
+  const message =
+    state.canonicalStatus === 'TRIAL_EXPIRED'
+      ? 'Seu período gratuito de 20 dias chegou ao fim. Seus dados continuam preservados. Escolha um plano para continuar operando.'
+      : state.canonicalStatus === 'PAST_DUE'
+        ? 'Há uma pendência financeira na assinatura do ateliê. Regularize o pagamento para retomar novas alterações.'
+        : 'A assinatura deste ambiente não está ativa. Seus dados permanecem preservados — escolha um plano para reativar.';
+
+  return Response.json(
+    {
+      error: 'Assinatura necessária',
+      code: state.canonicalStatus,
+      canonicalStatus: state.canonicalStatus,
+      message,
+    },
+    { status: 402 }
+  );
 }
 
 export function getTenantStudioConfig(db: ErpDatabaseSchema, tenantId: string): StudioTenantConfig {

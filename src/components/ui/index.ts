@@ -25,5 +25,6 @@ export * from './MotionPrimitives';
 export * from './EffectsLibrary';
 export * from './AnimatedIcons';
 export * from './BrandMark';
+export * from './MiradoLogo';
 export * from '../Toast';
 export * from '../layout';
