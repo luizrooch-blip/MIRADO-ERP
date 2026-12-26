@@ -1,6 +1,7 @@
 import { authenticateRequest, checkRole, saveDb, writeAuditLog } from '../../../../lib/server/erp-backend';
 import { getPlanById } from '../../../../domain/billing/plans';
 import { BillingService } from '../../../../domain/billing/BillingService';
+import { syncSubscriptionToSupabase } from '../../../../lib/billing/supabase-subscriptions';
 
 export async function POST(request: Request) {
   const { user, tenantId, db, errorResponse } = authenticateRequest(request);
@@ -16,6 +17,19 @@ export async function POST(request: Request) {
   const subIdx = db.subscriptions.findIndex((s) => s.organizationId === tenantId);
   const currentSub = subIdx !== -1 ? db.subscriptions[subIdx] : BillingService.createInitialSubscription(tenantId, 'free_trial');
   const upgraded = BillingService.upgradeSubscription(currentSub, planId, billingCycle || currentSub.billingCycle || 'monthly');
+
+  try {
+    await syncSubscriptionToSupabase(upgraded);
+  } catch (error) {
+    console.error(
+      '[billing/upgrade] Falha ao sincronizar upgrade:',
+      error instanceof Error ? error.message : error
+    );
+    return Response.json(
+      { error: 'Billing Sync Error', message: 'Não foi possível atualizar o plano agora. Tente novamente.' },
+      { status: 500 }
+    );
+  }
 
   if (subIdx !== -1) db.subscriptions[subIdx] = upgraded;
   else db.subscriptions.push(upgraded);

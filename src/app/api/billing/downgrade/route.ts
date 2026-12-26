@@ -1,6 +1,7 @@
 import { authenticateRequest, checkRole, saveDb, writeAuditLog } from '../../../../lib/server/erp-backend';
 import { getPlanById } from '../../../../domain/billing/plans';
 import { BillingService } from '../../../../domain/billing/BillingService';
+import { syncSubscriptionToSupabase } from '../../../../lib/billing/supabase-subscriptions';
 
 export async function POST(request: Request) {
   const { user, tenantId, db, errorResponse } = authenticateRequest(request);
@@ -16,6 +17,19 @@ export async function POST(request: Request) {
   const subIdx = db.subscriptions.findIndex((s) => s.organizationId === tenantId);
   const currentSub = subIdx !== -1 ? db.subscriptions[subIdx] : BillingService.createInitialSubscription(tenantId, 'free_trial');
   const downgraded = BillingService.downgradeSubscription(currentSub, planId, billingCycle || currentSub.billingCycle || 'monthly');
+
+  try {
+    await syncSubscriptionToSupabase(downgraded);
+  } catch (error) {
+    console.error(
+      '[billing/downgrade] Falha ao sincronizar alteração de plano:',
+      error instanceof Error ? error.message : error
+    );
+    return Response.json(
+      { error: 'Billing Sync Error', message: 'Não foi possível alterar o plano agora. Tente novamente.' },
+      { status: 500 }
+    );
+  }
 
   if (subIdx !== -1) db.subscriptions[subIdx] = downgraded;
   else db.subscriptions.push(downgraded);

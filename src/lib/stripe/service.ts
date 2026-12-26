@@ -1,8 +1,15 @@
 import type Stripe from 'stripe';
 import type { BillingCycle } from '../../domain/types/auth';
+import type { Subscription } from '../../domain/billing/types';
 import { BillingService } from '../../domain/billing/BillingService';
 import { getStripeClient, isStripeConfigured } from './client';
 import { createSupabaseAdminClient } from '../supabase/admin';
+import {
+  assertSupabaseOk,
+  isMissingTableError,
+  updateSubscriptionByTenant,
+  upsertSubscriptionWithClient,
+} from '../billing/supabase-subscriptions';
 import { sendTransactionalEmail } from '../email/resend';
 import {
   subscriptionRenewedEmailTemplate,
@@ -29,6 +36,121 @@ export interface CheckoutSessionResult {
   provider: 'stripe' | 'sandbox';
   sessionId: string;
   url: string | null;
+}
+
+export class StripeWebhookError extends Error {
+  readonly status: number;
+
+  constructor(message: string, status: number) {
+    super(message);
+    this.name = 'StripeWebhookError';
+    this.status = status;
+  }
+}
+
+const VALID_BILLING_CYCLES: BillingCycle[] = ['monthly', 'quarterly', 'semiannual', 'annual'];
+
+function normalizeBillingCycle(value?: string | null): BillingCycle {
+  return VALID_BILLING_CYCLES.includes(value as BillingCycle)
+    ? (value as BillingCycle)
+    : 'monthly';
+}
+
+function getStripeSubscriptionPeriod(stripeSub: Stripe.Subscription): {
+  start?: string;
+  end?: string;
+} {
+  const raw = stripeSub as unknown as {
+    current_period_start?: number;
+    current_period_end?: number;
+    items?: {
+      data?: Array<{ current_period_start?: number; current_period_end?: number }>;
+    };
+  };
+  const item = raw.items?.data?.[0];
+  const start = raw.current_period_start ?? item?.current_period_start;
+  const end = raw.current_period_end ?? item?.current_period_end;
+  return {
+    start: typeof start === 'number' ? new Date(start * 1000).toISOString() : undefined,
+    end: typeof end === 'number' ? new Date(end * 1000).toISOString() : undefined,
+  };
+}
+
+function getInvoiceSubscriptionId(invoice: Stripe.Invoice): string | null {
+  const raw = invoice as unknown as { subscription?: string | { id?: string } | null };
+  if (typeof raw.subscription === 'string') return raw.subscription;
+  if (raw.subscription && typeof raw.subscription === 'object' && raw.subscription.id) {
+    return raw.subscription.id;
+  }
+  return null;
+}
+
+function getInvoiceMetadataTenantId(invoice: Stripe.Invoice): string | undefined {
+  const raw = invoice as unknown as {
+    subscription_details?: { metadata?: Record<string, string> };
+    parent?: { subscription_details?: { metadata?: Record<string, string> } };
+  };
+  return (
+    raw.parent?.subscription_details?.metadata?.tenantId ||
+    raw.subscription_details?.metadata?.tenantId ||
+    undefined
+  );
+}
+
+function getStripeCustomerId(source: { customer?: string | { id?: string } | null }): string | null {
+  if (typeof source.customer === 'string') return source.customer;
+  return source.customer?.id || null;
+}
+
+function slugifyTenant(value: string): string {
+  return (
+    value
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '')
+      .slice(0, 40) || 'atelie'
+  );
+}
+
+/**
+ * Garante que o tenant exista no Supabase e esteja com o status desejado.
+ * O webhook pode chegar antes do tenant ser provisionado pelo registro/auth trigger.
+ */
+async function ensureSupabaseTenant(
+  supabaseAdmin: NonNullable<ReturnType<typeof createSupabaseAdminClient>>,
+  tenantId: string,
+  status: 'active' | 'trial' | 'suspended' | 'cancelled',
+  fallback?: { name?: string | null; email?: string | null; slug?: string | null }
+): Promise<void> {
+  const nowIso = new Date().toISOString();
+  const { data: updated, error: updateError } = await supabaseAdmin
+    .from('tenants')
+    .update({ status, updated_at: nowIso })
+    .eq('id', tenantId)
+    .select('id');
+
+  assertSupabaseOk(updateError, `Falha ao atualizar tenant ${tenantId}`);
+
+  if (updated && updated.length > 0) return;
+
+  const name = fallback?.name || 'Ateliê MIRADO';
+  const slugBase = fallback?.slug || slugifyTenant(name);
+  const slugSuffix = tenantId.replace(/[^a-zA-Z0-9]/g, '').slice(-8).toLowerCase() || 'tenant';
+  const { error: insertError } = await supabaseAdmin.from('tenants').upsert(
+    {
+      id: tenantId,
+      name,
+      slug: `${slugifyTenant(slugBase)}-${slugSuffix}`,
+      email: fallback?.email || null,
+      status,
+      updated_at: nowIso,
+    },
+    { onConflict: 'id' }
+  );
+
+  assertSupabaseOk(insertError, `Falha ao criar tenant ${tenantId} no Supabase`);
 }
 
 const CYCLE_TO_ENV_PRICE: Record<BillingCycle, string | undefined> = {
@@ -77,7 +199,11 @@ async function ensureStripeCustomer(
       metadata: { tenantId },
     });
     return created.id;
-  } catch {
+  } catch (error) {
+    console.error(
+      '[stripe] Falha ao criar/reutilizar cliente Stripe:',
+      error instanceof Error ? error.message : error
+    );
     return undefined;
   }
 }
@@ -155,8 +281,26 @@ export async function createStripeCheckoutSession(
         db.subscriptions[idx].provider = 'stripe';
         saveDb(db);
       }
-    } catch {
-      // ignore local sync fallback errors
+    } catch (error) {
+      console.error(
+        '[stripe] Falha ao vincular cliente Stripe no banco local:',
+        error instanceof Error ? error.message : error
+      );
+    }
+
+    const supabaseAdmin = createSupabaseAdminClient();
+    if (supabaseAdmin && customerId) {
+      try {
+        await updateSubscriptionByTenant(supabaseAdmin, input.tenantId, {
+          stripe_customer_id: customerId,
+        });
+      } catch (error) {
+        // Webhook é a fonte de verdade; não bloqueia o checkout se o vínculo falhar aqui
+        console.error(
+          '[stripe] Falha ao vincular cliente Stripe no Supabase:',
+          error instanceof Error ? error.message : error
+        );
+      }
     }
 
     return {
@@ -199,6 +343,17 @@ export async function createStripeCheckoutSession(
   };
 }
 
+export async function setStripeSubscriptionCancelAtPeriodEnd(
+  stripeSubscriptionId: string,
+  cancelAtPeriodEnd: boolean
+): Promise<void> {
+  const stripe = getStripeClient();
+  if (!stripe || !stripeSubscriptionId) return;
+  await stripe.subscriptions.update(stripeSubscriptionId, {
+    cancel_at_period_end: cancelAtPeriodEnd,
+  });
+}
+
 function mapStripeSubscriptionStatus(
   stripeStatus: Stripe.Subscription.Status
 ): {
@@ -237,30 +392,46 @@ export async function processStripeWebhookEvent(
   const webhookSecret = process.env.STRIPE_WEBHOOK_SECRET;
 
   if (!stripe || !webhookSecret) {
-    throw new Error('Stripe ou STRIPE_WEBHOOK_SECRET não configurados no ambiente.');
+    throw new StripeWebhookError(
+      'Stripe ou STRIPE_WEBHOOK_SECRET não configurados no ambiente.',
+      500
+    );
   }
 
   if (!signature) {
-    throw new Error('Cabeçalho stripe-signature ausente.');
+    throw new StripeWebhookError('Cabeçalho stripe-signature ausente.', 400);
   }
 
-  const event = stripe.webhooks.constructEvent(rawBody, signature, webhookSecret);
+  let event: Stripe.Event;
+  try {
+    event = stripe.webhooks.constructEvent(rawBody, signature, webhookSecret);
+  } catch (error) {
+    throw new StripeWebhookError(
+      `Assinatura do webhook Stripe inválida${error instanceof Error ? `: ${error.message}` : '.'}`,
+      400
+    );
+  }
+
   const supabaseAdmin = createSupabaseAdminClient();
   const localDb = getDb();
 
   // STRICT IDEMPOTENCY CHECK (prevents duplicate processing across webhook retries)
   if (supabaseAdmin) {
-    try {
-      const { data: existing } = await supabaseAdmin
-        .from('stripe_webhook_events')
-        .select('event_id')
-        .eq('event_id', event.id)
-        .maybeSingle();
+    const { data: existing, error: idempotencyError } = await supabaseAdmin
+      .from('stripe_webhook_events')
+      .select('event_id')
+      .eq('event_id', event.id)
+      .maybeSingle();
+
+    if (isMissingTableError(idempotencyError)) {
+      console.warn(
+        '[stripe/webhook] Tabela stripe_webhook_events ausente; usando idempotência local (aplique a migration 008).'
+      );
+    } else {
+      assertSupabaseOk(idempotencyError, 'Falha ao consultar idempotência do webhook');
       if (existing) {
         return { received: true, eventType: event.type, handled: true, duplicate: true };
       }
-    } catch {
-      // table may not exist before migration 008 — fall back to local registry check
     }
   }
 
@@ -280,17 +451,20 @@ export async function processStripeWebhookEvent(
     saveDb(localDb);
 
     if (supabaseAdmin) {
-      try {
-        await supabaseAdmin.from('stripe_webhook_events').upsert(
-          {
-            event_id: event.id,
-            event_type: event.type,
-            processed_at: processedAt,
-          },
-          { onConflict: 'event_id' }
+      const { error: recordError } = await supabaseAdmin.from('stripe_webhook_events').upsert(
+        {
+          event_id: event.id,
+          event_type: event.type,
+          processed_at: processedAt,
+        },
+        { onConflict: 'event_id' }
+      );
+      if (isMissingTableError(recordError)) {
+        console.warn(
+          '[stripe/webhook] Tabela stripe_webhook_events ausente; idempotência registrada apenas localmente.'
         );
-      } catch {
-        // ignore if migration 008 not applied yet
+      } else {
+        assertSupabaseOk(recordError, 'Falha ao registrar idempotência do webhook');
       }
     }
   };
@@ -304,45 +478,56 @@ export async function processStripeWebhookEvent(
       const kind = session.metadata?.kind;
 
       if (kind === 'erp_subscription' && tenantId) {
-        const cycle = (session.metadata?.billingCycle as BillingCycle) || 'monthly';
+        const cycle = normalizeBillingCycle(session.metadata?.billingCycle);
         const period = BillingService.calculatePeriod(cycle);
         const pricing = BillingService.getCyclePrice(cycle);
-        const customerId =
-          typeof session.customer === 'string' ? session.customer : session.customer?.id || null;
+        const customerId = getStripeCustomerId(session);
         const subscriptionId =
           typeof session.subscription === 'string'
             ? session.subscription
             : session.subscription?.id || null;
 
+        const activationOptions = {
+          provider: 'stripe' as const,
+          providerCustomerId: customerId || undefined,
+          providerSubscriptionId: subscriptionId || undefined,
+          periodStart: period.start,
+          periodEnd: period.end,
+        };
+
         // Update local DB subscription (ends trial and reactivates workspace if expired)
         const idx = localDb.subscriptions.findIndex((s) => s.organizationId === tenantId);
+        let localSub: Subscription;
         if (idx !== -1) {
-          localDb.subscriptions[idx] = BillingService.activatePaidSubscription(
+          localSub = BillingService.activatePaidSubscription(
             localDb.subscriptions[idx],
             cycle,
-            {
-              provider: 'stripe',
-              providerCustomerId: customerId || undefined,
-              providerSubscriptionId: subscriptionId || undefined,
-              periodStart: period.start,
-              periodEnd: period.end,
-            }
+            activationOptions
           );
+          localDb.subscriptions[idx] = localSub;
         } else {
-          const base = BillingService.createTrialSubscription(tenantId);
-          localDb.subscriptions.push(
-            BillingService.activatePaidSubscription(base, cycle, {
-              provider: 'stripe',
-              providerCustomerId: customerId || undefined,
-              providerSubscriptionId: subscriptionId || undefined,
-              periodStart: period.start,
-              periodEnd: period.end,
-            })
-          );
+          const base: Subscription = {
+            ...BillingService.createTrialSubscription(tenantId),
+            trialStartedAt: undefined,
+            trialEndsAt: undefined,
+            trialUsed: true,
+          };
+          localSub = BillingService.activatePaidSubscription(base, cycle, activationOptions);
+          localDb.subscriptions.push(localSub);
         }
 
         const tenantIdx = localDb.tenants.findIndex((t) => t.id === tenantId);
+        const localTenant = tenantIdx !== -1 ? localDb.tenants[tenantIdx] : undefined;
         if (tenantIdx !== -1) localDb.tenants[tenantIdx].status = 'active';
+
+        if (supabaseAdmin) {
+          await ensureSupabaseTenant(supabaseAdmin, tenantId, 'active', {
+            name: localTenant?.name || session.customer_details?.name,
+            email: localTenant?.email || session.customer_details?.email || session.customer_email,
+            slug: localTenant?.slug,
+          });
+          await upsertSubscriptionWithClient(supabaseAdmin, localSub);
+        }
 
         writeAuditLog(
           localDb,
@@ -351,33 +536,6 @@ export async function processStripeWebhookEvent(
           `Checkout confirmado (${session.id}) · ciclo ${pricing.label} · ambiente ${tenantId}`,
           tenantId
         );
-
-        if (supabaseAdmin) {
-          await supabaseAdmin
-            .from('subscriptions')
-            .upsert(
-              {
-                tenant_id: tenantId,
-                plan_id: 'basic',
-                status: 'active',
-                canonical_status: 'ACTIVE',
-                billing_cycle: cycle,
-                price_brl: pricing.total,
-                stripe_customer_id: customerId,
-                stripe_subscription_id: subscriptionId,
-                current_period_start: period.start,
-                current_period_end: period.end,
-                cancel_at_period_end: false,
-                trial_used: true,
-                reactivated_at: new Date().toISOString(),
-              },
-              { onConflict: 'tenant_id' }
-            );
-          await supabaseAdmin
-            .from('tenants')
-            .update({ status: 'active' })
-            .eq('id', tenantId);
-        }
 
         const customerEmail = session.customer_details?.email || session.customer_email;
         if (customerEmail) {
@@ -401,10 +559,11 @@ export async function processStripeWebhookEvent(
       }
 
       if (kind === 'customer_charge' && supabaseAdmin) {
-        await supabaseAdmin
+        const { error: chargeError } = await supabaseAdmin
           .from('payment_charges')
           .update({ status: 'paid' })
           .eq('external_session_id', session.id);
+        assertSupabaseOk(chargeError, `Falha ao marcar cobrança ${session.id} como paga`);
         handled = true;
       }
       break;
@@ -412,26 +571,34 @@ export async function processStripeWebhookEvent(
 
     case 'invoice.paid': {
       const invoice = event.data.object as Stripe.Invoice;
-      const customerId =
-        typeof invoice.customer === 'string' ? invoice.customer : invoice.customer?.id;
+      const customerId = getStripeCustomerId(invoice);
+      const stripeSubscriptionId = getInvoiceSubscriptionId(invoice);
 
-      if (customerId) {
+      if (customerId || stripeSubscriptionId) {
         const amountBrl = (invoice.amount_paid || 0) / 100;
         const invoiceNumber =
           invoice.number || `STRIPE-${invoice.id.slice(-8).toUpperCase()}`;
+        const issuedAt =
+          typeof invoice.created === 'number'
+            ? new Date(invoice.created * 1000).toISOString()
+            : new Date().toISOString();
 
         const localSub = localDb.subscriptions.find(
-          (s) => s.providerCustomerId === customerId
+          (s) =>
+            (stripeSubscriptionId && s.providerSubscriptionId === stripeSubscriptionId) ||
+            (customerId && s.providerCustomerId === customerId)
         );
         if (localSub) {
           localSub.status = 'active';
           localSub.canonicalStatus = 'ACTIVE';
+          if (stripeSubscriptionId) localSub.providerSubscriptionId = stripeSubscriptionId;
+          if (customerId) localSub.providerCustomerId = customerId;
           localDb.billingInvoices = [
             {
               id: invoice.id,
               tenantId: localSub.organizationId,
               number: invoiceNumber,
-              date: new Date().toISOString().slice(0, 10),
+              date: issuedAt.slice(0, 10),
               amount: amountBrl,
               status: 'paid',
               planName: 'Plano MIRADO Completo',
@@ -443,31 +610,113 @@ export async function processStripeWebhookEvent(
         }
 
         if (supabaseAdmin) {
-          const { data: sub } = await supabaseAdmin
-            .from('subscriptions')
-            .select('id, tenant_id, billing_cycle')
-            .eq('stripe_customer_id', customerId)
-            .maybeSingle();
+          let subscriptionRow: {
+            id: string;
+            tenant_id: string;
+            billing_cycle: string | null;
+          } | null = null;
 
-          if (sub) {
-            await supabaseAdmin
+          if (stripeSubscriptionId) {
+            const { data, error } = await supabaseAdmin
               .from('subscriptions')
-              .update({ status: 'active', canonical_status: 'ACTIVE' })
-              .eq('id', sub.id);
-
-            await supabaseAdmin.from('billing_invoices').upsert(
-              {
-                tenant_id: sub.tenant_id,
-                subscription_id: sub.id,
-                invoice_number: invoiceNumber,
-                amount_brl: amountBrl,
-                status: 'paid',
-                billing_cycle: sub.billing_cycle,
-                stripe_invoice_id: invoice.id,
-                hosted_invoice_url: invoice.hosted_invoice_url || null,
-              },
-              { onConflict: 'stripe_invoice_id' }
+              .select('id, tenant_id, billing_cycle')
+              .eq('stripe_subscription_id', stripeSubscriptionId)
+              .maybeSingle();
+            assertSupabaseOk(
+              error,
+              `Falha ao buscar assinatura Stripe ${stripeSubscriptionId}`
             );
+            subscriptionRow = data;
+          }
+
+          if (!subscriptionRow && customerId) {
+            const { data, error } = await supabaseAdmin
+              .from('subscriptions')
+              .select('id, tenant_id, billing_cycle')
+              .eq('stripe_customer_id', customerId)
+              .maybeSingle();
+            assertSupabaseOk(error, `Falha ao buscar assinatura do cliente ${customerId}`);
+            subscriptionRow = data;
+          }
+
+          // Evento fora de ordem: cria a assinatura a partir dos metadados do Stripe
+          if (!subscriptionRow && stripeSubscriptionId) {
+            const tenantFromMetadata = getInvoiceMetadataTenantId(invoice);
+            if (tenantFromMetadata) {
+              let tenantSub = localDb.subscriptions.find(
+                (s) => s.organizationId === tenantFromMetadata
+              );
+              if (!tenantSub) {
+                const cycle = normalizeBillingCycle(invoice.metadata?.billingCycle);
+                const period = BillingService.calculatePeriod(cycle);
+                const base: Subscription = {
+                  ...BillingService.createTrialSubscription(tenantFromMetadata),
+                  trialStartedAt: undefined,
+                  trialEndsAt: undefined,
+                  trialUsed: true,
+                };
+                tenantSub = BillingService.activatePaidSubscription(base, cycle, {
+                  provider: 'stripe',
+                  providerCustomerId: customerId || undefined,
+                  providerSubscriptionId: stripeSubscriptionId,
+                  periodStart: period.start,
+                  periodEnd: period.end,
+                });
+                localDb.subscriptions.push(tenantSub);
+              } else {
+                tenantSub.status = 'active';
+                tenantSub.canonicalStatus = 'ACTIVE';
+                tenantSub.providerSubscriptionId = stripeSubscriptionId;
+                if (customerId) tenantSub.providerCustomerId = customerId;
+              }
+
+              const localTenant = localDb.tenants.find((t) => t.id === tenantFromMetadata);
+              await ensureSupabaseTenant(supabaseAdmin, tenantFromMetadata, 'active', {
+                name: localTenant?.name,
+                email: localTenant?.email,
+                slug: localTenant?.slug,
+              });
+              const savedRow = await upsertSubscriptionWithClient(supabaseAdmin, tenantSub);
+              subscriptionRow = {
+                id: String(savedRow.id),
+                tenant_id: String(savedRow.tenant_id),
+                billing_cycle: savedRow.billing_cycle || tenantSub.billingCycle,
+              };
+            }
+          }
+
+          if (subscriptionRow) {
+            const { error: statusError } = await supabaseAdmin
+              .from('subscriptions')
+              .update({
+                status: 'active',
+                canonical_status: 'ACTIVE',
+                updated_at: new Date().toISOString(),
+              })
+              .eq('id', subscriptionRow.id);
+            assertSupabaseOk(
+              statusError,
+              `Falha ao ativar assinatura ${subscriptionRow.id}`
+            );
+
+            const { error: invoiceError } = await supabaseAdmin
+              .from('billing_invoices')
+              .upsert(
+                {
+                  tenant_id: subscriptionRow.tenant_id,
+                  subscription_id: subscriptionRow.id,
+                  invoice_number: invoiceNumber,
+                  amount_brl: amountBrl,
+                  status: 'paid',
+                  billing_cycle:
+                    subscriptionRow.billing_cycle || localSub?.billingCycle || 'monthly',
+                  stripe_invoice_id: invoice.id,
+                  hosted_invoice_url: invoice.hosted_invoice_url || null,
+                  issued_at: issuedAt,
+                },
+                { onConflict: 'stripe_invoice_id' }
+              );
+            assertSupabaseOk(invoiceError, `Falha ao registrar fatura ${invoice.id}`);
           }
         }
         handled = true;
@@ -477,11 +726,13 @@ export async function processStripeWebhookEvent(
 
     case 'invoice.payment_failed': {
       const invoice = event.data.object as Stripe.Invoice;
-      const customerId =
-        typeof invoice.customer === 'string' ? invoice.customer : invoice.customer?.id;
-      if (customerId) {
+      const customerId = getStripeCustomerId(invoice);
+      const stripeSubscriptionId = getInvoiceSubscriptionId(invoice);
+      if (customerId || stripeSubscriptionId) {
         const localSub = localDb.subscriptions.find(
-          (s) => s.providerCustomerId === customerId
+          (s) =>
+            (stripeSubscriptionId && s.providerSubscriptionId === stripeSubscriptionId) ||
+            (customerId && s.providerCustomerId === customerId)
         );
         if (localSub) {
           localSub.status = 'past_due';
@@ -490,16 +741,28 @@ export async function processStripeWebhookEvent(
             localDb,
             'stripe@webhook',
             'Pagamento em Atraso',
-            `Falha na cobrança da fatura ${invoice.id} para cliente ${customerId}.`,
+            `Falha na cobrança da fatura ${invoice.id} para cliente ${customerId || stripeSubscriptionId}.`,
             localSub.organizationId
           );
         }
 
         if (supabaseAdmin) {
-          await supabaseAdmin
+          const filterColumn = stripeSubscriptionId
+            ? 'stripe_subscription_id'
+            : 'stripe_customer_id';
+          const filterValue = stripeSubscriptionId || customerId;
+          const { error: pastDueError } = await supabaseAdmin
             .from('subscriptions')
-            .update({ status: 'past_due', canonical_status: 'PAST_DUE' })
-            .eq('stripe_customer_id', customerId);
+            .update({
+              status: 'past_due',
+              canonical_status: 'PAST_DUE',
+              updated_at: new Date().toISOString(),
+            })
+            .eq(filterColumn, filterValue);
+          assertSupabaseOk(
+            pastDueError,
+            `Falha ao marcar assinatura como past_due (fatura ${invoice.id})`
+          );
         }
 
         const recipientEmail =
@@ -531,28 +794,82 @@ export async function processStripeWebhookEvent(
     case 'customer.subscription.updated': {
       const stripeSub = event.data.object as Stripe.Subscription;
       const mapped = mapStripeSubscriptionStatus(stripeSub.status);
+      const stripeTenantId = stripeSub.metadata?.tenantId;
+      const period = getStripeSubscriptionPeriod(stripeSub);
+      const customerId = getStripeCustomerId(stripeSub);
+      const canceledAtIso = stripeSub.canceled_at
+        ? new Date(stripeSub.canceled_at * 1000).toISOString()
+        : undefined;
+
       const localSub = localDb.subscriptions.find(
         (s) =>
           s.providerSubscriptionId === stripeSub.id ||
-          (stripeSub.metadata?.tenantId &&
-            s.organizationId === stripeSub.metadata.tenantId)
+          (stripeTenantId && s.organizationId === stripeTenantId)
       );
       if (localSub) {
         localSub.status = mapped.legacy;
         localSub.canonicalStatus = mapped.canonical;
         localSub.cancelAtPeriodEnd = Boolean(stripeSub.cancel_at_period_end);
         localSub.providerSubscriptionId = stripeSub.id;
+        if (customerId) localSub.providerCustomerId = customerId;
+        if (period.start) localSub.currentPeriodStart = period.start;
+        if (period.end) localSub.currentPeriodEnd = period.end;
+        if (canceledAtIso) localSub.canceledAt = canceledAtIso;
       }
 
       if (supabaseAdmin) {
-        await supabaseAdmin
+        const patch: Record<string, unknown> = {
+          status: mapped.legacy,
+          canonical_status: mapped.canonical,
+          cancel_at_period_end: Boolean(stripeSub.cancel_at_period_end),
+          updated_at: new Date().toISOString(),
+        };
+        if (customerId) patch.stripe_customer_id = customerId;
+        if (period.start) patch.current_period_start = period.start;
+        if (period.end) patch.current_period_end = period.end;
+        if (canceledAtIso) patch.canceled_at = canceledAtIso;
+
+        const { data: updatedRows, error: updateError } = await supabaseAdmin
           .from('subscriptions')
-          .update({
-            status: mapped.legacy,
-            canonical_status: mapped.canonical,
-            cancel_at_period_end: Boolean(stripeSub.cancel_at_period_end),
-          })
-          .eq('stripe_subscription_id', stripeSub.id);
+          .update(patch)
+          .eq('stripe_subscription_id', stripeSub.id)
+          .select('id');
+        assertSupabaseOk(
+          updateError,
+          `Falha ao atualizar assinatura Stripe ${stripeSub.id}`
+        );
+
+        const matched = Boolean(updatedRows && updatedRows.length > 0);
+        if (!matched && localSub) {
+          const localTenant = localDb.tenants.find(
+            (t) => t.id === localSub.organizationId
+          );
+          const tenantStatus =
+            mapped.canonical === 'ACTIVE'
+              ? 'active'
+              : localTenant?.status === 'trial'
+                ? 'trial'
+                : localTenant?.status === 'suspended'
+                  ? 'suspended'
+                  : localTenant?.status === 'cancelled'
+                    ? 'cancelled'
+                    : 'active';
+          await ensureSupabaseTenant(supabaseAdmin, localSub.organizationId, tenantStatus, {
+            name: localTenant?.name,
+            email: localTenant?.email,
+            slug: localTenant?.slug,
+          });
+          await upsertSubscriptionWithClient(supabaseAdmin, localSub);
+        } else if (!matched && stripeTenantId) {
+          const { error: fallbackError } = await supabaseAdmin
+            .from('subscriptions')
+            .update({ ...patch, stripe_subscription_id: stripeSub.id })
+            .eq('tenant_id', stripeTenantId);
+          assertSupabaseOk(
+            fallbackError,
+            `Falha ao atualizar assinatura do tenant ${stripeTenantId}`
+          );
+        }
       }
       handled = true;
       break;
@@ -560,13 +877,18 @@ export async function processStripeWebhookEvent(
 
     case 'customer.subscription.deleted': {
       const sub = event.data.object as Stripe.Subscription;
+      const stripeTenantId = sub.metadata?.tenantId;
+      const canceledAtIso = new Date().toISOString();
       const localSub = localDb.subscriptions.find(
-        (s) => s.providerSubscriptionId === sub.id
+        (s) =>
+          s.providerSubscriptionId === sub.id ||
+          (stripeTenantId && s.organizationId === stripeTenantId)
       );
       if (localSub) {
         localSub.status = 'canceled';
         localSub.canonicalStatus = 'CANCELED';
-        localSub.canceledAt = new Date().toISOString();
+        localSub.canceledAt = canceledAtIso;
+        localSub.cancelAtPeriodEnd = false;
         writeAuditLog(
           localDb,
           'stripe@webhook',
@@ -577,14 +899,36 @@ export async function processStripeWebhookEvent(
       }
 
       if (supabaseAdmin) {
-        await supabaseAdmin
+        const patch = {
+          status: 'canceled',
+          canonical_status: 'CANCELED',
+          canceled_at: canceledAtIso,
+          cancel_at_period_end: false,
+          updated_at: canceledAtIso,
+        };
+        const { data: updatedRows, error: updateError } = await supabaseAdmin
           .from('subscriptions')
-          .update({
-            status: 'canceled',
-            canonical_status: 'CANCELED',
-            canceled_at: new Date().toISOString(),
-          })
-          .eq('stripe_subscription_id', sub.id);
+          .update(patch)
+          .eq('stripe_subscription_id', sub.id)
+          .select('id');
+        assertSupabaseOk(
+          updateError,
+          `Falha ao cancelar assinatura Stripe ${sub.id}`
+        );
+
+        const matched = Boolean(updatedRows && updatedRows.length > 0);
+        if (!matched && localSub) {
+          await upsertSubscriptionWithClient(supabaseAdmin, localSub);
+        } else if (!matched && stripeTenantId) {
+          const { error: fallbackError } = await supabaseAdmin
+            .from('subscriptions')
+            .update({ ...patch, stripe_subscription_id: sub.id })
+            .eq('tenant_id', stripeTenantId);
+          assertSupabaseOk(
+            fallbackError,
+            `Falha ao cancelar assinatura do tenant ${stripeTenantId}`
+          );
+        }
       }
 
       if (localSub) {

@@ -1,5 +1,7 @@
 import { authenticateRequest, requireBillingOwner, saveDb, writeAuditLog } from '../../../../lib/server/erp-backend';
 import { BillingService } from '../../../../domain/billing/BillingService';
+import { syncSubscriptionToSupabase } from '../../../../lib/billing/supabase-subscriptions';
+import { setStripeSubscriptionCancelAtPeriodEnd } from '../../../../lib/stripe/service';
 
 export async function POST(request: Request) {
   const { user, tenantId, db, errorResponse } = authenticateRequest(request);
@@ -12,7 +14,25 @@ export async function POST(request: Request) {
     return Response.json({ error: 'Não encontrado', message: 'Assinatura não encontrada para esta organização.' }, { status: 404 });
   }
 
-  db.subscriptions[subIdx] = BillingService.scheduleCancel(db.subscriptions[subIdx]);
+  const updated = BillingService.scheduleCancel(db.subscriptions[subIdx]);
+
+  try {
+    if (updated.providerSubscriptionId) {
+      await setStripeSubscriptionCancelAtPeriodEnd(updated.providerSubscriptionId, true);
+    }
+    await syncSubscriptionToSupabase(updated);
+  } catch (error) {
+    console.error(
+      '[billing/cancel] Falha ao sincronizar cancelamento agendado:',
+      error instanceof Error ? error.message : error
+    );
+    return Response.json(
+      { error: 'Billing Sync Error', message: 'Não foi possível agendar o cancelamento agora. Tente novamente.' },
+      { status: 500 }
+    );
+  }
+
+  db.subscriptions[subIdx] = updated;
   saveDb(db);
   writeAuditLog(db, user.email, 'Cancelamento Agendado', `Cancelamento agendado para o fim do período na organização ${tenantId}`);
   return Response.json({
