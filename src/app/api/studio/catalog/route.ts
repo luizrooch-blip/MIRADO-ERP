@@ -14,7 +14,7 @@ export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
   const requestedTenant = searchParams.get('tenantId') || searchParams.get('atelier') || 'tenant_atelie_sagrado';
 
-  const db = getDb();
+  const db = await getDb();
   const matchedTenant =
     db.tenants.find((t) => t.id === requestedTenant || t.slug === requestedTenant) ||
     db.tenants[0];

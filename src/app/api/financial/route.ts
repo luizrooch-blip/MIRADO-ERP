@@ -1,7 +1,7 @@
 import { authenticateRequest, checkPermission, checkSubscriptionAccess, matchesTenant, saveDb, writeAuditLog } from '../../../lib/server/erp-backend';
 
 export async function GET(request: Request) {
-  const { user, tenantId, db, errorResponse } = authenticateRequest(request);
+  const { user, tenantId, db, errorResponse } = await authenticateRequest(request);
   if (errorResponse) return errorResponse;
   const roleError = checkPermission(user, 'financial', 'view', ['VENDEDOR', 'ADMIN']);
   if (roleError) return roleError;
@@ -10,11 +10,11 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
-  const { user, tenantId, db, errorResponse } = authenticateRequest(request);
+  const { user, tenantId, db, errorResponse } = await authenticateRequest(request);
   if (errorResponse) return errorResponse;
   const roleError = checkPermission(user, 'financial', 'create', ['ADMIN']);
   if (roleError) return roleError;
-  const subError = checkSubscriptionAccess(db, tenantId);
+  const subError = await checkSubscriptionAccess(db, tenantId);
   if (subError) return subError;
 
   const { type, category, contactName, value, date, paymentMethod, notes } = await request.json().catch(() => ({}));
@@ -37,7 +37,7 @@ export async function POST(request: Request) {
   };
 
   db.transactions.unshift(newTransaction);
-  saveDb(db);
-  writeAuditLog(db, user.email, 'Lançamento financeiro', `Adicionado lançamento R$ ${numValue.toFixed(2)} - ${category} na unidade ${tenantId}`, tenantId);
+  await saveDb(db);
+  await writeAuditLog(db, user.email, 'Lançamento financeiro', `Adicionado lançamento R$ ${numValue.toFixed(2)} - ${category} na unidade ${tenantId}`, tenantId);
   return Response.json(newTransaction, { status: 201 });
 }

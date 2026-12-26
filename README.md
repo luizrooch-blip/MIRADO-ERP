@@ -29,6 +29,14 @@ Copie `.env.example` para `.env.local` e preencha conforme seu ambiente:
 cp .env.example .env.local
 ```
 
+## Persistência de Dados
+
+- **Produção (Vercel)**: Supabase é a fonte de verdade. Todas as rotas `/api/*` leem e gravam pelo driver `SupabasePersistenceDriver` (`src/lib/server/persistence/supabase-driver.ts`), que usa o client service-role, mapeia cada coleção para sua tabela (`clients`, `products`, `orders`, `quotes`, `inventory_items`, `financial_transactions`, `payables`, `receivables`, `production_tasks`, `notifications`, `audit_logs`, `studio_*`, `subscriptions`, `erp_users`, `erp_tenant_settings` etc.) e persiste apenas os registros alterados (diff contra o snapshot carregado).
+- **Desenvolvimento/testes sem Supabase**: com `NEXT_PUBLIC_SUPABASE_URL`/`SUPABASE_SERVICE_ROLE_KEY` ausentes (ou `ERP_STORAGE_DRIVER=file`), o driver de arquivo grava em `data/database.json`.
+- **Migração**: `supabase/migrations/009_erp_persistence.sql` cria as colunas/tabelas necessárias e alinha `subscriptions.tenant_id`.
+- **Importar dados locais**: `npm run db:import` envia `data/database.json` ao Supabase sem sobrescrever registros existentes.
+- **Verificar round-trip**: `npm run db:verify` grava, recarrega, atualiza e remove um tenant de teste em todas as coleções.
+
 ## Deploy na Vercel
 
 Consulte o passo a passo completo em [docs/DEPLOY_VERCEL.md](docs/DEPLOY_VERCEL.md).

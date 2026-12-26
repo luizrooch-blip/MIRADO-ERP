@@ -8,7 +8,7 @@ export async function POST(request: Request) {
       { status: 403 }
     );
   }
-  const { user, tenantId, db, errorResponse } = authenticateRequest(request);
+  const { user, tenantId, db, errorResponse } = await authenticateRequest(request);
   if (errorResponse) return errorResponse;
   const roleError = checkRole(user, ['ADMIN']);
   if (roleError) return roleError;
@@ -29,7 +29,7 @@ export async function POST(request: Request) {
   } else if (status === 'active') {
     db.subscriptions[subIdx].currentPeriodEnd = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString();
   }
-  saveDb(db);
-  writeAuditLog(db, user.email, 'Status de assinatura alterado', `Status da assinatura alterado para ${status}`, tenantId);
+  await saveDb(db);
+  await writeAuditLog(db, user.email, 'Status de assinatura alterado', `Status da assinatura alterado para ${status}`, tenantId);
   return Response.json({ success: true, subscription: db.subscriptions[subIdx] });
 }

@@ -33,7 +33,7 @@ const VALID_STATUSES = new Set<StudioRequestStatus>([
   'cancelado',
 ]);
 
-function nextRequestCode(db: ReturnType<typeof getDb>, tenantId: string): string {
+function nextRequestCode(db: Awaited<ReturnType<typeof getDb>>, tenantId: string): string {
   const year = new Date().getFullYear();
   const count = db.studioRequests.filter((r) => r.tenantId === tenantId).length + 1;
   return `SOL-${year}-${String(count).padStart(4, '0')}`;
@@ -44,7 +44,7 @@ function nextRequestCode(db: ReturnType<typeof getDb>, tenantId: string): string
  * Supports ?status=, ?q=, ?summary=1 for sidebar pending badge.
  */
 export async function GET(request: Request) {
-  const { user, tenantId, db, errorResponse } = authenticateRequest(request);
+  const { user, tenantId, db, errorResponse } = await authenticateRequest(request);
   if (errorResponse) return errorResponse;
   const roleError = checkPermission(user, 'studio', 'view', ['ADMIN', 'VENDEDOR', 'ESTOQUISTA', 'PRODUÇÃO']);
   if (roleError) return roleError;
@@ -104,7 +104,7 @@ export async function GET(request: Request) {
  * Does NOT expose prices, costs, suppliers or stock quantities back to the client.
  */
 export async function POST(request: Request) {
-  const db = getDb();
+  const db = await getDb();
   const body = await request.json().catch(() => ({}));
   const tenantId = resolvePublicTenantId(db, body.tenantId || body.atelier);
   const studioConfig = getTenantStudioConfig(db, tenantId);
@@ -238,8 +238,8 @@ export async function POST(request: Request) {
     read: false,
   });
 
-  saveDb(db);
-  writeAuditLog(
+  await saveDb(db);
+  await writeAuditLog(
     db,
     wa.formatted,
     'Solicitação Studio 2D recebida',
@@ -264,7 +264,7 @@ export async function POST(request: Request) {
  * Preserves originalSlots/originalBom untouched for full traceability.
  */
 export async function PATCH(request: Request) {
-  const { user, tenantId, db, errorResponse } = authenticateRequest(request);
+  const { user, tenantId, db, errorResponse } = await authenticateRequest(request);
   if (errorResponse) return errorResponse;
   const roleError = checkPermission(user, 'studio', 'edit', ['ADMIN', 'VENDEDOR']);
   if (roleError) return roleError;
@@ -310,8 +310,8 @@ export async function PATCH(request: Request) {
   reqObj.updatedAt = now;
 
   db.studioRequests[idx] = reqObj;
-  saveDb(db);
-  writeAuditLog(
+  await saveDb(db);
+  await writeAuditLog(
     db,
     user.email,
     'Solicitação Studio atualizada',

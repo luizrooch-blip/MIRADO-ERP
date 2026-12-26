@@ -9,7 +9,7 @@ import {
 const MAX_RECEIPT_BYTES = 10 * 1024 * 1024; // 10 MB decoded limit
 
 export async function POST(request: Request) {
-  const { user, tenantId, db, errorResponse } = authenticateRequest(request);
+  const { user, tenantId, db, errorResponse } = await authenticateRequest(request);
   if (errorResponse) return errorResponse;
   const roleError = checkRole(user, ['VENDEDOR', 'ADMIN']);
   if (roleError) return roleError;
@@ -89,7 +89,7 @@ export async function POST(request: Request) {
     const rawParsed = JSON.parse(cleanJson);
     const parsedData = sanitizeOcrReceiptPayload(rawParsed);
 
-    writeAuditLog(
+    await writeAuditLog(
       db,
       user.email,
       'OCR Recibo Efetuado',

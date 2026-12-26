@@ -2,7 +2,7 @@ import { authenticateRequest, checkRole, matchesTenant, saveDb, writeAuditLog } 
 
 export async function POST(request: Request, context: { params: Promise<{ id: string }> }) {
   const params = await context.params;
-  const { user, tenantId, db, errorResponse } = authenticateRequest(request);
+  const { user, tenantId, db, errorResponse } = await authenticateRequest(request);
   if (errorResponse) return errorResponse;
   const roleError = checkRole(user, ['ADMIN']);
   if (roleError) return roleError;
@@ -23,7 +23,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     atelier.operatorIds.push(operatorId);
   }
 
-  saveDb(db);
-  writeAuditLog(db, user.email, 'Operador em Ateliê', `${action === 'remove' ? 'Removido' : 'Associado'} operador ${operator.name} ao ateliê ${atelier.name}`, tenantId);
+  await saveDb(db);
+  await writeAuditLog(db, user.email, 'Operador em Ateliê', `${action === 'remove' ? 'Removido' : 'Associado'} operador ${operator.name} ao ateliê ${atelier.name}`, tenantId);
   return Response.json({ success: true, atelier });
 }

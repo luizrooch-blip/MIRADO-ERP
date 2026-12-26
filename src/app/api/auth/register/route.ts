@@ -18,7 +18,7 @@ export async function POST(request: Request) {
     );
   }
 
-  const db = getDb();
+  const db = await getDb();
   const cleanEmail = String(email).trim().toLowerCase();
   const existingUser = db.users.find((u) => u.email && u.email.toLowerCase() === cleanEmail);
   if (existingUser) {
@@ -108,7 +108,7 @@ export async function POST(request: Request) {
     ];
   }
 
-  saveDb(db);
+  await saveDb(db);
 
   // Sync trial state & anti-abuse eligibility to Supabase when configured
   const supabaseAdmin = createSupabaseAdminClient();
@@ -180,7 +180,7 @@ export async function POST(request: Request) {
     }
   }
 
-  writeAuditLog(
+  await writeAuditLog(
     db,
     cleanEmail,
     trialAlreadyUsed ? 'Conta Criada (Sem Novo Trial)' : 'Trial de 20 Dias Iniciado',

@@ -12,7 +12,7 @@ import { roundCurrency } from '../../../../../utils/finance';
 
 export async function POST(request: Request, context: { params: Promise<{ id: string }> }) {
   const params = await context.params;
-  const { user, tenantId, db, errorResponse } = authenticateRequest(request);
+  const { user, tenantId, db, errorResponse } = await authenticateRequest(request);
   if (errorResponse) return errorResponse;
   const roleError = checkRole(user, ['VENDEDOR', 'ADMIN']);
   if (roleError) return roleError;
@@ -176,7 +176,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
   };
   db.receivables.push(newReceivable);
 
-  saveDb(db);
-  writeAuditLog(db, user.email, 'Orçamento convertido em pedido', `Orçamento ${quoteRefCode} convertido no Pedido #${orderNumber}`, tenantId);
+  await saveDb(db);
+  await writeAuditLog(db, user.email, 'Orçamento convertido em pedido', `Orçamento ${quoteRefCode} convertido no Pedido #${orderNumber}`, tenantId);
   return Response.json({ success: true, order: newOrder, receivable: newReceivable }, { status: 201 });
 }

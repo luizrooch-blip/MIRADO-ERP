@@ -9,7 +9,7 @@ export async function POST(request: Request) {
     return Response.json({ error: 'Validation', message: 'A nova senha deve ter no mínimo 6 caracteres.' }, { status: 400 });
   }
 
-  const db = getDb();
+  const db = await getDb();
   const cleanToken = String(token).trim().toUpperCase();
   const tokenRecord = db.passwordResetTokens.find((t) => t.token === cleanToken && !t.used && t.expiresAt > Date.now());
   if (!tokenRecord) {
@@ -23,8 +23,8 @@ export async function POST(request: Request) {
 
   db.users[userIdx].password = hashPassword(newPassword);
   tokenRecord.used = true;
-  saveDb(db);
-  writeAuditLog(db, db.users[userIdx].email, 'Senha Redefinida', 'Senha de acesso alterada via código de recuperação.', db.users[userIdx].tenantId || 'tenant_atelie_sagrado');
+  await saveDb(db);
+  await writeAuditLog(db, db.users[userIdx].email, 'Senha Redefinida', 'Senha de acesso alterada via código de recuperação.', db.users[userIdx].tenantId || 'tenant_atelie_sagrado');
 
   return Response.json({ success: true, message: 'Senha redefinida com sucesso. Faça login com suas novas credenciais.' });
 }

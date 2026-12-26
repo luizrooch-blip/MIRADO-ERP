@@ -2,7 +2,7 @@ import { authenticateRequest, checkRole, matchesTenant, saveDb, writeAuditLog } 
 
 export async function PUT(request: Request, context: { params: Promise<{ id: string }> }) {
   const params = await context.params;
-  const { user, tenantId, db, errorResponse } = authenticateRequest(request);
+  const { user, tenantId, db, errorResponse } = await authenticateRequest(request);
   if (errorResponse) return errorResponse;
   const roleError = checkRole(user, ['VENDEDOR', 'ADMIN']);
   if (roleError) return roleError;
@@ -15,14 +15,14 @@ export async function PUT(request: Request, context: { params: Promise<{ id: str
   delete updateData.organizationId;
   delete updateData.id;
   db.quotes[idx] = { ...db.quotes[idx], ...updateData };
-  saveDb(db);
-  writeAuditLog(db, user.email, 'Orçamento alterado', `Atualizado orçamento para ${db.quotes[idx].clientName}`, tenantId);
+  await saveDb(db);
+  await writeAuditLog(db, user.email, 'Orçamento alterado', `Atualizado orçamento para ${db.quotes[idx].clientName}`, tenantId);
   return Response.json(db.quotes[idx]);
 }
 
 export async function DELETE(request: Request, context: { params: Promise<{ id: string }> }) {
   const params = await context.params;
-  const { user, tenantId, db, errorResponse } = authenticateRequest(request);
+  const { user, tenantId, db, errorResponse } = await authenticateRequest(request);
   if (errorResponse) return errorResponse;
   const roleError = checkRole(user, ['VENDEDOR', 'ADMIN']);
   if (roleError) return roleError;
@@ -31,6 +31,6 @@ export async function DELETE(request: Request, context: { params: Promise<{ id: 
   if (idx === -1) return Response.json({ error: 'Não encontrado', message: 'Orçamento não encontrado nesta organização.' }, { status: 404 });
 
   db.quotes.splice(idx, 1);
-  saveDb(db);
+  await saveDb(db);
   return Response.json({ success: true });
 }

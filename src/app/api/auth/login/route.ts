@@ -12,7 +12,7 @@ export async function POST(request: Request) {
     );
   }
 
-  const db = getDb();
+  const db = await getDb();
   const userIdx = db.users.findIndex(
     (u) =>
       u.isDeleted !== true &&
@@ -33,7 +33,7 @@ export async function POST(request: Request) {
   // Transparently upgrade legacy SHA-256 digests to salted scrypt
   if (verification.needsRehash) {
     db.users[userIdx].password = hashPassword(password);
-    saveDb(db);
+    await saveDb(db);
   }
 
   const userTenant = user.tenantId || 'tenant_atelie_sagrado';
@@ -50,7 +50,7 @@ export async function POST(request: Request) {
   const accessToken = signJwt(payload, 3600);
   const refreshToken = signJwt({ id: user.id, tokenVersion: 1 }, 86400 * 7);
 
-  writeAuditLog(db, user.email, 'Login efetuado', `Acesso ao sistema como ${user.role} na organização ${userTenant}`, userTenant);
+  await writeAuditLog(db, user.email, 'Login efetuado', `Acesso ao sistema como ${user.role} na organização ${userTenant}`, userTenant);
 
   return Response.json({
     user: {

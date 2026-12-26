@@ -3,7 +3,7 @@ import { addMonthsClamped, getTodayLocalIso, toDateIsoPrefix } from '../../../..
 import { roundCurrency } from '../../../../utils/finance';
 
 export async function GET(request: Request) {
-  const { user, tenantId, db, errorResponse } = authenticateRequest(request);
+  const { user, tenantId, db, errorResponse } = await authenticateRequest(request);
   if (errorResponse) return errorResponse;
   const roleError = checkRole(user, ['VENDEDOR', 'ADMIN']);
   if (roleError) return roleError;
@@ -12,7 +12,7 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
-  const { user, tenantId, db, errorResponse } = authenticateRequest(request);
+  const { user, tenantId, db, errorResponse } = await authenticateRequest(request);
   if (errorResponse) return errorResponse;
   const roleError = checkRole(user, ['VENDEDOR', 'ADMIN']);
   if (roleError) return roleError;
@@ -58,7 +58,7 @@ export async function POST(request: Request) {
     created.push(inst);
   }
 
-  saveDb(db);
-  writeAuditLog(db, user.email, 'Conta a Pagar criada', `${description} - ${installmentsCount} parcelas na unidade ${tenantId}`, tenantId);
+  await saveDb(db);
+  await writeAuditLog(db, user.email, 'Conta a Pagar criada', `${description} - ${installmentsCount} parcelas na unidade ${tenantId}`, tenantId);
   return Response.json(created, { status: 201 });
 }

@@ -2,7 +2,7 @@ import { authenticateRequest, checkRole, decryptField, encryptField, matchesTena
 
 export async function PUT(request: Request, context: { params: Promise<{ id: string }> }) {
   const params = await context.params;
-  const { user, tenantId, db, errorResponse } = authenticateRequest(request);
+  const { user, tenantId, db, errorResponse } = await authenticateRequest(request);
   if (errorResponse) return errorResponse;
   const roleError = checkRole(user, ['VENDEDOR', 'ADMIN']);
   if (roleError) return roleError;
@@ -20,8 +20,8 @@ export async function PUT(request: Request, context: { params: Promise<{ id: str
   if (updateData.phone) updateData.phone = encryptField(updateData.phone);
 
   db.clients[clientIdx] = { ...db.clients[clientIdx], ...updateData };
-  saveDb(db);
-  writeAuditLog(db, user.email, 'Cliente atualizado', `Modificado cliente ${db.clients[clientIdx].name}`, tenantId);
+  await saveDb(db);
+  await writeAuditLog(db, user.email, 'Cliente atualizado', `Modificado cliente ${db.clients[clientIdx].name}`, tenantId);
 
   return Response.json({
     ...db.clients[clientIdx],
@@ -33,7 +33,7 @@ export async function PUT(request: Request, context: { params: Promise<{ id: str
 
 export async function DELETE(request: Request, context: { params: Promise<{ id: string }> }) {
   const params = await context.params;
-  const { user, tenantId, db, errorResponse } = authenticateRequest(request);
+  const { user, tenantId, db, errorResponse } = await authenticateRequest(request);
   if (errorResponse) return errorResponse;
   const roleError = checkRole(user, ['ADMIN']);
   if (roleError) return roleError;
@@ -43,8 +43,8 @@ export async function DELETE(request: Request, context: { params: Promise<{ id: 
 
   const clientName = db.clients[clientIdx].name;
   db.clients.splice(clientIdx, 1);
-  saveDb(db);
-  writeAuditLog(db, user.email, 'Cliente deletado', `Removido cliente ${clientName}`, tenantId);
+  await saveDb(db);
+  await writeAuditLog(db, user.email, 'Cliente deletado', `Removido cliente ${clientName}`, tenantId);
 
   return Response.json({ success: true, message: `Cliente ${clientName} removido com sucesso.` });
 }

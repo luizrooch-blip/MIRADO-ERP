@@ -10,7 +10,7 @@ const MAX_IMPORT_BYTES = 5 * 1024 * 1024; // 5 MB decoded limit
 const MAX_IMPORT_ROWS = 2000;
 
 export async function POST(request: Request) {
-  const { user, tenantId, db, errorResponse } = authenticateRequest(request);
+  const { user, tenantId, db, errorResponse } = await authenticateRequest(request);
   if (errorResponse) return errorResponse;
   const roleError = checkRole(user, ['VENDEDOR', 'ADMIN']);
   if (roleError) return roleError;
@@ -129,8 +129,8 @@ export async function POST(request: Request) {
       });
     });
 
-    saveDb(db);
-    writeAuditLog(
+    await saveDb(db);
+    await writeAuditLog(
       db,
       user.email,
       'Importação financeira concluída',

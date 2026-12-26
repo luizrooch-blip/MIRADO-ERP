@@ -2,7 +2,7 @@ import { authenticateRequest, checkRole, hashPassword, matchesTenant, saveDb, wr
 
 export async function PUT(request: Request, context: { params: Promise<{ id: string }> }) {
   const params = await context.params;
-  const { user, tenantId, db, errorResponse } = authenticateRequest(request);
+  const { user, tenantId, db, errorResponse } = await authenticateRequest(request);
   if (errorResponse) return errorResponse;
   const roleError = checkRole(user, ['ADMIN']);
   if (roleError) return roleError;
@@ -24,8 +24,8 @@ export async function PUT(request: Request, context: { params: Promise<{ id: str
   }
 
   db.users[userIdx] = { ...db.users[userIdx], ...updateData };
-  saveDb(db);
-  writeAuditLog(db, user.email, 'Usuário Atualizado', `Atualizado operador ${db.users[userIdx].name} na organização ${tenantId}`, tenantId);
+  await saveDb(db);
+  await writeAuditLog(db, user.email, 'Usuário Atualizado', `Atualizado operador ${db.users[userIdx].name} na organização ${tenantId}`, tenantId);
 
   const { password: _p, ...safeUser } = db.users[userIdx];
   return Response.json(safeUser);
@@ -33,7 +33,7 @@ export async function PUT(request: Request, context: { params: Promise<{ id: str
 
 export async function DELETE(request: Request, context: { params: Promise<{ id: string }> }) {
   const params = await context.params;
-  const { user, tenantId, db, errorResponse } = authenticateRequest(request);
+  const { user, tenantId, db, errorResponse } = await authenticateRequest(request);
   if (errorResponse) return errorResponse;
   const roleError = checkRole(user, ['ADMIN']);
   if (roleError) return roleError;
@@ -48,7 +48,7 @@ export async function DELETE(request: Request, context: { params: Promise<{ id: 
   }
 
   const deleted = db.users.splice(userIdx, 1)[0];
-  saveDb(db);
-  writeAuditLog(db, user.email, 'Usuário Removido', `Removido usuário ${deleted.name} (${deleted.email})`, tenantId);
+  await saveDb(db);
+  await writeAuditLog(db, user.email, 'Usuário Removido', `Removido usuário ${deleted.name} (${deleted.email})`, tenantId);
   return Response.json({ success: true, message: 'Usuário removido com sucesso.' });
 }

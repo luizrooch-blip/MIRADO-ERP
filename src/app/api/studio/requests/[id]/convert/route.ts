@@ -13,7 +13,7 @@ export async function POST(
   context: { params: Promise<{ id: string }> }
 ) {
   const { id } = await context.params;
-  const { user, tenantId, db, errorResponse } = authenticateRequest(request);
+  const { user, tenantId, db, errorResponse } = await authenticateRequest(request);
   if (errorResponse) return errorResponse;
   const roleError = checkPermission(user, 'quotes', 'create', ['ADMIN', 'VENDEDOR']);
   if (roleError) return roleError;
@@ -158,8 +158,8 @@ export async function POST(
   });
 
   db.studioRequests[idx] = reqObj;
-  saveDb(db);
-  writeAuditLog(
+  await saveDb(db);
+  await writeAuditLog(
     db,
     user.email,
     'Solicitação convertida em orçamento',

@@ -1,7 +1,7 @@
 import { authenticateRequest, checkRole, matchesTenant, saveDb, writeAuditLog } from '../../../../../lib/server/erp-backend';
 
 export async function POST(request: Request) {
-  const { user, tenantId, db, errorResponse } = authenticateRequest(request);
+  const { user, tenantId, db, errorResponse } = await authenticateRequest(request);
   if (errorResponse) return errorResponse;
   const roleError = checkRole(user, ['ADMIN']);
   if (roleError) return roleError;
@@ -37,7 +37,7 @@ export async function POST(request: Request) {
     });
   }
 
-  saveDb(db);
-  writeAuditLog(db, user.email, 'Estorno Realizado', `Cobrança ${charge.id} estornada no valor de R$ ${charge.amount}`, tenantId);
+  await saveDb(db);
+  await writeAuditLog(db, user.email, 'Estorno Realizado', `Cobrança ${charge.id} estornada no valor de R$ ${charge.amount}`, tenantId);
   return Response.json({ success: true, charge });
 }

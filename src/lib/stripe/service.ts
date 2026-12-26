@@ -148,12 +148,12 @@ export async function createStripeCheckoutSession(
 
     // Save customer link locally without unlocking paid access (webhook is source of truth)
     try {
-      const db = getDb();
+      const db = await getDb();
       const idx = db.subscriptions.findIndex((s) => s.organizationId === input.tenantId);
       if (idx !== -1 && customerId) {
         db.subscriptions[idx].providerCustomerId = customerId;
         db.subscriptions[idx].provider = 'stripe';
-        saveDb(db);
+        await saveDb(db);
       }
     } catch {
       // ignore local sync fallback errors
@@ -246,7 +246,7 @@ export async function processStripeWebhookEvent(
 
   const event = stripe.webhooks.constructEvent(rawBody, signature, webhookSecret);
   const supabaseAdmin = createSupabaseAdminClient();
-  const localDb = getDb();
+  const localDb = await getDb();
 
   // STRICT IDEMPOTENCY CHECK (prevents duplicate processing across webhook retries)
   if (supabaseAdmin) {
@@ -277,7 +277,7 @@ export async function processStripeWebhookEvent(
       ...(localDb.stripeWebhookEvents || []).slice(-500),
       { eventId: event.id, eventType: event.type, processedAt },
     ];
-    saveDb(localDb);
+    await saveDb(localDb);
 
     if (supabaseAdmin) {
       try {
@@ -344,7 +344,7 @@ export async function processStripeWebhookEvent(
         const tenantIdx = localDb.tenants.findIndex((t) => t.id === tenantId);
         if (tenantIdx !== -1) localDb.tenants[tenantIdx].status = 'active';
 
-        writeAuditLog(
+        await writeAuditLog(
           localDb,
           'stripe@webhook',
           'Assinatura Ativada via Stripe',
@@ -486,7 +486,7 @@ export async function processStripeWebhookEvent(
         if (localSub) {
           localSub.status = 'past_due';
           localSub.canonicalStatus = 'PAST_DUE';
-          writeAuditLog(
+          await writeAuditLog(
             localDb,
             'stripe@webhook',
             'Pagamento em Atraso',
@@ -567,7 +567,7 @@ export async function processStripeWebhookEvent(
         localSub.status = 'canceled';
         localSub.canonicalStatus = 'CANCELED';
         localSub.canceledAt = new Date().toISOString();
-        writeAuditLog(
+        await writeAuditLog(
           localDb,
           'stripe@webhook',
           'Assinatura Cancelada',

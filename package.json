@@ -9,6 +9,8 @@
     "start": "node scripts/next-cli.mjs start",
     "clean": "node -e \"const fs=require('fs'); fs.rmSync('dist', { recursive: true, force: true }); fs.rmSync('.next', { recursive: true, force: true }); fs.rmSync('.next-dev', { recursive: true, force: true });\"",
     "test": "tsx test/calculations.test.ts",
+    "db:import": "tsx scripts/import-json-to-supabase.ts",
+    "db:verify": "tsx scripts/verify-persistence.ts",
     "lint": "tsc --noEmit"
   },
   "dependencies": {

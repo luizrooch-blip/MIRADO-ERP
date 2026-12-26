@@ -2,7 +2,7 @@ import { authenticateRequest, checkRole, matchesTenant, saveDb, writeAuditLog } 
 
 export async function PUT(request: Request, context: { params: Promise<{ id: string }> }) {
   const params = await context.params;
-  const { user, tenantId, db, errorResponse } = authenticateRequest(request);
+  const { user, tenantId, db, errorResponse } = await authenticateRequest(request);
   if (errorResponse) return errorResponse;
   const roleError = checkRole(user, ['ADMIN']);
   if (roleError) return roleError;
@@ -15,14 +15,14 @@ export async function PUT(request: Request, context: { params: Promise<{ id: str
   delete updateData.organizationId;
   delete updateData.id;
   db.products[idx] = { ...db.products[idx], ...updateData };
-  saveDb(db);
-  writeAuditLog(db, user.email, 'Produto atualizado', `Ajustado produto ${db.products[idx].name}`, tenantId);
+  await saveDb(db);
+  await writeAuditLog(db, user.email, 'Produto atualizado', `Ajustado produto ${db.products[idx].name}`, tenantId);
   return Response.json(db.products[idx]);
 }
 
 export async function DELETE(request: Request, context: { params: Promise<{ id: string }> }) {
   const params = await context.params;
-  const { user, tenantId, db, errorResponse } = authenticateRequest(request);
+  const { user, tenantId, db, errorResponse } = await authenticateRequest(request);
   if (errorResponse) return errorResponse;
   const roleError = checkRole(user, ['ADMIN']);
   if (roleError) return roleError;
@@ -32,7 +32,7 @@ export async function DELETE(request: Request, context: { params: Promise<{ id: 
 
   const name = db.products[idx].name;
   db.products.splice(idx, 1);
-  saveDb(db);
-  writeAuditLog(db, user.email, 'Produto deletado', `Removido produto ${name}`, tenantId);
+  await saveDb(db);
+  await writeAuditLog(db, user.email, 'Produto deletado', `Removido produto ${name}`, tenantId);
   return Response.json({ success: true });
 }

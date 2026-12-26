@@ -2,6 +2,7 @@ import { isSupabaseConfigured } from '../../../lib/supabase/client';
 import { isSupabaseAdminConfigured } from '../../../lib/supabase/admin';
 import { isStripeConfigured } from '../../../lib/stripe/client';
 import { isResendConfigured } from '../../../lib/email/resend';
+import { resolvePersistenceKind } from '../../../lib/server/persistence';
 
 export const dynamic = 'force-dynamic';
 
@@ -22,6 +23,7 @@ export async function GET() {
       framework: 'Next.js 16 (App Router)',
       react: '19',
       runtime: 'Next.js API Routes + Server Components',
+      persistence: resolvePersistenceKind(),
       ...ready,
       appUrlConfigured: Boolean(process.env.NEXT_PUBLIC_APP_URL),
       stripe: isStripeConfigured(),

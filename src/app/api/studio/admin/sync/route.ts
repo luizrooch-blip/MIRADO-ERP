@@ -13,7 +13,7 @@ function belongsToTenantRaw(item: any, tenantId: string): boolean {
 }
 
 export async function POST(request: Request) {
-  const { user, tenantId, db, errorResponse } = authenticateRequest(request);
+  const { user, tenantId, db, errorResponse } = await authenticateRequest(request);
   if (errorResponse) return errorResponse;
   const permError = checkPermission(user, 'studio', 'edit', ['ADMIN']);
   if (permError) return permError;
@@ -82,7 +82,7 @@ export async function POST(request: Request) {
     }
   }
 
-  saveDb(db);
+  await saveDb(db);
 
   const studioQuotes = db.quotes.filter(
     (q) => matchesTenant(q, tenantId) && q.source === 'studio_virtual'

@@ -2,7 +2,7 @@ import { authenticateRequest, requireBillingOwner, saveDb, writeAuditLog } from 
 import { BillingService } from '../../../../domain/billing/BillingService';
 
 export async function POST(request: Request) {
-  const { user, tenantId, db, errorResponse } = authenticateRequest(request);
+  const { user, tenantId, db, errorResponse } = await authenticateRequest(request);
   if (errorResponse) return errorResponse;
   const ownerError = requireBillingOwner(user, db, tenantId);
   if (ownerError) return ownerError;
@@ -13,7 +13,7 @@ export async function POST(request: Request) {
   }
 
   db.subscriptions[subIdx] = BillingService.reactivate(db.subscriptions[subIdx]);
-  saveDb(db);
-  writeAuditLog(db, user.email, 'Assinatura Reativada', `Renovação automática reativada na organização ${tenantId}`);
+  await saveDb(db);
+  await writeAuditLog(db, user.email, 'Assinatura Reativada', `Renovação automática reativada na organização ${tenantId}`);
   return Response.json({ success: true, subscription: db.subscriptions[subIdx], message: 'Assinatura reativada com sucesso!' });
 }

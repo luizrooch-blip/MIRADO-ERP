@@ -12,7 +12,7 @@ const ORDER_TO_TASK_STATUS: Record<string, string> = {
 
 export async function PUT(request: Request, context: { params: Promise<{ id: string }> }) {
   const params = await context.params;
-  const { user, tenantId, db, errorResponse } = authenticateRequest(request);
+  const { user, tenantId, db, errorResponse } = await authenticateRequest(request);
   if (errorResponse) return errorResponse;
 
   const idx = db.orders.findIndex((o) => o.id === params.id && matchesTenant(o, tenantId));
@@ -68,7 +68,7 @@ export async function PUT(request: Request, context: { params: Promise<{ id: str
   delete rest.id;
   delete rest.isCancelled;
   db.orders[idx] = { ...order, ...rest, updatedAt: new Date().toISOString() };
-  saveDb(db);
-  writeAuditLog(db, user.email, 'Pedido atualizado', `Ajustado status do pedido #${db.orders[idx].orderNumber} para ${db.orders[idx].status}`, tenantId);
+  await saveDb(db);
+  await writeAuditLog(db, user.email, 'Pedido atualizado', `Ajustado status do pedido #${db.orders[idx].orderNumber} para ${db.orders[idx].status}`, tenantId);
   return Response.json(db.orders[idx]);
 }

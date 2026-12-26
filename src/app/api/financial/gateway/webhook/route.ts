@@ -9,7 +9,7 @@ import { roundCurrency } from '../../../../../utils/finance';
 
 export const dynamic = 'force-dynamic';
 
-function verifyWebhookOrSession(request: Request): { authorized: boolean; actor: string; tenantLimit?: string } {
+async function verifyWebhookOrSession(request: Request): Promise<{ authorized: boolean; actor: string; tenantLimit?: string }> {
   const configuredSecret = process.env.GATEWAY_WEBHOOK_SECRET;
   const providedSecret = request.headers.get('x-webhook-secret') || '';
 
@@ -25,7 +25,7 @@ function verifyWebhookOrSession(request: Request): { authorized: boolean; actor:
   // Also allow an authenticated ERP user (ADMIN/VENDEDOR) to manually reconcile a real receipt
   const authHeader = request.headers.get('authorization');
   if (authHeader && authHeader.startsWith('Bearer ')) {
-    const { user, tenantId, errorResponse } = authenticateRequest(request);
+    const { user, tenantId, errorResponse } = await authenticateRequest(request);
     if (!errorResponse) {
       const role = (user.role || '').toUpperCase();
       if (role === 'ADMIN' || role === 'VENDEDOR' || role === 'ADMINISTRADOR' || role === 'SUPER_ADMIN') {
@@ -38,7 +38,7 @@ function verifyWebhookOrSession(request: Request): { authorized: boolean; actor:
 }
 
 export async function POST(request: Request) {
-  const auth = verifyWebhookOrSession(request);
+  const auth = await verifyWebhookOrSession(request);
   if (!auth.authorized) {
     return Response.json(
       {
@@ -57,7 +57,7 @@ export async function POST(request: Request) {
     return Response.json({ error: 'Bad Request', message: 'Payload de webhook incompleto.' }, { status: 400 });
   }
 
-  const db = getDb();
+  const db = await getDb();
   const chargeIdx = db.paymentCharges.findIndex((c) => c.id === chargeId);
   if (chargeIdx === -1) {
     return Response.json({ error: 'Cobrança não localizada.' }, { status: 404 });
@@ -126,7 +126,7 @@ export async function POST(request: Request) {
       });
     }
 
-    writeAuditLog(
+    await writeAuditLog(
       db,
       auth.actor,
       'Pagamento Confirmado',
@@ -135,7 +135,7 @@ export async function POST(request: Request) {
     );
   } else if (event === 'payment.failed' || status === 'failed') {
     charge.status = 'failed';
-    writeAuditLog(
+    await writeAuditLog(
       db,
       auth.actor,
       'Pagamento Falhou',
@@ -144,6 +144,6 @@ export async function POST(request: Request) {
     );
   }
 
-  saveDb(db);
+  await saveDb(db);
   return Response.json({ success: true, chargeId: charge.id, status: charge.status });
 }

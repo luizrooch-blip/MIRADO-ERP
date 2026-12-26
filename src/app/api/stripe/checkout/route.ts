@@ -5,7 +5,7 @@ import type { BillingCycle } from '../../../../domain/types/auth';
 const VALID_CYCLES = new Set<BillingCycle>(['monthly', 'quarterly', 'semiannual', 'annual']);
 
 export async function POST(request: Request) {
-  const { user, tenantId: authTenantId, db, errorResponse } = authenticateRequest(request);
+  const { user, tenantId: authTenantId, db, errorResponse } = await authenticateRequest(request);
   if (errorResponse) return errorResponse;
 
   try {
