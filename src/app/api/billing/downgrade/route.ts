@@ -3,7 +3,7 @@ import { getPlanById } from '../../../../domain/billing/plans';
 import { BillingService } from '../../../../domain/billing/BillingService';
 
 export async function POST(request: Request) {
-  const { user, tenantId, db, errorResponse } = authenticateRequest(request);
+  const { user, tenantId, db, errorResponse } = await authenticateRequest(request);
   if (errorResponse) return errorResponse;
   const roleError = checkRole(user, ['ADMIN']);
   if (roleError) return roleError;
@@ -23,8 +23,8 @@ export async function POST(request: Request) {
   const tenantIdx = db.tenants.findIndex((t) => t.id === tenantId);
   if (tenantIdx !== -1) db.tenants[tenantIdx].planId = planId;
 
-  saveDb(db);
-  writeAuditLog(db, user.email, 'Plano Alterado (Downgrade)', `Downgrade da organização ${tenantId} para o plano ${planId}`);
+  await saveDb(db);
+  await writeAuditLog(db, user.email, 'Plano Alterado (Downgrade)', `Downgrade da organização ${tenantId} para o plano ${planId}`);
   return Response.json({
     success: true,
     subscription: downgraded,

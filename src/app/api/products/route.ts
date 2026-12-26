@@ -1,7 +1,7 @@
 import { authenticateRequest, checkPermission, checkSubscriptionAccess, matchesTenant, saveDb, writeAuditLog } from '../../../lib/server/erp-backend';
 
 export async function GET(request: Request) {
-  const { user, tenantId, db, errorResponse } = authenticateRequest(request);
+  const { user, tenantId, db, errorResponse } = await authenticateRequest(request);
   if (errorResponse) return errorResponse;
   const permError = checkPermission(user, 'products', 'view', ['ADMIN', 'VENDEDOR', 'ESTOQUISTA', 'PRODUÇÃO']);
   if (permError) return permError;
@@ -21,11 +21,11 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
-  const { user, tenantId, db, errorResponse } = authenticateRequest(request);
+  const { user, tenantId, db, errorResponse } = await authenticateRequest(request);
   if (errorResponse) return errorResponse;
   const roleError = checkPermission(user, 'products', 'create', ['ADMIN']);
   if (roleError) return roleError;
-  const subError = checkSubscriptionAccess(db, tenantId);
+  const subError = await checkSubscriptionAccess(db, tenantId);
   if (subError) return subError;
 
   const body = await request.json().catch(() => ({}));
@@ -51,7 +51,7 @@ export async function POST(request: Request) {
   };
 
   db.products.push(newProduct);
-  saveDb(db);
-  writeAuditLog(db, user.email, 'Produto criado', `Adicionado produto ${name} na unidade ${tenantId}`, tenantId);
+  await saveDb(db);
+  await writeAuditLog(db, user.email, 'Produto criado', `Adicionado produto ${name} na unidade ${tenantId}`, tenantId);
   return Response.json(newProduct, { status: 201 });
 }

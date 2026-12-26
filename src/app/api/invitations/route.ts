@@ -19,7 +19,7 @@ function hashToken(raw: string): string {
 
 export async function GET(request: Request) {
   try {
-    const { user, tenantId, db, errorResponse } = authenticateRequest(request);
+    const { user, tenantId, db, errorResponse } = await authenticateRequest(request);
     if (errorResponse) return errorResponse;
     const permError = checkPermission(user, 'team', 'view', ['ADMIN']);
     if (permError) return permError;
@@ -54,11 +54,11 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
-    const { user, tenantId, db, errorResponse } = authenticateRequest(request);
+    const { user, tenantId, db, errorResponse } = await authenticateRequest(request);
     if (errorResponse) return errorResponse;
     const permError = checkPermission(user, 'team', 'create', ['ADMIN']);
     if (permError) return permError;
-    const subError = checkSubscriptionAccess(db, tenantId);
+    const subError = await checkSubscriptionAccess(db, tenantId);
     if (subError) return subError;
 
     const body = await request.json().catch(() => ({}));
@@ -153,7 +153,7 @@ export async function POST(request: Request) {
       };
       db.teamInvitations = Array.isArray(db.teamInvitations) ? db.teamInvitations : [];
       db.teamInvitations.unshift(localRecord);
-      saveDb(db);
+      await saveDb(db);
       const { token_hash: _hidden, ...safe } = localRecord;
       savedInvitation = safe;
     }
@@ -177,7 +177,7 @@ export async function POST(request: Request) {
       `,
     });
 
-    writeAuditLog(
+    await writeAuditLog(
       db,
       user.email,
       'Convite enviado',
@@ -196,7 +196,7 @@ export async function POST(request: Request) {
 
 export async function DELETE(request: Request) {
   try {
-    const { user, tenantId, db, errorResponse } = authenticateRequest(request);
+    const { user, tenantId, db, errorResponse } = await authenticateRequest(request);
     if (errorResponse) return errorResponse;
     const permError = checkPermission(user, 'team', 'delete', ['ADMIN']);
     if (permError) return permError;
@@ -228,10 +228,10 @@ export async function DELETE(request: Request) {
         return Response.json({ error: 'Convite não encontrado neste ambiente.' }, { status: 404 });
       }
       db.teamInvitations.splice(idx, 1);
-      saveDb(db);
+      await saveDb(db);
     }
 
-    writeAuditLog(db, user.email, 'Convite revogado', `Convite ${id} revogado.`, tenantId);
+    await writeAuditLog(db, user.email, 'Convite revogado', `Convite ${id} revogado.`, tenantId);
     return Response.json({ deleted: true });
   } catch (err) {
     return Response.json(

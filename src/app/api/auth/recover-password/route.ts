@@ -9,7 +9,7 @@ export async function POST(request: Request) {
     return Response.json({ error: 'Bad Request', message: 'E-mail é obrigatório para recuperação de senha.' }, { status: 400 });
   }
 
-  const db = getDb();
+  const db = await getDb();
   const cleanEmail = email.trim().toLowerCase();
   const user = db.users.find((u) => u.isDeleted !== true && u.email && u.email.toLowerCase() === cleanEmail);
   const resetCode = 'REC-' + crypto.randomBytes(3).toString('hex').toUpperCase();
@@ -18,8 +18,8 @@ export async function POST(request: Request) {
   db.passwordResetTokens = db.passwordResetTokens.filter((t) => t.email.toLowerCase() !== cleanEmail);
   if (user) {
     db.passwordResetTokens.push({ email: cleanEmail, userId: user.id, token: resetCode, expiresAt, used: false });
-    saveDb(db);
-    writeAuditLog(
+    await saveDb(db);
+    await writeAuditLog(
       db,
       cleanEmail,
       'Recuperação Solicitada',

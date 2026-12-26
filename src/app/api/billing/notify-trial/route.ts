@@ -21,7 +21,7 @@ export async function POST(request: Request) {
     }
   }
 
-  const db = getDb();
+  const db = await getDb();
   const appUrl = (
     request.headers.get('origin') ||
     process.env.NEXT_PUBLIC_APP_URL ||
@@ -34,7 +34,7 @@ export async function POST(request: Request) {
 
   for (const tenant of db.tenants) {
     if (!tenant?.email) continue;
-    const state = getTenantSubscriptionState(db, tenant.id);
+    const state = await getTenantSubscriptionState(db, tenant.id);
     const sub = state.subscription;
     sub.metadata = sub.metadata || {};
 
@@ -72,7 +72,7 @@ export async function POST(request: Request) {
       if (result.provider === 'resend') {
         sub.metadata.sent_trial_expired = new Date().toISOString();
         sentExpired++;
-        writeAuditLog(
+        await writeAuditLog(
           db,
           'resend@sistema',
           'Aviso Trial Encerrado',
@@ -83,6 +83,6 @@ export async function POST(request: Request) {
     }
   }
 
-  saveDb(db);
+  await saveDb(db);
   return Response.json({ success: true, sentEndingSoon, sentExpired });
 }

@@ -12,7 +12,7 @@ import { createSupabaseAdminClient } from '../../../../lib/supabase/admin';
 export const dynamic = 'force-dynamic';
 
 export async function GET(request: Request) {
-  const { user, tenantId, db, errorResponse } = authenticateRequest(request);
+  const { user, tenantId, db, errorResponse } = await authenticateRequest(request);
   if (errorResponse) return errorResponse;
 
   // Prefer Supabase persisted subscription when available (source of truth in production)
@@ -29,7 +29,7 @@ export async function GET(request: Request) {
         const localIdx = db.subscriptions.findIndex((s: any) => s.organizationId === tenantId);
         const merged = {
           ...(localIdx !== -1 ? db.subscriptions[localIdx] : {}),
-          id: supaSub.id,
+          id: supaSub.erp_id || db.subscriptions[localIdx]?.id || supaSub.id,
           organizationId: supaSub.tenant_id,
           ownerUserId: supaSub.owner_user_id || undefined,
           planId: supaSub.plan_id || 'basic',
@@ -57,7 +57,7 @@ export async function GET(request: Request) {
     }
   }
 
-  const state = getTenantSubscriptionState(db, tenantId);
+  const state = await getTenantSubscriptionState(db, tenantId);
   const sub = state.subscription;
   const configuredPlans = resolveConfiguredPlans(db.settings?.billingConfig);
   const plan = configuredPlans.find((p) => p.id === sub.planId) || configuredPlans[0];
@@ -74,7 +74,7 @@ export async function GET(request: Request) {
         .limit(50);
       if (supaInvoices && supaInvoices.length > 0) {
         invoices = supaInvoices.map((inv: any) => ({
-          id: inv.id,
+          id: inv.erp_id || inv.data?.id || inv.id,
           number: inv.invoice_number,
           date: String(inv.issued_at || '').slice(0, 10),
           amount: Number(inv.amount_brl || 0),

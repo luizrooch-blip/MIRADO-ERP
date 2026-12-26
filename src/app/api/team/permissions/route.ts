@@ -13,7 +13,7 @@ import {
 export const dynamic = 'force-dynamic';
 
 export async function GET(request: Request) {
-  const { user, tenantId, db, errorResponse } = authenticateRequest(request);
+  const { user, tenantId, db, errorResponse } = await authenticateRequest(request);
   if (errorResponse) return errorResponse;
   const roleError = checkPermission(user, 'team', 'view', ['ADMIN']);
   if (roleError) return roleError;
@@ -36,7 +36,7 @@ export async function GET(request: Request) {
 }
 
 export async function PATCH(request: Request) {
-  const { user, tenantId, db, errorResponse } = authenticateRequest(request);
+  const { user, tenantId, db, errorResponse } = await authenticateRequest(request);
   if (errorResponse) return errorResponse;
   const roleError = checkPermission(user, 'team', 'edit', ['ADMIN']);
   if (roleError) return roleError;
@@ -70,8 +70,8 @@ export async function PATCH(request: Request) {
     target.removedAt = new Date().toISOString();
     target.removedBy = user.email;
     db.users[idx] = target;
-    saveDb(db);
-    writeAuditLog(db, user.email, 'Membro removido da equipe', `Acesso encerrado para ${target.email} (histórico preservado).`, tenantId);
+    await saveDb(db);
+    await writeAuditLog(db, user.email, 'Membro removido da equipe', `Acesso encerrado para ${target.email} (histórico preservado).`, tenantId);
     return Response.json({ removed: true });
   }
 
@@ -98,8 +98,8 @@ export async function PATCH(request: Request) {
   }
 
   db.users[idx] = target;
-  saveDb(db);
-  writeAuditLog(
+  await saveDb(db);
+  await writeAuditLog(
     db,
     user.email,
     'Permissões atualizadas',

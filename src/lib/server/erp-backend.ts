@@ -1,5 +1,3 @@
-import fs from 'fs';
-import path from 'path';
 import crypto from 'crypto';
 import { DEFAULT_ROSARY_TEMPLATES, DEFAULT_STUDIO_RULES } from '../studio/catalogHelpers';
 import type { RbacActionId, RbacMatrix, RbacModuleId } from '../../domain/types/rbac';
@@ -9,69 +7,21 @@ import type {
   StudioRequest,
   StudioTenantConfig,
 } from '../../types/studio';
+import { loadDatabase, persistDatabase } from './persistence';
+import {
+  DEFAULT_PAYMENT_CONFIG,
+  DEFAULT_SETTINGS,
+  type ErpDatabaseSchema,
+} from './persistence/schema';
 
-const DATA_DIR = path.join(process.cwd(), 'data');
-const DB_FILE = path.join(DATA_DIR, 'database.json');
+export type { ErpDatabaseSchema } from './persistence/schema';
+export { hashPassword, verifyPassword } from './passwords';
+
 const RUNTIME_ENCRYPTION_KEY = crypto.randomBytes(32).toString('hex');
 const RUNTIME_JWT_SECRET = crypto.randomBytes(32).toString('hex');
 const ENCRYPTION_KEY = process.env.ENCRYPTION_KEY || RUNTIME_ENCRYPTION_KEY;
 const JWT_SECRET = process.env.JWT_SECRET || RUNTIME_JWT_SECRET;
 const IV_LENGTH = 16;
-
-export interface ErpDatabaseSchema {
-  tenants: any[];
-  subscriptions: any[];
-  ateliers: any[];
-  users: any[];
-  clients: any[];
-  inventory: any[];
-  products: any[];
-  quotes: any[];
-  orders: any[];
-  productionTasks: any[];
-  transactions: any[];
-  settings: any;
-  tenantSettings?: Record<string, any>;
-  notifications: any[];
-  auditLogs: any[];
-  passwordResetTokens: any[];
-  payables: any[];
-  receivables: any[];
-  paymentCharges: any[];
-  paymentConfig: {
-    enabled: boolean;
-    gateway: string;
-    pixKey: string;
-    autoReconcile: boolean;
-    sandbox: boolean;
-  };
-  tenantPaymentConfigs?: Record<string, {
-    enabled: boolean;
-    gateway: string;
-    pixKey: string;
-    autoReconcile: boolean;
-    sandbox: boolean;
-  }>;
-  studioClients: StudioClientAccount[];
-  studioCreations: StudioCreation[];
-  studioRequests: StudioRequest[];
-  studioConfigs?: Record<string, StudioTenantConfig>;
-  teamInvitations: any[];
-  notificationPrefs?: Record<string, { newStudioRequest: boolean; pendingDigest: boolean; quoteFollowup: boolean }>;
-  trialRegistry?: Array<{
-    identityKey: string;
-    email: string;
-    userId: string;
-    tenantId: string;
-    startedAt: string;
-  }>;
-  stripeWebhookEvents?: Array<{
-    eventId: string;
-    eventType: string;
-    processedAt: string;
-  }>;
-  billingInvoices?: any[];
-}
 
 export interface RequestUser {
   id: string;
@@ -122,51 +72,6 @@ export function decryptField(text: string): string {
  * Hashes password using per-user random salt with scrypt.
  * Format: `scrypt:<saltHex>:<derivedKeyHex>`
  */
-export function hashPassword(password: string): string {
-  const salt = crypto.randomBytes(16).toString('hex');
-  const derived = crypto.scryptSync(password, salt, 64).toString('hex');
-  return `scrypt:${salt}:${derived}`;
-}
-
-/**
- * Verifies a plaintext password against either a modern `scrypt:<salt>:<hash>`
- * or a legacy SHA-256 hex digest.
- */
-export function verifyPassword(password: string, storedHash: string): { valid: boolean; needsRehash: boolean } {
-  if (!password || !storedHash || typeof storedHash !== 'string') {
-    return { valid: false, needsRehash: false };
-  }
-
-  if (storedHash.startsWith('scrypt:')) {
-    const parts = storedHash.split(':');
-    if (parts.length !== 3) return { valid: false, needsRehash: false };
-    const [, salt, expectedHex] = parts;
-    try {
-      const derivedBuf = crypto.scryptSync(password, salt, 64);
-      const expectedBuf = Buffer.from(expectedHex, 'hex');
-      if (derivedBuf.length !== expectedBuf.length) {
-        return { valid: false, needsRehash: false };
-      }
-      return { valid: crypto.timingSafeEqual(derivedBuf, expectedBuf), needsRehash: false };
-    } catch {
-      return { valid: false, needsRehash: false };
-    }
-  }
-
-  // Legacy SHA-256 support (auto-migrated on login)
-  const legacyHash = crypto.createHash('sha256').update(password + 'atelie-salt-2026').digest('hex');
-  try {
-    const legacyBuf = Buffer.from(legacyHash, 'hex');
-    const storedBuf = Buffer.from(storedHash, 'hex');
-    if (legacyBuf.length === storedBuf.length && crypto.timingSafeEqual(legacyBuf, storedBuf)) {
-      return { valid: true, needsRehash: true };
-    }
-  } catch {
-    // ignore malformed hex
-  }
-  return { valid: false, needsRehash: false };
-}
-
 function base64UrlEncode(str: string): string {
   return Buffer.from(str)
     .toString('base64')
@@ -236,178 +141,20 @@ export function verifyJwt(token: string): any | null {
   }
 }
 
-const DEFAULT_SETTINGS = {
-  companyName: 'Ateliê Sagrado',
-  logo: '📿',
-  cnpj: '12.345.678/0001-90',
-  phone: '(11) 98765-4321',
-  address: 'Rua das Rosas, 108, Bairro das Graças - São Paulo/SP',
-  defaultMarginPercent: 120,
-  indirectCosts: 5.5,
-  laborHourlyRate: 25.0,
-  theme: 'light',
-  language: 'pt-BR',
-  notificationsEnabled: true,
-};
-
-const DEFAULT_PAYMENT_CONFIG = {
-  enabled: false,
-  gateway: 'pix_bacen',
-  pixKey: '',
-  autoReconcile: true,
-  sandbox: false,
-};
-
-function createDefaultDatabase(): ErpDatabaseSchema {
-  return {
-    tenants: [
-      {
-        id: 'tenant_atelie_sagrado',
-        name: 'Ateliê Sagrado',
-        slug: 'matriz',
-        document: '12.345.678/0001-90',
-        razaoSocial: 'Ateliê Sagrado Arte Sacra LTDA',
-        nomeFantasia: 'Ateliê Sagrado',
-        email: 'contato@ateliesagrado.com.br',
-        phone: '(11) 98765-4321',
-        address: 'Rua das Flores, 120 - Centro, São Paulo/SP',
-        primaryColor: '#D4AF37',
-        planId: 'professional',
-        status: 'active',
-        ownerId: 'u1',
-        createdAt: '2026-01-01T00:00:00.000Z',
-      },
-    ],
-    users: [
-      {
-        id: 'u1',
-        username: 'admin',
-        name: 'Administrador Titular',
-        email: 'admin@atelie.com',
-        password: hashPassword('301310Lr'),
-        role: 'ADMIN',
-        tenantId: 'tenant_atelie_sagrado',
-        photo: '',
-        preferences: { theme: 'light', language: 'pt-BR' },
-        createdAt: new Date().toISOString(),
-      },
-    ],
-    clients: [],
-    inventory: [],
-    products: [],
-    quotes: [],
-    orders: [],
-    productionTasks: [],
-    transactions: [],
-    settings: { ...DEFAULT_SETTINGS },
-    tenantSettings: {
-      tenant_atelie_sagrado: { ...DEFAULT_SETTINGS },
-    },
-    notifications: [],
-    auditLogs: [
-      {
-        id: 'l1',
-        tenantId: 'tenant_atelie_sagrado',
-        user: 'admin@atelie.com',
-        action: 'Sistema Inicializado',
-        timestamp: new Date().toISOString(),
-        details: 'MIRADO — ERP & Ateliê Católico inicializado em Next.js App Router.',
-      },
-    ],
-    payables: [],
-    receivables: [],
-    paymentCharges: [],
-    paymentConfig: { ...DEFAULT_PAYMENT_CONFIG },
-    tenantPaymentConfigs: {
-      tenant_atelie_sagrado: { ...DEFAULT_PAYMENT_CONFIG },
-    },
-    subscriptions: [],
-    ateliers: [
-      {
-        id: 'atl_matriz',
-        organizationId: 'tenant_atelie_sagrado',
-        name: 'Bancada Central de Montagem',
-        code: 'ATL-01',
-        operatorIds: ['u1'],
-        isActive: true,
-        notes: 'Unidade principal de confecção',
-        createdAt: new Date().toISOString(),
-      },
-    ],
-    passwordResetTokens: [],
-    studioClients: [],
-    studioCreations: [],
-    studioRequests: [],
-    teamInvitations: [],
-    notificationPrefs: {},
-    studioConfigs: {
-      tenant_atelie_sagrado: {
-        materials: {},
-        templates: DEFAULT_ROSARY_TEMPLATES,
-        rules: { ...DEFAULT_STUDIO_RULES },
-      },
-    },
-  };
+/**
+ * Loads the full ERP database from the configured persistence driver
+ * (Supabase in production, local JSON file as dev/test fallback).
+ */
+export async function getDb(): Promise<ErpDatabaseSchema> {
+  return loadDatabase();
 }
 
-function ensureDirectories() {
-  if (!fs.existsSync(DATA_DIR)) {
-    fs.mkdirSync(DATA_DIR, { recursive: true });
-  }
-}
-
-export function getDb(): ErpDatabaseSchema {
-  ensureDirectories();
-  let db: ErpDatabaseSchema;
-
-  if (fs.existsSync(DB_FILE)) {
-    try {
-      db = JSON.parse(fs.readFileSync(DB_FILE, 'utf8'));
-    } catch {
-      db = createDefaultDatabase();
-      saveDb(db);
-    }
-  } else {
-    db = createDefaultDatabase();
-    saveDb(db);
-  }
-
-  db.tenants = db.tenants || [];
-  db.subscriptions = db.subscriptions || [];
-  db.trialRegistry = db.trialRegistry || [];
-  db.stripeWebhookEvents = db.stripeWebhookEvents || [];
-  db.billingInvoices = db.billingInvoices || [];
-  db.ateliers = db.ateliers || [];
-  db.users = db.users || [];
-  db.clients = db.clients || [];
-  db.inventory = db.inventory || [];
-  db.products = db.products || [];
-  db.quotes = db.quotes || [];
-  db.orders = db.orders || [];
-  db.productionTasks = db.productionTasks || [];
-  db.transactions = db.transactions || [];
-  db.notifications = db.notifications || [];
-  db.auditLogs = db.auditLogs || [];
-  db.passwordResetTokens = db.passwordResetTokens || [];
-  db.payables = db.payables || [];
-  db.receivables = db.receivables || [];
-  db.paymentCharges = db.paymentCharges || [];
-  db.settings = db.settings || { ...DEFAULT_SETTINGS };
-  db.tenantSettings = db.tenantSettings || {};
-  db.paymentConfig = db.paymentConfig || { ...DEFAULT_PAYMENT_CONFIG };
-  db.tenantPaymentConfigs = db.tenantPaymentConfigs || {};
-  db.studioClients = db.studioClients || [];
-  db.studioCreations = db.studioCreations || [];
-  db.studioRequests = db.studioRequests || [];
-  db.studioConfigs = db.studioConfigs || {};
-  db.teamInvitations = db.teamInvitations || [];
-  db.notificationPrefs = db.notificationPrefs || {};
-  return db;
-}
-
-export function saveDb(db: ErpDatabaseSchema): void {
-  ensureDirectories();
-  fs.writeFileSync(DB_FILE, JSON.stringify(db, null, 2), 'utf8');
+/**
+ * Persists changed records to the configured persistence driver.
+ * Callers must await this before returning the HTTP response so writes land in Supabase.
+ */
+export async function saveDb(db: ErpDatabaseSchema): Promise<void> {
+  await persistDatabase(db);
 }
 
 export function isActiveRecord(item: any): boolean {
@@ -474,7 +221,7 @@ export function updateTenantPaymentConfig(db: ErpDatabaseSchema, tenantId: strin
   return updated;
 }
 
-export function writeAuditLog(
+export async function writeAuditLog(
   db: ErpDatabaseSchema,
   user: string,
   action: string,
@@ -491,16 +238,16 @@ export function writeAuditLog(
   };
   db.auditLogs.unshift(newLog);
   if (db.auditLogs.length > 1000) db.auditLogs.pop();
-  saveDb(db);
+  await saveDb(db);
 }
 
-export function authenticateRequest(request: Request): {
+export async function authenticateRequest(request: Request): Promise<{
   user: RequestUser;
   tenantId: string;
   db: ErpDatabaseSchema;
   errorResponse?: Response;
-} {
-  const db = getDb();
+}> {
+  const db = await getDb();
   const authHeader = request.headers.get('authorization');
   const token = authHeader && authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
 
@@ -703,7 +450,7 @@ export function requireBillingOwner(
  * Reads the workspace subscription from persisted DB state and automatically transitions
  * expired 20-day trials to TRIAL_EXPIRED on the server side.
  */
-export function getTenantSubscriptionState(db: ErpDatabaseSchema, tenantId: string) {
+export async function getTenantSubscriptionState(db: ErpDatabaseSchema, tenantId: string) {
   const { BillingService } = require('../../domain/billing/BillingService');
   let subIdx = db.subscriptions.findIndex((s: any) => s.organizationId === tenantId);
 
@@ -714,7 +461,7 @@ export function getTenantSubscriptionState(db: ErpDatabaseSchema, tenantId: stri
     const trialSub = BillingService.createTrialSubscription(tenantId, tenant?.ownerId, createdAt);
     db.subscriptions.push(trialSub);
     subIdx = db.subscriptions.length - 1;
-    saveDb(db);
+    await saveDb(db);
   }
 
   const sub = db.subscriptions[subIdx];
@@ -727,7 +474,7 @@ export function getTenantSubscriptionState(db: ErpDatabaseSchema, tenantId: stri
     sub.status = legacyStatus;
     if (canonicalStatus === 'TRIAL_EXPIRED' && !sub.expiredAt) {
       sub.expiredAt = new Date().toISOString();
-      writeAuditLog(
+      await writeAuditLog(
         db,
         'sistema@mirado',
         'Trial Encerrado',
@@ -735,7 +482,7 @@ export function getTenantSubscriptionState(db: ErpDatabaseSchema, tenantId: stri
         tenantId
       );
     } else if (prev !== canonicalStatus) {
-      saveDb(db);
+      await saveDb(db);
     }
   }
 
@@ -767,11 +514,11 @@ export function getTenantSubscriptionState(db: ErpDatabaseSchema, tenantId: stri
  * Returns 402 Payment Required when the workspace trial expired or subscription is inactive.
  * Read-only GET requests and billing endpoints remain accessible to preserve all data.
  */
-export function checkSubscriptionAccess(
+export async function checkSubscriptionAccess(
   db: ErpDatabaseSchema,
   tenantId: string
-): Response | null {
-  const state = getTenantSubscriptionState(db, tenantId);
+): Promise<Response | null> {
+  const state = await getTenantSubscriptionState(db, tenantId);
   if (state.writeAllowed) return null;
 
   const message =
@@ -823,16 +570,16 @@ export function updateTenantStudioConfig(
   return updated;
 }
 
-export function authenticateStudioClient(
+export async function authenticateStudioClient(
   request: Request,
   expectedTenantId?: string
-): {
+): Promise<{
   client: StudioClientAccount | null;
   tenantId: string;
   db: ErpDatabaseSchema;
   errorResponse?: Response;
-} {
-  const db = getDb();
+}> {
+  const db = await getDb();
   const authHeader = request.headers.get('authorization');
   const token = authHeader && authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
   const payload = token ? verifyJwt(token) : null;

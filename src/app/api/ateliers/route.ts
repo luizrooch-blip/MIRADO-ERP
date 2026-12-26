@@ -3,14 +3,14 @@ import { getPlanById } from '../../../domain/billing/plans';
 import { BillingService } from '../../../domain/billing/BillingService';
 
 export async function GET(request: Request) {
-  const { tenantId, db, errorResponse } = authenticateRequest(request);
+  const { tenantId, db, errorResponse } = await authenticateRequest(request);
   if (errorResponse) return errorResponse;
 
   return Response.json(db.ateliers.filter((a) => matchesTenant(a, tenantId)));
 }
 
 export async function POST(request: Request) {
-  const { user, tenantId, db, errorResponse } = authenticateRequest(request);
+  const { user, tenantId, db, errorResponse } = await authenticateRequest(request);
   if (errorResponse) return errorResponse;
   const roleError = checkRole(user, ['ADMIN']);
   if (roleError) return roleError;
@@ -59,7 +59,7 @@ export async function POST(request: Request) {
   };
 
   db.ateliers.push(newAtelier);
-  saveDb(db);
-  writeAuditLog(db, user.email, 'Ateliê Criado', `Criado ateliê ${name} na organização ${tenantId}`, tenantId);
+  await saveDb(db);
+  await writeAuditLog(db, user.email, 'Ateliê Criado', `Criado ateliê ${name} na organização ${tenantId}`, tenantId);
   return Response.json(newAtelier, { status: 201 });
 }

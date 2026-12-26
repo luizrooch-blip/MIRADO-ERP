@@ -2,7 +2,7 @@ import { authenticateRequest, checkRole, matchesTenant, saveDb, writeAuditLog } 
 
 export async function PUT(request: Request, context: { params: Promise<{ id: string }> }) {
   const params = await context.params;
-  const { user, tenantId, db, errorResponse } = authenticateRequest(request);
+  const { user, tenantId, db, errorResponse } = await authenticateRequest(request);
   if (errorResponse) return errorResponse;
   const roleError = checkRole(user, ['ADMIN', 'PRODUÇÃO', 'ESTOQUISTA']);
   if (roleError) return roleError;
@@ -18,14 +18,14 @@ export async function PUT(request: Request, context: { params: Promise<{ id: str
   if (updateData.unitValue !== undefined) updateData.unitValue = Math.max(0, Number(updateData.unitValue) || 0);
   if (updateData.minQuantity !== undefined) updateData.minQuantity = Math.max(0, Number(updateData.minQuantity) || 0);
   db.inventory[idx] = { ...db.inventory[idx], ...updateData, updatedAt: new Date().toISOString() };
-  saveDb(db);
-  writeAuditLog(db, user.email, 'Insumo atualizado', `Ajustado insumo ${db.inventory[idx].name}`, tenantId);
+  await saveDb(db);
+  await writeAuditLog(db, user.email, 'Insumo atualizado', `Ajustado insumo ${db.inventory[idx].name}`, tenantId);
   return Response.json(db.inventory[idx]);
 }
 
 export async function DELETE(request: Request, context: { params: Promise<{ id: string }> }) {
   const params = await context.params;
-  const { user, tenantId, db, errorResponse } = authenticateRequest(request);
+  const { user, tenantId, db, errorResponse } = await authenticateRequest(request);
   if (errorResponse) return errorResponse;
   const roleError = checkRole(user, ['ADMIN']);
   if (roleError) return roleError;
@@ -37,7 +37,7 @@ export async function DELETE(request: Request, context: { params: Promise<{ id: 
   db.inventory[idx].isDeleted = true;
   db.inventory[idx].status = 'inactive';
   db.inventory[idx].deletedAt = new Date().toISOString();
-  saveDb(db);
-  writeAuditLog(db, user.email, 'Insumo deletado', `Arquivado insumo ${name}`, tenantId);
+  await saveDb(db);
+  await writeAuditLog(db, user.email, 'Insumo deletado', `Arquivado insumo ${name}`, tenantId);
   return Response.json({ success: true });
 }

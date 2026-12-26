@@ -11,7 +11,7 @@ import { buildPixBrCode } from '../../../../../lib/payments/pix';
 import { roundCurrency } from '../../../../../utils/finance';
 
 export async function POST(request: Request) {
-  const { user, tenantId, db, errorResponse } = authenticateRequest(request);
+  const { user, tenantId, db, errorResponse } = await authenticateRequest(request);
   if (errorResponse) return errorResponse;
   const roleError = checkRole(user, ['VENDEDOR', 'ADMIN']);
   if (roleError) return roleError;
@@ -109,8 +109,8 @@ export async function POST(request: Request) {
     }
   }
 
-  saveDb(db);
-  writeAuditLog(
+  await saveDb(db);
+  await writeAuditLog(
     db,
     user.email,
     'Cobrança Gerada',

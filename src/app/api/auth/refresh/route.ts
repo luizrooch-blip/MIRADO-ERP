@@ -11,7 +11,7 @@ export async function POST(request: Request) {
     return Response.json({ error: 'Sessão Expirada', message: 'Refresh token inválido ou expirado.' }, { status: 403 });
   }
 
-  const db = getDb();
+  const db = await getDb();
   const user = db.users.find((u) => u.id === payload.id);
   if (!user) {
     return Response.json({ error: 'Não encontrado', message: 'Usuário não encontrado.' }, { status: 404 });

@@ -8,7 +8,7 @@ export const dynamic = 'force-dynamic';
  * Prices can be adjusted via db.settings.billingConfig without code edits.
  */
 export async function GET() {
-  const db = getDb();
+  const db = await getDb();
   const billingConfigOverride = db.settings?.billingConfig;
   const plans = resolveConfiguredPlans(billingConfigOverride);
   const primaryPlan = plans[0];

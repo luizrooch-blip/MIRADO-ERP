@@ -8,13 +8,13 @@ import {
 } from '../../../lib/server/erp-backend';
 
 export async function GET(request: Request) {
-  const { tenantId, db, errorResponse } = authenticateRequest(request);
+  const { tenantId, db, errorResponse } = await authenticateRequest(request);
   if (errorResponse) return errorResponse;
   return Response.json(getTenantSettings(db, tenantId));
 }
 
 export async function PUT(request: Request) {
-  const { user, tenantId, db, errorResponse } = authenticateRequest(request);
+  const { user, tenantId, db, errorResponse } = await authenticateRequest(request);
   if (errorResponse) return errorResponse;
   const roleError = checkPermission(user, 'settings', 'edit', ['ADMIN']);
   if (roleError) return roleError;
@@ -37,7 +37,7 @@ export async function PUT(request: Request) {
     db.tenants[tIdx].settings = updatedSettings;
   }
 
-  saveDb(db);
-  writeAuditLog(db, user.email, 'Configurações de Sistema atualizadas', 'Identidade do ateliê e configurações monetárias/fiscais sincronizadas', tenantId);
+  await saveDb(db);
+  await writeAuditLog(db, user.email, 'Configurações de Sistema atualizadas', 'Identidade do ateliê e configurações monetárias/fiscais sincronizadas', tenantId);
   return Response.json(updatedSettings);
 }

@@ -2,7 +2,7 @@ import { authenticateRequest, checkRole, saveDb, writeAuditLog } from '../../../
 
 export async function GET(request: Request, context: { params: Promise<{ id: string }> }) {
   const params = await context.params;
-  const { tenantId, db, errorResponse } = authenticateRequest(request);
+  const { tenantId, db, errorResponse } = await authenticateRequest(request);
   if (errorResponse) return errorResponse;
 
   const tenant = db.tenants.find((t) => t.id === params.id || t.slug === params.id);
@@ -18,7 +18,7 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
 
 export async function PUT(request: Request, context: { params: Promise<{ id: string }> }) {
   const params = await context.params;
-  const { user, tenantId, db, errorResponse } = authenticateRequest(request);
+  const { user, tenantId, db, errorResponse } = await authenticateRequest(request);
   if (errorResponse) return errorResponse;
   const roleError = checkRole(user, ['ADMIN']);
   if (roleError) return roleError;
@@ -34,14 +34,14 @@ export async function PUT(request: Request, context: { params: Promise<{ id: str
 
   const body = await request.json().catch(() => ({}));
   db.tenants[idx] = { ...db.tenants[idx], ...body, id: params.id };
-  saveDb(db);
-  writeAuditLog(db, user.email || 'admin', 'Organização Atualizada', `Atualizada unidade ${db.tenants[idx].name}`, tenantId);
+  await saveDb(db);
+  await writeAuditLog(db, user.email || 'admin', 'Organização Atualizada', `Atualizada unidade ${db.tenants[idx].name}`, tenantId);
   return Response.json(db.tenants[idx]);
 }
 
 export async function DELETE(request: Request, context: { params: Promise<{ id: string }> }) {
   const params = await context.params;
-  const { user, tenantId, db, errorResponse } = authenticateRequest(request);
+  const { user, tenantId, db, errorResponse } = await authenticateRequest(request);
   if (errorResponse) return errorResponse;
   const roleError = checkRole(user, ['ADMIN']);
   if (roleError) return roleError;
@@ -58,8 +58,8 @@ export async function DELETE(request: Request, context: { params: Promise<{ id: 
       );
     }
     const deleted = db.tenants.splice(idx, 1)[0];
-    saveDb(db);
-    writeAuditLog(db, user.email || 'admin', 'Organização Removida', `Excluída unidade ${deleted.name}`, tenantId);
+    await saveDb(db);
+    await writeAuditLog(db, user.email || 'admin', 'Organização Removida', `Excluída unidade ${deleted.name}`, tenantId);
   }
   return Response.json({ success: true });
 }

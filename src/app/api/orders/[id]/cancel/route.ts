@@ -3,7 +3,7 @@ import { roundCurrency } from '../../../../../utils/finance';
 
 export async function POST(request: Request, context: { params: Promise<{ id: string }> }) {
   const params = await context.params;
-  const { user, tenantId, db, errorResponse } = authenticateRequest(request);
+  const { user, tenantId, db, errorResponse } = await authenticateRequest(request);
   if (errorResponse) return errorResponse;
 
   const idx = db.orders.findIndex((o) => o.id === params.id && matchesTenant(o, tenantId));
@@ -79,7 +79,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     user: user.email,
   });
 
-  saveDb(db);
-  writeAuditLog(db, user.email, 'Pedido cancelado', `Cancelado pedido #${order.orderNumber}. Insumos e financeiro estornados.`, tenantId);
+  await saveDb(db);
+  await writeAuditLog(db, user.email, 'Pedido cancelado', `Cancelado pedido #${order.orderNumber}. Insumos e financeiro estornados.`, tenantId);
   return Response.json({ success: true, order });
 }

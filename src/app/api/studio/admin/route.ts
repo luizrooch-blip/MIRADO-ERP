@@ -14,7 +14,7 @@ import { buildStudioCatalogMaterial } from '../../../../lib/studio/catalogHelper
 export const dynamic = 'force-dynamic';
 
 export async function GET(request: Request) {
-  const { user, tenantId, db, errorResponse } = authenticateRequest(request);
+  const { user, tenantId, db, errorResponse } = await authenticateRequest(request);
   if (errorResponse) return errorResponse;
   const roleError = checkPermission(user, 'studio', 'view', ['ADMIN', 'VENDEDOR', 'ESTOQUISTA', 'PRODUÇÃO']);
   if (roleError) return roleError;
@@ -64,7 +64,7 @@ export async function GET(request: Request) {
 }
 
 export async function PATCH(request: Request) {
-  const { user, tenantId, db, errorResponse } = authenticateRequest(request);
+  const { user, tenantId, db, errorResponse } = await authenticateRequest(request);
   if (errorResponse) return errorResponse;
   const roleError = checkPermission(user, 'studio', 'edit', ['ADMIN']);
   if (roleError) return roleError;
@@ -85,8 +85,8 @@ export async function PATCH(request: Request) {
       },
     };
     const updated = updateTenantStudioConfig(db, tenantId, { materials: updatedMaterials });
-    saveDb(db);
-    writeAuditLog(db, user.email, 'Material Studio configurado', `Material ${invId} atualizado no Studio Virtual.`, tenantId);
+    await saveDb(db);
+    await writeAuditLog(db, user.email, 'Material Studio configurado', `Material ${invId} atualizado no Studio Virtual.`, tenantId);
     return Response.json({ config: updated });
   }
 
@@ -96,8 +96,8 @@ export async function PATCH(request: Request) {
   if (body.rules) patch.rules = body.rules;
 
   const updated = updateTenantStudioConfig(db, tenantId, patch);
-  saveDb(db);
-  writeAuditLog(db, user.email, 'Configuração Studio Virtual', 'Parâmetros do Studio Virtual atualizados.', tenantId);
+  await saveDb(db);
+  await writeAuditLog(db, user.email, 'Configuração Studio Virtual', 'Parâmetros do Studio Virtual atualizados.', tenantId);
 
   return Response.json({ config: updated });
 }

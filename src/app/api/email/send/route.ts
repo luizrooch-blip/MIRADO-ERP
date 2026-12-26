@@ -8,7 +8,7 @@ import {
 } from '../../../../lib/email/templates';
 
 export async function POST(request: Request) {
-  const { user, errorResponse } = authenticateRequest(request);
+  const { user, errorResponse } = await authenticateRequest(request);
   if (errorResponse) return errorResponse;
   const roleError = checkRole(user, ['VENDEDOR', 'ADMIN']);
   if (roleError) return roleError;

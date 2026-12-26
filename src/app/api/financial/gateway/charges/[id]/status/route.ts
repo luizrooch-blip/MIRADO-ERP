@@ -2,7 +2,7 @@ import { authenticateRequest, matchesTenant } from '../../../../../../../lib/ser
 
 export async function GET(request: Request, context: { params: Promise<{ id: string }> }) {
   const params = await context.params;
-  const { tenantId, db, errorResponse } = authenticateRequest(request);
+  const { tenantId, db, errorResponse } = await authenticateRequest(request);
   if (errorResponse) return errorResponse;
 
   const charge = db.paymentCharges.find((c) => c.id === params.id && matchesTenant(c, tenantId));

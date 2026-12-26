@@ -1,7 +1,7 @@
 import { authenticateRequest, hashPassword, saveDb, verifyPassword, writeAuditLog } from '../../../../lib/server/erp-backend';
 
 export async function POST(request: Request) {
-  const { user, tenantId, db, errorResponse } = authenticateRequest(request);
+  const { user, tenantId, db, errorResponse } = await authenticateRequest(request);
   if (errorResponse) return errorResponse;
 
   const { currentPassword, newPassword } = await request.json().catch(() => ({}));
@@ -23,8 +23,8 @@ export async function POST(request: Request) {
   }
 
   db.users[userIdx].password = hashPassword(newPassword);
-  saveDb(db);
-  writeAuditLog(db, user.email, 'Senha Alterada', 'Senha alterada pelo próprio usuário.', tenantId);
+  await saveDb(db);
+  await writeAuditLog(db, user.email, 'Senha Alterada', 'Senha alterada pelo próprio usuário.', tenantId);
 
   return Response.json({ success: true, message: 'Senha alterada com sucesso.' });
 }

@@ -3,7 +3,7 @@ import { getPlanById } from '../../../domain/billing/plans';
 import { BillingService } from '../../../domain/billing/BillingService';
 
 export async function GET(request: Request) {
-  const { user, tenantId, db, errorResponse } = authenticateRequest(request);
+  const { user, tenantId, db, errorResponse } = await authenticateRequest(request);
   if (errorResponse) return errorResponse;
   const roleError = checkPermission(user, 'team', 'view', ['ADMIN']);
   if (roleError) return roleError;
@@ -16,7 +16,7 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
-  const { user, tenantId, db, errorResponse } = authenticateRequest(request);
+  const { user, tenantId, db, errorResponse } = await authenticateRequest(request);
   if (errorResponse) return errorResponse;
   const roleError = checkPermission(user, 'team', 'create', ['ADMIN']);
   if (roleError) return roleError;
@@ -90,8 +90,8 @@ export async function POST(request: Request) {
     });
   }
 
-  saveDb(db);
-  writeAuditLog(db, user.email, 'Usuário Cadastrado', `Cadastrado operador ${newUser.name} (${newUser.email}) com cargo ${newUser.role} na organização ${tenantId}`, tenantId);
+  await saveDb(db);
+  await writeAuditLog(db, user.email, 'Usuário Cadastrado', `Cadastrado operador ${newUser.name} (${newUser.email}) com cargo ${newUser.role} na organização ${tenantId}`, tenantId);
   const { password: _p, ...safeUser } = newUser;
   return Response.json(safeUser, { status: 201 });
 }

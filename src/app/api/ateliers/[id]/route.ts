@@ -2,7 +2,7 @@ import { authenticateRequest, checkRole, matchesTenant, saveDb, writeAuditLog } 
 
 export async function GET(request: Request, context: { params: Promise<{ id: string }> }) {
   const params = await context.params;
-  const { tenantId, db, errorResponse } = authenticateRequest(request);
+  const { tenantId, db, errorResponse } = await authenticateRequest(request);
   if (errorResponse) return errorResponse;
 
   const atelier = db.ateliers.find((a) => a.id === params.id);
@@ -15,7 +15,7 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
 
 export async function PUT(request: Request, context: { params: Promise<{ id: string }> }) {
   const params = await context.params;
-  const { user, tenantId, db, errorResponse } = authenticateRequest(request);
+  const { user, tenantId, db, errorResponse } = await authenticateRequest(request);
   if (errorResponse) return errorResponse;
   const roleError = checkRole(user, ['ADMIN']);
   if (roleError) return roleError;
@@ -27,14 +27,14 @@ export async function PUT(request: Request, context: { params: Promise<{ id: str
   delete updateData.organizationId;
 
   db.ateliers[idx] = { ...db.ateliers[idx], ...updateData };
-  saveDb(db);
-  writeAuditLog(db, user.email, 'Ateliê Atualizado', `Atualizado ateliê ${db.ateliers[idx].name}`, tenantId);
+  await saveDb(db);
+  await writeAuditLog(db, user.email, 'Ateliê Atualizado', `Atualizado ateliê ${db.ateliers[idx].name}`, tenantId);
   return Response.json(db.ateliers[idx]);
 }
 
 export async function DELETE(request: Request, context: { params: Promise<{ id: string }> }) {
   const params = await context.params;
-  const { user, tenantId, db, errorResponse } = authenticateRequest(request);
+  const { user, tenantId, db, errorResponse } = await authenticateRequest(request);
   if (errorResponse) return errorResponse;
   const roleError = checkRole(user, ['ADMIN']);
   if (roleError) return roleError;
@@ -71,7 +71,7 @@ export async function DELETE(request: Request, context: { params: Promise<{ id: 
     }
   });
 
-  saveDb(db);
-  writeAuditLog(db, user.email, 'Ateliê Removido', `Removido ateliê ${deleted.name}`, tenantId);
+  await saveDb(db);
+  await writeAuditLog(db, user.email, 'Ateliê Removido', `Removido ateliê ${deleted.name}`, tenantId);
   return Response.json({ success: true, message: 'Ateliê removido com sucesso.' });
 }

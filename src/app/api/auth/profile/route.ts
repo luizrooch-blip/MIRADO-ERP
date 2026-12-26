@@ -1,7 +1,7 @@
 import { authenticateRequest, saveDb, writeAuditLog } from '../../../../lib/server/erp-backend';
 
 export async function GET(request: Request) {
-  const { user: reqUser, db, errorResponse } = authenticateRequest(request);
+  const { user: reqUser, db, errorResponse } = await authenticateRequest(request);
   if (errorResponse) return errorResponse;
 
   const user = db.users.find((u) => u.id === reqUser.id);
@@ -20,7 +20,7 @@ export async function GET(request: Request) {
 }
 
 export async function PUT(request: Request) {
-  const { user: reqUser, db, errorResponse } = authenticateRequest(request);
+  const { user: reqUser, db, errorResponse } = await authenticateRequest(request);
   if (errorResponse) return errorResponse;
 
   const { name, photo, photoUrl, preferences } = await request.json().catch(() => ({}));
@@ -32,8 +32,8 @@ export async function PUT(request: Request) {
   if (photoUrl !== undefined) db.users[userIdx].photoUrl = photoUrl;
   if (preferences) db.users[userIdx].preferences = { ...db.users[userIdx].preferences, ...preferences };
 
-  saveDb(db);
-  writeAuditLog(db, reqUser.email, 'Perfil atualizado', 'Atualização dos dados cadastrais e preferências', reqUser.activeTenantId || reqUser.tenantId || 'tenant_atelie_sagrado');
+  await saveDb(db);
+  await writeAuditLog(db, reqUser.email, 'Perfil atualizado', 'Atualização dos dados cadastrais e preferências', reqUser.activeTenantId || reqUser.tenantId || 'tenant_atelie_sagrado');
 
   const { password: _p, ...safeUser } = db.users[userIdx];
   return Response.json({ success: true, user: safeUser });

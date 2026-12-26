@@ -3,7 +3,7 @@ import { authenticateRequest, getTenantPaymentConfig, getTenantSettings, matches
 export const dynamic = 'force-dynamic';
 
 export async function GET(request: Request) {
-  const { tenantId, db, errorResponse } = authenticateRequest(request);
+  const { tenantId, db, errorResponse } = await authenticateRequest(request);
   if (errorResponse) return errorResponse;
 
   return Response.json({

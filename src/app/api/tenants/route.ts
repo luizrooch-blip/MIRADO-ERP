@@ -1,7 +1,7 @@
 import { authenticateRequest, checkRole, saveDb, writeAuditLog } from '../../../lib/server/erp-backend';
 
 export async function GET(request: Request) {
-  const { user, db, errorResponse } = authenticateRequest(request);
+  const { user, db, errorResponse } = await authenticateRequest(request);
   if (errorResponse) return errorResponse;
 
   const userTenant = user.activeTenantId || user.tenantId || 'tenant_atelie_sagrado';
@@ -11,7 +11,7 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
-  const { user, db, errorResponse } = authenticateRequest(request);
+  const { user, db, errorResponse } = await authenticateRequest(request);
   if (errorResponse) return errorResponse;
   const roleError = checkRole(user, ['ADMIN']);
   if (roleError) return roleError;
@@ -55,7 +55,7 @@ export async function POST(request: Request) {
   };
 
   db.tenants.push(newTenant);
-  saveDb(db);
-  writeAuditLog(db, user.email || 'admin', 'Organização Criada', `Criada unidade ${newTenant.name} (${newTenant.slug})`, newTenant.id);
+  await saveDb(db);
+  await writeAuditLog(db, user.email || 'admin', 'Organização Criada', `Criada unidade ${newTenant.name} (${newTenant.slug})`, newTenant.id);
   return Response.json(newTenant, { status: 201 });
 }

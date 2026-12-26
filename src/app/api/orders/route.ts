@@ -13,7 +13,7 @@ import { getCurrentMonthLocalIso, getTodayLocalIso } from '../../../utils/date';
 import { roundCurrency } from '../../../utils/finance';
 
 export async function GET(request: Request) {
-  const { user, tenantId, db, errorResponse } = authenticateRequest(request);
+  const { user, tenantId, db, errorResponse } = await authenticateRequest(request);
   if (errorResponse) return errorResponse;
   const permError = checkPermission(user, 'orders', 'view', ['ADMIN', 'VENDEDOR', 'PRODUÇÃO', 'ESTOQUISTA']);
   if (permError) return permError;
@@ -21,12 +21,12 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
-  const { user, tenantId, db, errorResponse } = authenticateRequest(request);
+  const { user, tenantId, db, errorResponse } = await authenticateRequest(request);
   if (errorResponse) return errorResponse;
   const roleError = checkPermission(user, 'orders', 'create', ['VENDEDOR', 'ADMIN']);
   if (roleError) return roleError;
 
-  const subError = checkSubscriptionAccess(db, tenantId);
+  const subError = await checkSubscriptionAccess(db, tenantId);
   if (subError) return subError;
 
   const orgSub = db.subscriptions.find((s) => s.organizationId === tenantId);
@@ -198,7 +198,7 @@ export async function POST(request: Request) {
 
   db.receivables.push(newReceivable);
   db.orders.push(newOrder);
-  saveDb(db);
-  writeAuditLog(db, user.email, 'Pedido de venda criado', `Gerado pedido #${orderNumber} para ${newOrder.clientName} na unidade ${tenantId}`, tenantId);
+  await saveDb(db);
+  await writeAuditLog(db, user.email, 'Pedido de venda criado', `Gerado pedido #${orderNumber} para ${newOrder.clientName} na unidade ${tenantId}`, tenantId);
   return Response.json({ success: true, order: newOrder, receivable: newReceivable }, { status: 201 });
 }

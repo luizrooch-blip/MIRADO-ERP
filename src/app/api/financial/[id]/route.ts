@@ -2,7 +2,7 @@ import { authenticateRequest, checkRole, matchesTenant, saveDb, writeAuditLog } 
 
 export async function DELETE(request: Request, context: { params: Promise<{ id: string }> }) {
   const params = await context.params;
-  const { user, tenantId, db, errorResponse } = authenticateRequest(request);
+  const { user, tenantId, db, errorResponse } = await authenticateRequest(request);
   if (errorResponse) return errorResponse;
   const roleError = checkRole(user, ['ADMIN']);
   if (roleError) return roleError;
@@ -12,7 +12,7 @@ export async function DELETE(request: Request, context: { params: Promise<{ id: 
 
   const value = Number(db.transactions[idx].value || 0);
   db.transactions.splice(idx, 1);
-  saveDb(db);
-  writeAuditLog(db, user.email, 'Lançamento financeiro excluído', `Removido lançamento R$ ${value.toFixed(2)}`, tenantId);
+  await saveDb(db);
+  await writeAuditLog(db, user.email, 'Lançamento financeiro excluído', `Removido lançamento R$ ${value.toFixed(2)}`, tenantId);
   return Response.json({ success: true });
 }

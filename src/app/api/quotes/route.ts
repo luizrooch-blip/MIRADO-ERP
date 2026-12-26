@@ -3,7 +3,7 @@ import { getPlanById } from '../../../domain/billing/plans';
 import { getCurrentMonthLocalIso, getTodayLocalIso } from '../../../utils/date';
 
 export async function GET(request: Request) {
-  const { user, tenantId, db, errorResponse } = authenticateRequest(request);
+  const { user, tenantId, db, errorResponse } = await authenticateRequest(request);
   if (errorResponse) return errorResponse;
   const roleError = checkPermission(user, 'quotes', 'view', ['VENDEDOR', 'ADMIN']);
   if (roleError) return roleError;
@@ -12,12 +12,12 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
-  const { user, tenantId, db, errorResponse } = authenticateRequest(request);
+  const { user, tenantId, db, errorResponse } = await authenticateRequest(request);
   if (errorResponse) return errorResponse;
   const roleError = checkPermission(user, 'quotes', 'create', ['VENDEDOR', 'ADMIN']);
   if (roleError) return roleError;
 
-  const subError = checkSubscriptionAccess(db, tenantId);
+  const subError = await checkSubscriptionAccess(db, tenantId);
   if (subError) return subError;
 
   const orgSub = db.subscriptions.find((s) => s.organizationId === tenantId);
@@ -58,7 +58,7 @@ export async function POST(request: Request) {
   };
 
   db.quotes.push(newQuote);
-  saveDb(db);
-  writeAuditLog(db, user.email, 'Orçamento gerado', `Criado orçamento para ${clientName} na unidade ${tenantId}`, tenantId);
+  await saveDb(db);
+  await writeAuditLog(db, user.email, 'Orçamento gerado', `Criado orçamento para ${clientName} na unidade ${tenantId}`, tenantId);
   return Response.json(newQuote, { status: 201 });
 }

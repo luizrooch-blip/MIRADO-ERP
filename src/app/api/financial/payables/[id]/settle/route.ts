@@ -4,7 +4,7 @@ import { getTodayLocalIso } from '../../../../../../utils/date';
 
 export async function POST(request: Request, context: { params: Promise<{ id: string }> }) {
   const params = await context.params;
-  const { user, tenantId, db, errorResponse } = authenticateRequest(request);
+  const { user, tenantId, db, errorResponse } = await authenticateRequest(request);
   if (errorResponse) return errorResponse;
   const roleError = checkRole(user, ['VENDEDOR', 'ADMIN']);
   if (roleError) return roleError;
@@ -53,8 +53,8 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     createdAt: new Date().toISOString(),
   });
 
-  saveDb(db);
-  writeAuditLog(
+  await saveDb(db);
+  await writeAuditLog(
     db,
     user.email,
     'Baixa de Conta a Pagar',

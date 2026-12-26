@@ -2,7 +2,7 @@ import { authenticateRequest, checkRole, matchesTenant, saveDb, writeAuditLog } 
 
 export async function PUT(request: Request, context: { params: Promise<{ id: string }> }) {
   const params = await context.params;
-  const { user, tenantId, db, errorResponse } = authenticateRequest(request);
+  const { user, tenantId, db, errorResponse } = await authenticateRequest(request);
   if (errorResponse) return errorResponse;
   const roleError = checkRole(user, ['PRODUÇÃO', 'ADMIN']);
   if (roleError) return roleError;
@@ -44,7 +44,7 @@ export async function PUT(request: Request, context: { params: Promise<{ id: str
     }
   }
 
-  saveDb(db);
-  writeAuditLog(db, user.email, 'Tarefa de produção atualizada', `Tarefa do produto ${task.productName} para status ${task.status}`, tenantId);
+  await saveDb(db);
+  await writeAuditLog(db, user.email, 'Tarefa de produção atualizada', `Tarefa do produto ${task.productName} para status ${task.status}`, tenantId);
   return Response.json(task);
 }

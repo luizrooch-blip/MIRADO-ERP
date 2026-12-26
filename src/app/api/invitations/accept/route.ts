@@ -34,7 +34,7 @@ function mapRoleToPreset(role: string): { appRole: string; preset: RbacPresetId 
 async function findInvitationByToken(rawToken: string) {
   const tokenHash = hashToken(rawToken);
   const supabase = createSupabaseAdminClient();
-  const db = getDb();
+  const db = await getDb();
 
   if (supabase) {
     const { data, error } = await supabase
@@ -220,8 +220,8 @@ export async function POST(request: Request) {
     };
   }
 
-  saveDb(db);
-  writeAuditLog(
+  await saveDb(db);
+  await writeAuditLog(
     db,
     email,
     'Convite aceito',
