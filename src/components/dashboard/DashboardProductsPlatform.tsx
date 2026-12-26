@@ -148,14 +148,14 @@ export const DashboardProductsPlatform: React.FC<DashboardProductsPlatformProps>
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 sm:gap-6">
-      <Card padding="lg" hoverable className="space-y-4 flex flex-col justify-between">
+      <Card padding="md" hoverable flashlight className="space-y-3.5 flex flex-col justify-between">
         <div>
-          <div className="flex items-center justify-between border-b border-[var(--border-subtle)] pb-3">
+          <div className="flex items-center justify-between border-b border-[var(--border-subtle)] pb-2.5">
             <div>
-              <h3 className="font-bold text-base text-[var(--fg)]">
+              <h3 className="font-bold text-sm sm:text-[15px] tracking-[-0.015em] text-[var(--fg)]">
                 Produtos em Destaque
               </h3>
-              <p className="text-xs text-[var(--fg-muted)]">
+              <p className="text-[11.5px] text-[var(--fg-muted)] mt-0.5">
                 Ranking por volume vendido e lucro após insumos
               </p>
             </div>
@@ -163,7 +163,7 @@ export const DashboardProductsPlatform: React.FC<DashboardProductsPlatformProps>
               <button
                 type="button"
                 onClick={() => onViewChange('products')}
-                className="text-xs font-semibold text-[var(--fg-secondary)] hover:text-[var(--primary)] flex items-center gap-1 cursor-pointer min-h-[34px] px-1.5 rounded-lg transition-colors"
+                className="text-[11.5px] font-semibold text-[var(--fg-secondary)] hover:text-[var(--primary-ink)] flex items-center gap-1 cursor-pointer min-h-[32px] px-1.5 rounded-lg transition-colors whitespace-nowrap shrink-0"
               >
                 <span>Catálogo</span>
                 <ArrowRight size={12} />
@@ -240,16 +240,16 @@ export const DashboardProductsPlatform: React.FC<DashboardProductsPlatformProps>
         </div>
       </Card>
 
-      <Card padding="lg" hoverable className="space-y-4 flex flex-col justify-between">
+      <Card padding="md" hoverable flashlight className="space-y-3.5 flex flex-col justify-between">
         <div>
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-subtle)] pb-3">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-subtle)] pb-2.5">
             <div>
-              <h3 className="font-bold text-base text-[var(--fg)]">
+              <h3 className="font-bold text-sm sm:text-[15px] tracking-[-0.015em] text-[var(--fg)]">
                 {distributionMode === 'category'
                   ? 'Vendas por Categoria'
                   : 'Receitas por Pagamento'}
               </h3>
-              <p className="text-xs text-[var(--fg-muted)]">
+              <p className="text-[11.5px] text-[var(--fg-muted)] mt-0.5">
                 Composição do faturamento do ateliê
               </p>
             </div>
@@ -327,7 +327,7 @@ export const DashboardProductsPlatform: React.FC<DashboardProductsPlatformProps>
                       ? `${(totalDistributionValue / 1000).toFixed(1)}k`
                       : totalDistributionValue.toFixed(0)}
                   </span>
-                  <span className="text-[10px] text-[var(--fg-subtle)] font-medium">
+                  <span className="text-[11px] text-[var(--fg-subtle)] font-medium">
                     Total
                   </span>
                 </div>

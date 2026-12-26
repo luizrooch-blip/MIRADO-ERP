@@ -72,17 +72,25 @@ export const PurchasesView: React.FC<PurchasesViewProps> = () => {
     [productionTasks]
   );
 
-  // Aggregate required product quantities
+  // Aggregate required materials from both catalog products AND custom Studio order compositions
   const materialRequired = useMemo(() => {
     const productQuantitiesToProduce: Record<string, number> = {};
+    const reqMap: Record<string, number> = {};
+
     pendingTasks.forEach((task) => {
       if (task.orderId) {
         const order = orders.find((o) => o.id === task.orderId);
         if (!order || order.isDeleted || order.isCancelled || order.status === 'cancelled') return;
         const item = order.items.find((i) => i.productId === task.productId);
         if (item) {
-          productQuantitiesToProduce[task.productId] =
-            (productQuantitiesToProduce[task.productId] || 0) + item.quantity;
+          if (item.customComposition && item.customComposition.length > 0) {
+            item.customComposition.forEach((comp) => {
+              reqMap[comp.materialId] = (reqMap[comp.materialId] || 0) + comp.quantity * item.quantity;
+            });
+          } else {
+            productQuantitiesToProduce[task.productId] =
+              (productQuantitiesToProduce[task.productId] || 0) + item.quantity;
+          }
         }
       } else {
         productQuantitiesToProduce[task.productId] =
@@ -90,7 +98,6 @@ export const PurchasesView: React.FC<PurchasesViewProps> = () => {
       }
     });
 
-    const reqMap: Record<string, number> = {};
     Object.keys(productQuantitiesToProduce).forEach((prodId) => {
       const prodQty = productQuantitiesToProduce[prodId];
       const prod = products.find((p) => p.id === prodId);
@@ -476,6 +483,7 @@ export const PurchasesView: React.FC<PurchasesViewProps> = () => {
             type="button"
             variant="primary"
             size="sm"
+            beam
             onClick={() => {
               if (actualMissingNeeds.length > 0) {
                 handleOpenPurchase(actualMissingNeeds[0]);
@@ -493,7 +501,7 @@ export const PurchasesView: React.FC<PurchasesViewProps> = () => {
       />
 
       {/* 2. 4-CARD KPI STRIP */}
-      <MotionReveal>
+      <MotionReveal blur>
         <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
           <VaultKpiSparkCard
             id="purchases-missing"
@@ -653,7 +661,7 @@ export const PurchasesView: React.FC<PurchasesViewProps> = () => {
 
               {/* High-density preview rows */}
               <div className="border border-[var(--border)] rounded-xl overflow-hidden divide-y divide-[var(--border-subtle)]">
-                <div className="hidden sm:grid grid-cols-12 px-3 py-2 bg-[var(--table-header)] text-[10px] font-semibold uppercase tracking-wider text-[var(--fg-muted)]">
+                <div className="hidden sm:grid grid-cols-12 px-3 py-2 bg-[var(--table-header)] text-[11px] font-semibold uppercase tracking-wider text-[var(--fg-muted)]">
                   <span className="col-span-5">Insumo</span>
                   <span className="col-span-2 text-right">Disp.</span>
                   <span className="col-span-2 text-right">Falta</span>
@@ -690,7 +698,7 @@ export const PurchasesView: React.FC<PurchasesViewProps> = () => {
                     <div className="hidden sm:grid grid-cols-12 items-center px-3 py-2.5 text-xs hover:bg-[var(--table-hover)] transition-colors">
                       <div className="col-span-5 min-w-0 pr-2">
                         <p className="font-semibold text-[var(--fg)] truncate">{need.item.name}</p>
-                        <p className="text-[10px] text-[var(--fg-subtle)] font-mono truncate">
+                        <p className="text-[11px] text-[var(--fg-subtle)] font-mono truncate">
                           {need.item.code || 'S/N'}
                         </p>
                       </div>
@@ -782,7 +790,7 @@ export const PurchasesView: React.FC<PurchasesViewProps> = () => {
                           <h4 className="font-bold text-xs text-[var(--fg)] leading-snug">
                             {need.item.name}
                           </h4>
-                          <p className="text-[10px] text-[var(--fg-subtle)] font-mono mt-0.5">
+                          <p className="text-[11px] text-[var(--fg-subtle)] font-mono mt-0.5">
                             {need.item.code} · {need.item.supplier || 'Sem fornecedor'}
                           </p>
                         </div>
@@ -803,7 +811,7 @@ export const PurchasesView: React.FC<PurchasesViewProps> = () => {
 
                     <div className="grid grid-cols-3 gap-2 bg-[var(--surface-subtle)] p-2.5 rounded-xl text-center border border-[var(--border-subtle)]">
                       <div>
-                        <span className="text-[9px] text-[var(--fg-subtle)] font-semibold block">
+                        <span className="text-[11px] text-[var(--fg-subtle)] font-semibold block">
                           Necessário
                         </span>
                         <span className="text-xs font-mono tabular-nums font-bold text-[var(--fg-secondary)] mt-0.5 block">
@@ -811,7 +819,7 @@ export const PurchasesView: React.FC<PurchasesViewProps> = () => {
                         </span>
                       </div>
                       <div>
-                        <span className="text-[9px] text-[var(--fg-subtle)] font-semibold block">
+                        <span className="text-[11px] text-[var(--fg-subtle)] font-semibold block">
                           Disponível
                         </span>
                         <span className="text-xs font-mono tabular-nums font-bold text-[var(--fg-secondary)] mt-0.5 block">
@@ -819,7 +827,7 @@ export const PurchasesView: React.FC<PurchasesViewProps> = () => {
                         </span>
                       </div>
                       <div>
-                        <span className="text-[9px] text-[var(--fg-subtle)] font-semibold block">
+                        <span className="text-[11px] text-[var(--fg-subtle)] font-semibold block">
                           Custo Total
                         </span>
                         <span className="text-xs font-mono tabular-nums font-bold text-[var(--fg)] mt-0.5 block">
@@ -889,7 +897,7 @@ export const PurchasesView: React.FC<PurchasesViewProps> = () => {
                               <span className="font-semibold text-[var(--fg)] block">
                                 {need.item.name}
                               </span>
-                              <span className="text-[10px] text-[var(--fg-subtle)] font-mono">
+                              <span className="text-[11px] text-[var(--fg-subtle)] font-mono">
                                 {need.item.code || 'S/N'}
                               </span>
                             </div>
@@ -1061,7 +1069,7 @@ export const PurchasesView: React.FC<PurchasesViewProps> = () => {
                     <p className="text-xs font-semibold text-[var(--fg)] truncate">
                       {need.item.name}
                     </p>
-                    <p className="text-[10px] font-mono text-[var(--fg-muted)]">
+                    <p className="text-[11px] font-mono text-[var(--fg-muted)]">
                       Falta: {need.shortfall} {need.item.unit}
                     </p>
                   </div>

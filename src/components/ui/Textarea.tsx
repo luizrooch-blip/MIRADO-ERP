@@ -85,7 +85,7 @@ export const Textarea = forwardRef<HTMLTextAreaElement, TextareaProps>(({
         </div>
 
         {showCharCount && maxLength && (
-          <span className="text-[var(--fg-subtle)] font-mono text-[10px] shrink-0">
+          <span className="text-[var(--fg-subtle)] font-mono text-[11px] shrink-0">
             {currentLength}/{maxLength}
           </span>
         )}

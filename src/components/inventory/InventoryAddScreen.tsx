@@ -605,7 +605,7 @@ export const InventoryAddScreen: React.FC<InventoryAddScreenProps> = ({
 
             <div className="bg-[var(--primary-soft)] border border-[var(--primary-soft-border)] p-4 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div>
-                <span className="text-[10px] uppercase font-bold tracking-wider text-[var(--primary)] block">
+                <span className="text-[11px] uppercase font-bold tracking-wider text-[var(--primary)] block">
                   Custo Total de Aquisição Calculado
                 </span>
                 <span className="text-xl font-bold font-mono tabular-nums text-[var(--fg)]">
@@ -614,7 +614,7 @@ export const InventoryAddScreen: React.FC<InventoryAddScreenProps> = ({
               </div>
               <div className="flex flex-wrap gap-4 sm:border-l sm:border-[var(--primary-soft-border)] sm:pl-4">
                 <div>
-                  <span className="text-[10px] uppercase font-bold tracking-wider text-[var(--primary)] block">
+                  <span className="text-[11px] uppercase font-bold tracking-wider text-[var(--primary)] block">
                     Custo Unitário ({stockUnit})
                   </span>
                   <span className="text-xl font-bold font-mono tabular-nums text-emerald-700 dark:text-emerald-400">
@@ -623,7 +623,7 @@ export const InventoryAddScreen: React.FC<InventoryAddScreenProps> = ({
                 </div>
                 {breakdown.costPerGram > 0 && (
                   <div>
-                    <span className="text-[10px] uppercase font-bold tracking-wider text-[var(--primary)] block">
+                    <span className="text-[11px] uppercase font-bold tracking-wider text-[var(--primary)] block">
                       Custo por Grama
                     </span>
                     <span className="text-xl font-bold font-mono tabular-nums text-[var(--fg)]">
@@ -714,7 +714,7 @@ export const InventoryAddScreen: React.FC<InventoryAddScreenProps> = ({
             </div>
 
             <div className="space-y-2 text-xs">
-              <span className="text-[10px] font-bold uppercase tracking-wider text-[var(--primary)] block">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-[var(--primary)] block">
                 {category}
               </span>
               <h4 className="font-bold tracking-tight text-base text-[var(--fg)] leading-snug">
@@ -726,7 +726,7 @@ export const InventoryAddScreen: React.FC<InventoryAddScreenProps> = ({
             </div>
 
             <div className="bg-[var(--surface-subtle)] border border-[var(--border)] rounded-2xl p-4 space-y-2.5 text-xs">
-              <span className="text-[10px] font-bold uppercase tracking-wider text-[var(--fg-muted)] block">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-[var(--fg-muted)] block">
                 Simulação de Consumo no Terço
               </span>
               <div className="flex justify-between items-center">

@@ -1,5 +1,3 @@
-import * as THREE from 'three';
-
 export interface ProcessedComponentVisual {
   cutoutDataUrl: string;
   dominantHex: string;
@@ -9,8 +7,40 @@ export interface ProcessedComponentVisual {
   hasTransparency: boolean;
 }
 
+export interface PhotoAdjustmentOptions {
+  /** Zoom multiplier (1.0 = cover fit) */
+  zoom: number;
+  /** Normalized pan X (-1..1) */
+  offsetX: number;
+  /** Normalized pan Y (-1..1) */
+  offsetY: number;
+  /** Brightness % (50..160, default 100) */
+  brightness: number;
+  /** Contrast % (50..160, default 100) */
+  contrast: number;
+  /** Saturation % (0..180, default 100) */
+  saturation: number;
+  /** Circular crop mask (true for beads, optional for medals) */
+  circular: boolean;
+  /** Subtle bead highlight sheen to integrate seamlessly on the 2D rosary */
+  beadSheen?: boolean;
+  /** Output square size in px */
+  outputSize?: number;
+}
+
+export const DEFAULT_PHOTO_ADJUSTMENTS: PhotoAdjustmentOptions = {
+  zoom: 1,
+  offsetX: 0,
+  offsetY: 0,
+  brightness: 100,
+  contrast: 104,
+  saturation: 100,
+  circular: true,
+  beadSheen: true,
+  outputSize: 256,
+};
+
 const cutoutCache = new Map<string, ProcessedComponentVisual>();
-const textureCache = new Map<string, THREE.Texture>();
 
 export function resolveCorsSafeImageUrl(rawUrl: string): string {
   const trimmed = (rawUrl || '').trim();
@@ -39,7 +69,7 @@ function rgbToHex(r: number, g: number, b: number): string {
   );
 }
 
-function loadHtmlImage(src: string): Promise<HTMLImageElement> {
+export function loadHtmlImage(src: string): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
     const img = new Image();
     img.crossOrigin = 'anonymous';
@@ -49,18 +79,135 @@ function loadHtmlImage(src: string): Promise<HTMLImageElement> {
   });
 }
 
+/**
+ * Renders a proportional circular bead portrait OR framed medal/crucifix cutout
+ * with pan/zoom, brightness, contrast, saturation and optional subtle bead sheen.
+ * Preserves the original source image untouched (only returns processed data URL).
+ */
+export async function renderAdjustedPhoto2D(
+  rawUrl: string,
+  options: Partial<PhotoAdjustmentOptions> = {}
+): Promise<ProcessedComponentVisual> {
+  const safeSrc = resolveCorsSafeImageUrl(rawUrl);
+  if (!safeSrc) throw new Error('URL de imagem vazia');
+
+  const opts: PhotoAdjustmentOptions = {
+    ...DEFAULT_PHOTO_ADJUSTMENTS,
+    ...options,
+  };
+  const img = await loadHtmlImage(safeSrc);
+  const srcW = img.naturalWidth || img.width || 256;
+  const srcH = img.naturalHeight || img.height || 256;
+  const size = Math.max(64, Math.min(512, opts.outputSize || 256));
+
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  if (!ctx) throw new Error('Canvas 2D indisponível');
+
+  ctx.clearRect(0, 0, size, size);
+
+  ctx.save();
+  if (opts.circular) {
+    ctx.beginPath();
+    ctx.arc(size / 2, size / 2, size / 2 - 2, 0, Math.PI * 2);
+    ctx.closePath();
+    ctx.clip();
+  } else {
+    ctx.beginPath();
+    ctx.roundRect(2, 2, size - 4, size - 4, Math.round(size * 0.08));
+    ctx.closePath();
+    ctx.clip();
+  }
+
+  ctx.filter = `brightness(${opts.brightness}%) contrast(${opts.contrast}%) saturate(${opts.saturation}%)`;
+
+  // Cover-fit preserving natural aspect ratio (zero distortion/stretching!)
+  const coverScale = Math.max(size / srcW, size / srcH) * Math.max(0.6, Math.min(4, opts.zoom));
+  const drawW = srcW * coverScale;
+  const drawH = srcH * coverScale;
+  const maxShiftX = Math.max(0, (drawW - size) / 2);
+  const maxShiftY = Math.max(0, (drawH - size) / 2);
+  const panX = Math.max(-1, Math.min(1, opts.offsetX)) * (maxShiftX + size * 0.25);
+  const panY = Math.max(-1, Math.min(1, opts.offsetY)) * (maxShiftY + size * 0.25);
+  const dx = (size - drawW) / 2 + panX;
+  const dy = (size - drawH) / 2 + panY;
+
+  ctx.drawImage(img, dx, dy, drawW, drawH);
+  ctx.filter = 'none';
+
+  // Optional gentle spherical rim + specular light so circular bead photos blend naturally
+  if (opts.circular && opts.beadSheen) {
+    const shade = ctx.createRadialGradient(
+      size * 0.36,
+      size * 0.32,
+      size * 0.06,
+      size / 2,
+      size / 2,
+      size * 0.52
+    );
+    shade.addColorStop(0, 'rgba(255,255,255,0.22)');
+    shade.addColorStop(0.45, 'rgba(255,255,255,0)');
+    shade.addColorStop(0.84, 'rgba(0,0,0,0.06)');
+    shade.addColorStop(1, 'rgba(0,0,0,0.24)');
+    ctx.fillStyle = shade;
+    ctx.fillRect(0, 0, size, size);
+  }
+  ctx.restore();
+
+  // Sample average dominant color from visible pixels
+  const data = ctx.getImageData(0, 0, size, size).data;
+  let rSum = 0;
+  let gSum = 0;
+  let bSum = 0;
+  let count = 0;
+  for (let i = 0; i < data.length; i += 16) {
+    if (data[i + 3] > 60) {
+      rSum += data[i];
+      gSum += data[i + 1];
+      bSum += data[i + 2];
+      count++;
+    }
+  }
+  const dominantHex = count > 0 ? rgbToHex(rSum / count, gSum / count, bSum / count) : '#8A8D98';
+
+  return {
+    cutoutDataUrl: canvas.toDataURL('image/png'),
+    dominantHex,
+    secondaryHex: dominantHex,
+    width: size,
+    height: size,
+    hasTransparency: opts.circular,
+  };
+}
+
+/**
+ * Automatic background cleanup (BFS flood-fill for uniform backgrounds)
+ * + auto-trim + proportional centering for inventory photos.
+ */
 export async function processInventoryImage(
   rawUrl: string,
-  options?: { tolerance?: number; maxSize?: number }
+  options?: { tolerance?: number; maxSize?: number; circularForBead?: boolean }
 ): Promise<ProcessedComponentVisual> {
   const safeSrc = resolveCorsSafeImageUrl(rawUrl);
   if (!safeSrc) {
     throw new Error('URL de imagem vazia');
   }
 
-  const cacheKey = `${safeSrc}::${options?.tolerance ?? 38}`;
+  const cacheKey = `${safeSrc}::${options?.tolerance ?? 38}::${options?.circularForBead ? 'c' : 'r'}`;
   const cached = cutoutCache.get(cacheKey);
   if (cached) return cached;
+
+  if (options?.circularForBead) {
+    const circularRes = await renderAdjustedPhoto2D(safeSrc, {
+      circular: true,
+      beadSheen: true,
+      outputSize: options?.maxSize ?? 256,
+    });
+    cutoutCache.set(cacheKey, circularRes);
+    return circularRes;
+  }
 
   const img = await loadHtmlImage(safeSrc);
   const maxDim = options?.maxSize ?? 360;
@@ -72,9 +219,7 @@ export async function processInventoryImage(
   canvas.width = w;
   canvas.height = h;
   const ctx = canvas.getContext('2d', { willReadFrequently: true });
-  if (!ctx) {
-    throw new Error('Canvas 2D indisponível');
-  }
+  if (!ctx) throw new Error('Canvas 2D indisponível');
 
   ctx.clearRect(0, 0, w, h);
   ctx.drawImage(img, 0, 0, w, h);
@@ -118,11 +263,11 @@ export async function processInventoryImage(
     });
     avgDeviation /= Math.max(1, borderSamples.length);
 
-    if (avgDeviation < 65) {
+    if (avgDeviation < 60) {
       const tol = options?.tolerance ?? 40;
       const softTol = tol + 18;
       const visited = new Uint8Array(w * h);
-      const queue = new Int32Array(w * h);
+      const queue = new Int32Array(totalIndex(w, h));
       let head = 0;
       let tail = 0;
 
@@ -157,7 +302,6 @@ export async function processInventoryImage(
           const alphaScale = Math.max(0, Math.min(1, (dist - tol) / (softTol - tol)));
           data[idx + 3] = Math.round(data[idx + 3] * alphaScale * 0.65);
         }
-
         const x = pos % w;
         const y = Math.floor(pos / w);
         pushIfBg(x + 1, y);
@@ -165,7 +309,6 @@ export async function processInventoryImage(
         pushIfBg(x, y + 1);
         pushIfBg(x, y - 1);
       }
-
       ctx.putImageData(imageData, 0, 0);
     }
   }
@@ -178,7 +321,6 @@ export async function processInventoryImage(
   let sumG = 0;
   let sumB = 0;
   let fgCount = 0;
-
   let brightR = 0;
   let brightG = 0;
   let brightB = 0;
@@ -236,18 +378,15 @@ export async function processInventoryImage(
     outCtx.drawImage(canvas, cropX, cropY, cropW, cropH, 0, 0, cropW, cropH);
   }
 
-  const cutoutDataUrl = outCanvas.toDataURL('image/png');
-  const dominantHex =
-    fgCount > 0 ? rgbToHex(sumR / fgCount, sumG / fgCount, sumB / fgCount) : '#D4A039';
-  const secondaryHex =
-    brightCount > 0
-      ? rgbToHex(brightR / brightCount, brightG / brightCount, brightB / brightCount)
-      : dominantHex;
-
   const result: ProcessedComponentVisual = {
-    cutoutDataUrl,
-    dominantHex,
-    secondaryHex,
+    cutoutDataUrl: outCanvas.toDataURL('image/png'),
+    dominantHex: fgCount > 0 ? rgbToHex(sumR / fgCount, sumG / fgCount, sumB / fgCount) : '#8A8D98',
+    secondaryHex:
+      brightCount > 0
+        ? rgbToHex(brightR / brightCount, brightG / brightCount, brightB / brightCount)
+        : fgCount > 0
+        ? rgbToHex(sumR / fgCount, sumG / fgCount, sumB / fgCount)
+        : '#8A8D98',
     width: cropW,
     height: cropH,
     hasTransparency: true,
@@ -256,27 +395,6 @@ export async function processInventoryImage(
   return result;
 }
 
-export async function loadThreeTextureFromSource(
-  sourceUrl: string,
-  maxAnisotropy = 4
-): Promise<THREE.Texture | null> {
-  const safeUrl = resolveCorsSafeImageUrl(sourceUrl);
-  if (!safeUrl) return null;
-
-  const cached = textureCache.get(safeUrl);
-  if (cached) return cached;
-
-  try {
-    const img = await loadHtmlImage(safeUrl);
-    const tex = new THREE.Texture(img);
-    tex.colorSpace = THREE.SRGBColorSpace;
-    tex.wrapS = THREE.ClampToEdgeWrapping;
-    tex.wrapT = THREE.ClampToEdgeWrapping;
-    tex.anisotropy = maxAnisotropy;
-    tex.needsUpdate = true;
-    textureCache.set(safeUrl, tex);
-    return tex;
-  } catch {
-    return null;
-  }
+function totalIndex(w: number, h: number): number {
+  return w * h;
 }

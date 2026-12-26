@@ -180,6 +180,7 @@ export interface MotionRevealProps extends Omit<HTMLMotionProps<'div'>, 'childre
   delay?: number;
   yOffset?: number;
   inView?: boolean;
+  blur?: boolean;
 }
 
 export const MotionReveal: React.FC<MotionRevealProps> = ({
@@ -187,6 +188,7 @@ export const MotionReveal: React.FC<MotionRevealProps> = ({
   delay = 0,
   yOffset = 10,
   inView = false,
+  blur = false,
   className = '',
   ...props
 }) => {
@@ -196,14 +198,21 @@ export const MotionReveal: React.FC<MotionRevealProps> = ({
     return <div className={className}>{children}</div>;
   }
 
+  const initialState = blur
+    ? { opacity: 0, y: yOffset, filter: 'blur(6px)' }
+    : { opacity: 0, y: yOffset };
+  const activeState = blur
+    ? { opacity: 1, y: 0, filter: 'blur(0px)' }
+    : { opacity: 1, y: 0 };
+
   if (inView) {
     return (
       <motion.div
-        initial={{ opacity: 0, y: yOffset }}
-        whileInView={{ opacity: 1, y: 0 }}
+        initial={initialState}
+        whileInView={activeState}
         viewport={{ once: true, amount: 0.05 }}
         transition={{
-          duration: 0.34,
+          duration: blur ? 0.46 : 0.34,
           delay,
           ease: [0.16, 1, 0.3, 1],
         }}
@@ -217,10 +226,10 @@ export const MotionReveal: React.FC<MotionRevealProps> = ({
 
   return (
     <motion.div
-      initial={{ opacity: 0, y: yOffset }}
-      animate={{ opacity: 1, y: 0 }}
+      initial={initialState}
+      animate={activeState}
       transition={{
-        duration: 0.3,
+        duration: blur ? 0.42 : 0.3,
         delay,
         ease: [0.16, 1, 0.3, 1],
       }}

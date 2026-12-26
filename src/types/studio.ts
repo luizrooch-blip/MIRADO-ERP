@@ -30,6 +30,21 @@ export type StudioBeadShape =
   | 'rondelle'
   | 'cord';
 
+export type StudioConstructionMode = 'wired' | 'chain' | 'cord';
+
+export type StudioMetalTier = 'standard' | 'premium';
+
+export type StudioUpperAnchorMode = 'auto' | 'single' | 'split';
+
+export interface StudioAnchorProfile {
+  upper?: StudioUpperAnchorMode;
+  top?: [number, number];
+  bottom?: [number, number];
+  left?: [number, number];
+  right?: [number, number];
+  sizeScale?: number;
+}
+
 export interface StudioMaterialConfig {
   inventoryId: string;
   enabled: boolean;
@@ -43,6 +58,9 @@ export interface StudioMaterialConfig {
   cutoutDataUrl?: string;
   useOriginalPhoto?: boolean;
   sortOrder?: number;
+  isPremium?: boolean;
+  priceAddon?: number;
+  anchorProfile?: StudioAnchorProfile;
   updatedAt: string;
 }
 
@@ -72,6 +90,9 @@ export interface StudioCatalogMaterial {
   availableStock: number;
   stockStatus: 'available' | 'low' | 'out_of_stock';
   estimatedUnitPrice?: number;
+  isPremium?: boolean;
+  priceAddon?: number;
+  anchorProfile?: StudioAnchorProfile;
 }
 
 export interface RosaryTemplate {
@@ -79,6 +100,9 @@ export interface RosaryTemplate {
   name: string;
   subtitle: string;
   description: string;
+  category?: string;
+  referenceImageUrl?: string;
+  sortOrder?: number;
   decadesCount: number;
   avePerDecade: number;
   stemAveCount: number;
@@ -86,7 +110,85 @@ export interface RosaryTemplate {
   includeSpacers: boolean;
   cordMetersPerUnit: number;
   estimatedMinutes: number;
+  constructionMode?: StudioConstructionMode;
+  lossPercent?: number;
+  allowClientPhoto?: boolean;
+  allowedMaterialIds?: string[];
+  editableRoles?: StudioComponentRole[];
   enabled: boolean;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export type StudioRequestStatus =
+  | 'pendente_avaliacao'
+  | 'em_analise'
+  | 'aguardando_informacoes'
+  | 'em_precificacao'
+  | 'aprovado_internamente'
+  | 'convertido_orcamento'
+  | 'orcamento_enviado'
+  | 'concluido'
+  | 'recusado'
+  | 'cancelado';
+
+export interface StudioRequestHistoryEntry {
+  id: string;
+  date: string;
+  fromStatus: StudioRequestStatus | null;
+  toStatus: StudioRequestStatus;
+  user: string;
+  note?: string;
+}
+
+export interface StudioCostSnapshot {
+  capturedAt: string;
+  formula: string;
+  rawMaterialsCost: number;
+  lossPercent: number;
+  lossCost: number;
+  laborHourlyRate: number;
+  estimatedMinutes: number;
+  laborCost: number;
+  indirectCosts: number;
+  manufacturingCost: number;
+  variableTaxesPercent: number;
+  variableTaxesAmount: number;
+  targetMarginPercent: number;
+  suggestedPrice: number;
+  discountAmount: number;
+  finalPrice: number;
+  bomItems: StudioBomItem[];
+}
+
+export interface StudioRequest {
+  id: string;
+  code: string;
+  tenantId: string;
+  clientName: string;
+  clientWhatsapp: string;
+  templateId: string;
+  templateName: string;
+  /** Original composition submitted by the client (immutable for traceability) */
+  originalSlots: StudioRosarySlots;
+  originalBom: StudioBomItem[];
+  originalPersonalization: StudioPersonalization;
+  /** Optional administrative adjustments kept separate from original */
+  adjustedSlots?: StudioRosarySlots;
+  adjustedBom?: StudioBomItem[];
+  clientPhotoOriginalUrl?: string;
+  clientPhotoProcessedUrl?: string;
+  previewImageUrl?: string;
+  compositionDescription: string;
+  status: StudioRequestStatus;
+  assignedTo?: string;
+  internalNotes?: string;
+  costSnapshot?: StudioCostSnapshot;
+  quoteId?: string;
+  quoteNumber?: string;
+  history: StudioRequestHistoryEntry[];
+  createdAt: string;
+  updatedAt: string;
 }
 
 export interface StudioRulesConfig {
@@ -100,6 +202,10 @@ export interface StudioRulesConfig {
   maxBeadMm: number;
   defaultMarginPercent: number;
   defaultLaborHourlyRate: number;
+  defaultLossPercent?: number;
+  premiumFinishLabel?: string;
+  premiumFinishAddon?: number;
+  standardFinishLabel?: string;
   atelierWelcomeMessage: string;
   requireLoginToSave: boolean;
 }
@@ -118,6 +224,8 @@ export interface StudioRosarySlots {
   separador?: StudioSlotSelection | null;
   fioCorrente?: StudioSlotSelection;
   embalagem?: StudioSlotSelection | null;
+  constructionMode?: StudioConstructionMode;
+  metalTier?: StudioMetalTier;
   decadeOverrides?: Record<
     number,
     {
@@ -126,6 +234,26 @@ export interface StudioRosarySlots {
     }
   >;
   customBeadOverrides?: Record<string, string>;
+}
+
+export interface StudioCostBreakdown {
+  rawMaterialsCost: number;
+  lossPercent: number;
+  lossCost: number;
+  laborHourlyRate: number;
+  estimatedMinutes: number;
+  laborCost: number;
+  indirectCosts: number;
+  manufacturingCost: number;
+  addonTotal: number;
+  variableTaxesPercent: number;
+  variableTaxesAmount: number;
+  targetMarginPercent: number;
+  suggestedPrice: number;
+  estimatedNetProfit: number;
+  contributionMarginAmount: number;
+  contributionMarginPercent: number;
+  markupPercent: number;
 }
 
 export interface StudioPersonalization {
@@ -165,9 +293,11 @@ export interface StudioCreation {
   personalization: StudioPersonalization;
   previewImageUrl?: string;
   bomSummary: StudioBomItem[];
+  costBreakdown?: StudioCostBreakdown;
   estimatedPrice?: number;
   estimatedWeightG: number;
   compositionDescription: string;
+  version?: number;
   status: 'saved' | 'quote_requested' | 'quoted' | 'converted';
   quoteId?: string;
   orderId?: string;

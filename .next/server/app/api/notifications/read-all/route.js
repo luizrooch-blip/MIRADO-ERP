@@ -1,1 +1,8 @@
-"use strict";(()=>{var e={};e.id=6989,e.ids=[6989],e.modules={20399:e=>{e.exports=require("next/dist/compiled/next-server/app-page.runtime.prod.js")},30517:e=>{e.exports=require("next/dist/compiled/next-server/app-route.runtime.prod.js")},84770:e=>{e.exports=require("crypto")},92048:e=>{e.exports=require("fs")},55315:e=>{e.exports=require("path")},21197:(e,r,t)=>{t.r(r),t.d(r,{originalPathname:()=>f,patchFetch:()=>x,requestAsyncStorage:()=>d,routeModule:()=>u,serverHooks:()=>c,staticGenerationAsyncStorage:()=>l});var a={};t.r(a),t.d(a,{POST:()=>p});var i=t(49303),o=t(88716),s=t(60670),n=t(77776);async function p(e){let{tenantId:r,db:t,errorResponse:a}=(0,n.Ym)(e);return a||(t.notifications.forEach(e=>{(0,n.IG)(e,r)&&(e.read=!0)}),(0,n.ss)(t),Response.json({success:!0}))}let u=new i.AppRouteRouteModule({definition:{kind:o.x.APP_ROUTE,page:"/api/notifications/read-all/route",pathname:"/api/notifications/read-all",filename:"route",bundlePath:"app/api/notifications/read-all/route"},resolvedPagePath:"C:\\Users\\aline\\Downloads\\remix-ateli\xea-sagrado-erp\\src\\app\\api\\notifications\\read-all\\route.ts",nextConfigOutput:"",userland:a}),{requestAsyncStorage:d,staticGenerationAsyncStorage:l,serverHooks:c}=u,f="/api/notifications/read-all/route";function x(){return(0,s.patchFetch)({serverHooks:c,staticGenerationAsyncStorage:l})}}};var r=require("../../../../webpack-runtime.js");r.C(e);var t=e=>r(r.s=e),a=r.X(0,[8948,6029],()=>t(21197));module.exports=a})();
+var R=require("../../../../chunks/[turbopack]_runtime.js")("server/app/api/notifications/read-all/route.js")
+R.c("server/chunks/[externals]__0dm6lb7f93m_v._.js")
+R.c("server/chunks/_0wbcl58o338wc._.js")
+R.c("server/chunks/[root-of-the-server]__0_1r9dcz6349w._.js")
+R.c("server/chunks/[root-of-the-server]__0lr5m59zqs2ov._.js")
+R.c("server/chunks/1oeh_server_app_api_notifications_read-all_route_actions_mjs_0zqq2rcy7prjs._.js")
+R.m(98694)
+module.exports=R.m(98694).exports

@@ -47,8 +47,8 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(({
           id={selectId}
           disabled={disabled}
           className={`
-            w-full appearance-none bg-[var(--input-bg)] text-[var(--fg)] text-xs sm:text-sm rounded-xl
-            border transition-all duration-150 py-2.5 pl-3.5 pr-9
+            w-full appearance-none bg-[var(--input-bg)] text-[var(--fg)] text-[13px] sm:text-sm rounded-xl
+            border transition-all duration-150 py-2.5 pl-3.5 pr-9 min-h-[40px]
             ${hasError
               ? 'border-rose-400 focus:border-rose-500 focus:ring-3 focus:ring-rose-500/15'
               : 'border-[var(--input-border)] hover:border-[var(--border-strong)] focus:border-[var(--primary)] focus:ring-3 focus:ring-[var(--focus-ring)]'}

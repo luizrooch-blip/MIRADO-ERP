@@ -18,7 +18,7 @@ export async function GET(request: Request) {
 
   if (code) {
     try {
-      const cookieStore = cookies();
+      const cookieStore = await cookies();
       const supabase = createSupabaseServerClient(cookieStore);
       await supabase.auth.exchangeCodeForSession(code);
     } catch {

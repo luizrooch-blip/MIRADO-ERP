@@ -28,12 +28,22 @@ export async function GET(request: Request) {
     (item) => matchesTenant(item, tenantId) && item.status !== 'inactive'
   );
 
+  const publicRules = {
+    ...studioConfig.rules,
+    // Public Studio never exposes internal prices, costs, margins or suppliers
+    showPrices: false,
+  };
+
   const materials: StudioCatalogMaterial[] = [];
   activeInventory.forEach((item) => {
     const cfg = studioConfig.materials[item.id];
     if (cfg && cfg.enabled === false) return;
     const available = availableMap.get(item.id) ?? 0;
-    materials.push(buildStudioCatalogMaterial(item, cfg, available, studioConfig.rules, settings));
+    const mat = buildStudioCatalogMaterial(item, cfg, available, publicRules, settings);
+    // Strip internal financial/cost metadata before returning publicly
+    mat.estimatedUnitPrice = undefined;
+    mat.priceAddon = undefined;
+    materials.push(mat);
   });
 
   materials.sort((a, b) => {
@@ -43,14 +53,16 @@ export async function GET(request: Request) {
     return a.displayName.localeCompare(b.displayName, 'pt-BR');
   });
 
-  const enabledTemplates = studioConfig.templates.filter((t) => t.enabled !== false);
+  const enabledTemplates = studioConfig.templates
+    .filter((t) => t.enabled !== false)
+    .sort((a, b) => (a.sortOrder ?? 999) - (b.sortOrder ?? 999));
 
   const atelier: StudioAtelierPublicInfo = {
     tenantId,
-    companyName: matchedTenant?.nomeFantasia || matchedTenant?.name || settings.companyName || 'Ateliê Sagrado',
+    companyName: matchedTenant?.nomeFantasia || matchedTenant?.name || settings.companyName || 'MIRADA Ateliê',
     logo: settings.logo || '📿',
-    slogan: settings.slogan || 'Arte Sacra & Terços Artesanais Sob Medida',
-    primaryColor: settings.primaryColor || matchedTenant?.primaryColor || '#D4A039',
+    slogan: settings.slogan || 'Personalização Artesanal 2D',
+    primaryColor: settings.primaryColor || matchedTenant?.primaryColor || '#2D5BE3',
     phone: settings.phone || matchedTenant?.phone || '',
     whatsapp: settings.whatsapp || settings.phone || matchedTenant?.phone || '',
     email: settings.email || matchedTenant?.email || '',
@@ -59,7 +71,7 @@ export async function GET(request: Request) {
 
   return Response.json({
     atelier,
-    rules: studioConfig.rules,
+    rules: publicRules,
     templates: enabledTemplates,
     materials,
   });

@@ -112,7 +112,7 @@ const MiniSparkline: React.FC<{ data: KpiChartPoint[]; color: string; id: string
           <stop offset="100%" stopColor={color} stopOpacity={0} />
         </linearGradient>
       </defs>
-      <path d={areaPath} fill={`url(#spark-${id})`} />
+      <path d={areaPath} fill={`url(#spark-${id})`} className="animate-fade-in" />
       <path
         d={linePath}
         fill="none"
@@ -120,8 +120,15 @@ const MiniSparkline: React.FC<{ data: KpiChartPoint[]; color: string; id: string
         strokeWidth="2"
         strokeLinecap="round"
         strokeLinejoin="round"
+        className="kinetic-draw-path"
       />
-      <circle cx={last.x} cy={last.y} r="3" fill={color} />
+      <circle
+        cx={last.x}
+        cy={last.y}
+        r="3"
+        fill={color}
+        style={{ filter: `drop-shadow(0 0 4px ${color})` }}
+      />
     </svg>
   );
 };
@@ -139,10 +146,11 @@ const MiniSegmentedBars: React.FC<{ activeCount?: number; total?: number; color:
         return (
           <span
             key={idx}
-            className="w-[3px] rounded-full transition-colors"
+            className="w-[3px] rounded-full transition-colors kinetic-grow-bar"
             style={{
               height: `${heightPct}%`,
               backgroundColor: isActive ? color : 'rgba(148, 163, 184, 0.28)',
+              animationDelay: `${idx * 35}ms`,
             }}
           />
         );
@@ -818,12 +826,12 @@ export const DashboardKpis: React.FC<DashboardKpisProps> = ({
 
           const iconClass =
             tone === 'obsidian'
-              ? 'bg-white/10 border-white/15 text-white'
+              ? 'bg-white/15 border-white/20 text-white shadow-xs'
               : tone === 'lavender'
-              ? 'bg-white/75 dark:bg-white/10 border-[var(--bento-lavender-border)] text-[var(--bento-lavender-ink)]'
+              ? 'bg-white/90 dark:bg-white/12 border-[var(--bento-lavender-border)] text-[#4F46E5] dark:text-[#C4B5FD]'
               : tone === 'lime'
-              ? 'bg-white/75 dark:bg-white/10 border-[var(--bento-lime-border)] text-[var(--bento-lime-ink)]'
-              : 'bg-[var(--surface-subtle)] border-[var(--border-subtle)] text-[var(--fg-secondary)]';
+              ? 'bg-white/90 dark:bg-white/12 border-[var(--bento-lime-border)] text-[#3F6212] dark:text-[#BEF264]'
+              : 'bg-[var(--surface-subtle)] border-[var(--border)] text-[var(--fg-secondary)]';
 
           const titleClass =
             tone === 'obsidian'
@@ -896,18 +904,19 @@ export const DashboardKpis: React.FC<DashboardKpisProps> = ({
                   setSelectedKpi((prev) => (prev?.id === kpi.id ? null : kpi));
                 }
               }}
-              className={`group relative rounded-[22px] p-4 sm:p-5 border transition-all duration-200 cursor-pointer flex flex-col justify-between min-h-[146px] sm:min-h-[154px] shadow-[var(--shadow-card)] erp-card-hover ${surfaceClass} ${
+              className={`group flashlight-card relative rounded-[20px] p-4 border transition-all duration-200 cursor-pointer flex flex-col justify-between min-h-[132px] sm:min-h-[138px] shadow-[var(--shadow-card)] erp-card-hover ${surfaceClass} ${
                 isSelected ? 'ring-2 ring-[var(--primary)] border-[var(--primary)]' : ''
               }`}
             >
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2.5 min-w-0">
+              <div className="flashlight-border" />
+              <div className="flex items-center justify-between gap-2 relative z-10">
+                <div className="flex items-center gap-2 min-w-0">
                   <span
-                    className={`w-8 h-8 rounded-full border flex items-center justify-center shrink-0 ${iconClass}`}
+                    className={`w-8 h-8 rounded-full border flex items-center justify-center shrink-0 transition-transform duration-150 group-hover:scale-105 ${iconClass}`}
                   >
                     {kpi.icon}
                   </span>
-                  <span className={`text-xs font-semibold truncate ${titleClass}`}>
+                  <span className={`text-[11.5px] font-semibold truncate ${titleClass}`}>
                     {kpi.title}
                   </span>
                 </div>
@@ -918,7 +927,7 @@ export const DashboardKpis: React.FC<DashboardKpisProps> = ({
                     e.stopPropagation();
                     onViewChange(kpi.targetView, kpi.targetParams);
                   }}
-                  className={`w-8 h-8 sm:w-7 sm:h-7 rounded-full border flex items-center justify-center transition-colors shrink-0 cursor-pointer ${arrowBtnClass}`}
+                  className={`w-7 h-7 rounded-full border flex items-center justify-center transition-colors shrink-0 cursor-pointer ${arrowBtnClass}`}
                   title={`Abrir módulo de ${kpi.title}`}
                   aria-label={`Abrir módulo de ${kpi.title}`}
                 >
@@ -926,10 +935,10 @@ export const DashboardKpis: React.FC<DashboardKpisProps> = ({
                 </button>
               </div>
 
-              <div className="flex items-end justify-between gap-3 pt-4">
-                <div className="min-w-0 space-y-1">
+              <div className="flex items-end justify-between gap-2.5 pt-3 relative z-10">
+                <div className="min-w-0 space-y-0.5">
                   <div
-                    className={`text-xl sm:text-2xl font-bold tracking-[-0.02em] font-mono tabular-nums truncate ${valueClass}`}
+                    className={`text-lg sm:text-[21px] font-bold tracking-[-0.03em] font-sans tabular-nums truncate leading-tight ${valueClass}`}
                   >
                     {kpi.numericValue !== undefined ? (
                       <AnimatedMetric

@@ -10,7 +10,8 @@ import {
 import { addDaysLocal, getTodayLocalIso } from '../../../../../utils/date';
 import { roundCurrency } from '../../../../../utils/finance';
 
-export async function POST(request: Request, { params }: { params: { id: string } }) {
+export async function POST(request: Request, context: { params: Promise<{ id: string }> }) {
+  const params = await context.params;
   const { user, tenantId, db, errorResponse } = authenticateRequest(request);
   if (errorResponse) return errorResponse;
   const roleError = checkRole(user, ['VENDEDOR', 'ADMIN']);
@@ -115,6 +116,8 @@ export async function POST(request: Request, { params }: { params: { id: string 
       total: i.total || (i.unitPrice || i.price || 0) * i.quantity,
       ...(Array.isArray(i.customComposition) ? { customComposition: i.customComposition } : {}),
       ...(i.notes ? { notes: i.notes } : {}),
+      ...(i.studioCreationId ? { studioCreationId: i.studioCreationId } : {}),
+      ...(i.previewImageUrl ? { previewImageUrl: i.previewImageUrl } : {}),
     })),
     totalValue: quote.total,
     date: todayIso,

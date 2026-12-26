@@ -209,26 +209,26 @@ export const DashboardFinanceSales: React.FC<DashboardFinanceSalesProps> = ({
   };
 
   return (
-    <Card padding="lg" hoverable className="space-y-5">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-[var(--border-subtle)]">
-        <div>
-          <h3 className="font-bold text-base text-[var(--fg)]">
+    <Card padding="md" hoverable flashlight glow className="space-y-4">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 pb-3 border-b border-[var(--border-subtle)]">
+        <div className="min-w-0">
+          <h3 className="font-bold text-sm sm:text-[15px] tracking-[-0.015em] text-[var(--fg)] leading-snug">
             Visão Geral Financeira & Vendas
           </h3>
-          <p className="text-xs text-[var(--fg-muted)]">
+          <p className="text-[11.5px] text-[var(--fg-muted)] mt-0.5">
             Fluxo de caixa, ticket médio e evolução comercial do ateliê
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="flex items-center gap-0.5 bg-[var(--surface-subtle)] p-1 rounded-xl border border-[var(--border)]">
+        <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+          <div className="flex items-center gap-0.5 bg-[var(--surface-subtle)] p-0.5 rounded-full border border-[var(--border)]">
             <button
               type="button"
               onClick={() => setChartView('bars')}
-              className={`px-2.5 py-1.5 sm:py-1 text-[11px] font-semibold rounded-lg transition-all cursor-pointer whitespace-nowrap ${
+              className={`px-2.5 py-1 text-[11px] font-semibold rounded-full transition-all cursor-pointer whitespace-nowrap ${
                 chartView === 'bars'
-                  ? 'bg-[var(--surface)] text-[var(--fg)] shadow-2xs border border-[var(--border-subtle)]'
-                  : 'text-[var(--fg-muted)] hover:text-[var(--fg)]'
+                  ? 'bg-[var(--surface)] text-[var(--fg)] shadow-[var(--shadow-xs)] border border-[var(--border)]'
+                  : 'text-[var(--fg-muted)] hover:text-[var(--fg)] border border-transparent'
               }`}
             >
               Barras
@@ -236,17 +236,17 @@ export const DashboardFinanceSales: React.FC<DashboardFinanceSalesProps> = ({
             <button
               type="button"
               onClick={() => setChartView('curve')}
-              className={`px-2.5 py-1.5 sm:py-1 text-[11px] font-semibold rounded-lg transition-all cursor-pointer whitespace-nowrap ${
+              className={`px-2.5 py-1 text-[11px] font-semibold rounded-full transition-all cursor-pointer whitespace-nowrap ${
                 chartView === 'curve'
-                  ? 'bg-[var(--surface)] text-[var(--fg)] shadow-2xs border border-[var(--border-subtle)]'
-                  : 'text-[var(--fg-muted)] hover:text-[var(--fg)]'
+                  ? 'bg-[var(--surface)] text-[var(--fg)] shadow-[var(--shadow-xs)] border border-[var(--border)]'
+                  : 'text-[var(--fg-muted)] hover:text-[var(--fg)] border border-transparent'
               }`}
             >
               Curva
             </button>
           </div>
 
-          <div className="flex items-center gap-0.5 bg-[var(--surface-subtle)] p-1 rounded-xl border border-[var(--border)] overflow-x-auto no-scrollbar max-w-full">
+          <div className="flex items-center gap-0.5 bg-[var(--surface-subtle)] p-0.5 rounded-full border border-[var(--border)] overflow-x-auto no-scrollbar max-w-full">
             {(['today', 'week', 'month', 'year'] as const).map((filter) => {
               const label =
                 filter === 'today'
@@ -261,10 +261,10 @@ export const DashboardFinanceSales: React.FC<DashboardFinanceSalesProps> = ({
                   key={filter}
                   type="button"
                   onClick={() => setFinanceFilter(filter)}
-                  className={`px-2.5 py-1.5 sm:py-1 text-[11px] font-semibold rounded-lg transition-all cursor-pointer whitespace-nowrap shrink-0 ${
+                  className={`px-2.5 py-1 text-[11px] font-semibold rounded-full transition-all cursor-pointer whitespace-nowrap shrink-0 ${
                     financeFilter === filter
-                      ? 'bg-[var(--surface)] text-[var(--fg)] shadow-2xs border border-[var(--border-subtle)]'
-                      : 'text-[var(--fg-muted)] hover:text-[var(--fg)]'
+                      ? 'bg-[var(--surface)] text-[var(--fg)] shadow-[var(--shadow-xs)] border border-[var(--border)]'
+                      : 'text-[var(--fg-muted)] hover:text-[var(--fg)] border border-transparent'
                   }`}
                 >
                   {label}
@@ -275,34 +275,34 @@ export const DashboardFinanceSales: React.FC<DashboardFinanceSalesProps> = ({
         </div>
       </div>
 
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3.5 sm:gap-4 pb-4 border-b border-[var(--border-subtle)]">
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 pb-3.5 border-b border-[var(--border-subtle)]">
         <div className="min-w-0">
-          <span className="text-[11px] text-[var(--fg-muted)] block">Receitas</span>
+          <span className="text-[11px] font-medium text-[var(--fg-muted)] block truncate">Receitas</span>
           <AnimatedMetric
             value={financeStats.receita}
             prefix="R$ "
             decimals={2}
-            className="text-sm sm:text-base font-bold font-mono tabular-nums text-emerald-700 dark:text-emerald-400 block truncate"
+            className="text-sm sm:text-[15px] font-bold font-sans tabular-nums tracking-[-0.02em] text-emerald-700 dark:text-emerald-400 block truncate mt-0.5"
           />
         </div>
 
         <div className="min-w-0">
-          <span className="text-[11px] text-[var(--fg-muted)] block">Despesas</span>
+          <span className="text-[11px] font-medium text-[var(--fg-muted)] block truncate">Despesas</span>
           <AnimatedMetric
             value={financeStats.despesa}
             prefix="R$ "
             decimals={2}
-            className="text-sm sm:text-base font-bold font-mono tabular-nums text-rose-600 dark:text-rose-400 block truncate"
+            className="text-sm sm:text-[15px] font-bold font-sans tabular-nums tracking-[-0.02em] text-rose-600 dark:text-rose-400 block truncate mt-0.5"
           />
         </div>
 
         <div className="min-w-0">
-          <span className="text-[11px] text-[var(--fg-muted)] block">Saldo Período</span>
+          <span className="text-[11px] font-medium text-[var(--fg-muted)] block truncate">Saldo Período</span>
           <AnimatedMetric
             value={financeStats.saldo}
             prefix="R$ "
             decimals={2}
-            className={`text-sm sm:text-base font-bold font-mono tabular-nums block truncate ${
+            className={`text-sm sm:text-[15px] font-bold font-sans tabular-nums tracking-[-0.02em] block truncate mt-0.5 ${
               financeStats.saldo >= 0
                 ? 'text-[var(--fg)]'
                 : 'text-rose-600 dark:text-rose-400'
@@ -311,37 +311,37 @@ export const DashboardFinanceSales: React.FC<DashboardFinanceSalesProps> = ({
         </div>
 
         <div className="min-w-0">
-          <span className="text-[11px] text-[var(--fg-muted)] block">Pedidos</span>
+          <span className="text-[11px] font-medium text-[var(--fg-muted)] block truncate">Pedidos</span>
           <AnimatedMetric
             value={periodSalesSummary.count}
-            className="text-sm sm:text-base font-bold font-mono tabular-nums text-[var(--fg)] block"
+            className="text-sm sm:text-[15px] font-bold font-sans tabular-nums tracking-[-0.02em] text-[var(--fg)] block mt-0.5"
           />
         </div>
 
         <div className="min-w-0">
-          <span className="text-[11px] text-[var(--fg-muted)] block">Conversão</span>
+          <span className="text-[11px] font-medium text-[var(--fg-muted)] block truncate">Conversão</span>
           <AnimatedMetric
             value={quoteConversion}
             suffix="%"
-            className="text-sm sm:text-base font-bold font-mono tabular-nums text-[var(--primary)] block"
+            className="text-sm sm:text-[15px] font-bold font-sans tabular-nums tracking-[-0.02em] text-[var(--primary-ink)] block mt-0.5"
           />
         </div>
 
         <div className="min-w-0">
-          <span className="text-[11px] text-[var(--fg-muted)] block">Ticket Médio</span>
+          <span className="text-[11px] font-medium text-[var(--fg-muted)] block truncate">Ticket Médio</span>
           <AnimatedMetric
             value={Math.round(periodSalesSummary.averageTicket)}
             prefix="R$ "
             decimals={0}
-            className="text-sm sm:text-base font-bold font-mono tabular-nums text-[var(--fg)] block truncate"
+            className="text-sm sm:text-[15px] font-bold font-sans tabular-nums tracking-[-0.02em] text-[var(--fg)] block truncate mt-0.5"
           />
         </div>
       </div>
 
-      <div className="h-48 sm:h-56 w-full">
+      <div className="h-44 sm:h-52 w-full">
         <ResponsiveContainer width="100%" height="100%">
           {chartView === 'bars' ? (
-            <BarChart data={chartData} margin={{ top: 8, right: 8, left: -20, bottom: 0 }}>
+            <BarChart data={chartData} margin={{ top: 4, right: 8, left: -22, bottom: 0 }}>
               <CartesianGrid strokeDasharray="3 3" stroke="var(--border-subtle)" vertical={false} />
               <XAxis
                 dataKey="name"
@@ -352,34 +352,44 @@ export const DashboardFinanceSales: React.FC<DashboardFinanceSalesProps> = ({
               />
               <YAxis stroke="var(--fg-subtle)" fontSize={11} tickLine={false} axisLine={false} />
               <Tooltip contentStyle={tooltipStyle} />
-              <Legend verticalAlign="top" height={28} iconType="circle" iconSize={8} />
+              <Legend
+                verticalAlign="top"
+                height={28}
+                iconType="circle"
+                iconSize={8}
+                formatter={(value) => (
+                  <span style={{ color: 'var(--fg-secondary)', fontSize: '11.5px', fontWeight: 600 }}>
+                    {value}
+                  </span>
+                )}
+              />
               <Bar
                 name="Receitas"
                 dataKey="receitas"
                 fill={palette.primary}
-                radius={[8, 8, 4, 4]}
-                barSize={20}
+                radius={[6, 6, 3, 3]}
+                barSize={18}
                 animationDuration={650}
               />
               <Bar
                 name="Despesas"
                 dataKey="despesas"
-                fill={palette.accent}
-                radius={[8, 8, 4, 4]}
-                barSize={20}
+                fill="#E11D48"
+                radius={[6, 6, 3, 3]}
+                barSize={18}
                 animationDuration={650}
               />
             </BarChart>
           ) : (
-            <AreaChart data={chartData} margin={{ top: 8, right: 8, left: -20, bottom: 0 }}>
+            <AreaChart data={chartData} margin={{ top: 4, right: 8, left: -22, bottom: 0 }}>
               <defs>
                 <linearGradient id="colorReceitasRef" x1="0" y1="0" x2="0" y2="1">
                   <stop offset="5%" stopColor={palette.primary} stopOpacity={0.28} />
                   <stop offset="95%" stopColor={palette.primary} stopOpacity={0} />
                 </linearGradient>
                 <linearGradient id="colorDespesasRef" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="5%" stopColor={palette.accent} stopOpacity={0.22} />
-                  <stop offset="95%" stopColor={palette.accent} stopOpacity={0} />
+                  <stop offset="5%" stopColor="#E11D48" stopOpacity={0.2} />
+                  <stop offset="95%" stopColor="#E11D48" stopOpacity={0} />
                 </linearGradient>
               </defs>
               <CartesianGrid strokeDasharray="3 3" stroke="var(--border-subtle)" vertical={false} />
@@ -392,7 +402,17 @@ export const DashboardFinanceSales: React.FC<DashboardFinanceSalesProps> = ({
               />
               <YAxis stroke="var(--fg-subtle)" fontSize={11} tickLine={false} axisLine={false} />
               <Tooltip contentStyle={tooltipStyle} />
-              <Legend verticalAlign="top" height={28} iconType="circle" iconSize={8} />
+              <Legend
+                verticalAlign="top"
+                height={28}
+                iconType="circle"
+                iconSize={8}
+                formatter={(value) => (
+                  <span style={{ color: 'var(--fg-secondary)', fontSize: '11.5px', fontWeight: 600 }}>
+                    {value}
+                  </span>
+                )}
+              />
               <Area
                 type="monotone"
                 name="Receitas"
@@ -406,7 +426,7 @@ export const DashboardFinanceSales: React.FC<DashboardFinanceSalesProps> = ({
                 type="monotone"
                 name="Despesas"
                 dataKey="despesas"
-                stroke={palette.accent}
+                stroke="#E11D48"
                 fill="url(#colorDespesasRef)"
                 strokeWidth={2}
                 animationDuration={650}
@@ -416,13 +436,13 @@ export const DashboardFinanceSales: React.FC<DashboardFinanceSalesProps> = ({
         </ResponsiveContainer>
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-5 sm:gap-6 pt-3 border-t border-[var(--border-subtle)] text-xs">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 sm:gap-5 pt-3 border-t border-[var(--border-subtle)] text-xs">
         <div>
-          <h4 className="font-semibold text-[11px] text-[var(--fg-muted)] mb-2.5 flex items-center gap-1.5">
+          <h4 className="font-semibold text-[11px] text-[var(--fg-muted)] mb-2 flex items-center gap-1.5">
             <CheckCircle size={13} className="text-emerald-600 dark:text-emerald-400" />
             <span>Últimos Recebimentos</span>
           </h4>
-          <div className="space-y-2">
+          <div className="space-y-1.5">
             {latestReceipts.map((r) => (
               <div
                 key={r.id}
@@ -431,7 +451,7 @@ export const DashboardFinanceSales: React.FC<DashboardFinanceSalesProps> = ({
                 <span className="text-[var(--fg-secondary)] truncate flex-1 min-w-0 font-medium">
                   {r.contactName}
                 </span>
-                <span className="font-mono tabular-nums font-semibold text-emerald-700 dark:text-emerald-400 shrink-0">
+                <span className="font-sans tabular-nums font-semibold text-emerald-700 dark:text-emerald-400 shrink-0">
                   +R$ {r.value.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
                 </span>
               </div>
@@ -445,11 +465,11 @@ export const DashboardFinanceSales: React.FC<DashboardFinanceSalesProps> = ({
         </div>
 
         <div>
-          <h4 className="font-semibold text-[11px] text-[var(--fg-muted)] mb-2.5 flex items-center gap-1.5">
+          <h4 className="font-semibold text-[11px] text-[var(--fg-muted)] mb-2 flex items-center gap-1.5">
             <Clock size={13} className="text-rose-500 dark:text-rose-400" />
             <span>Últimos Pagamentos</span>
           </h4>
-          <div className="space-y-2">
+          <div className="space-y-1.5">
             {latestPayments.map((p) => (
               <div
                 key={p.id}
@@ -458,7 +478,7 @@ export const DashboardFinanceSales: React.FC<DashboardFinanceSalesProps> = ({
                 <span className="text-[var(--fg-secondary)] truncate flex-1 min-w-0 font-medium">
                   {p.notes || p.contactName}
                 </span>
-                <span className="font-mono tabular-nums font-semibold text-rose-600 dark:text-rose-400 shrink-0">
+                <span className="font-sans tabular-nums font-semibold text-rose-600 dark:text-rose-400 shrink-0">
                   -R$ {p.value.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
                 </span>
               </div>

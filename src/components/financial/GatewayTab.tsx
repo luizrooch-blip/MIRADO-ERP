@@ -279,7 +279,7 @@ export const GatewayTab: React.FC<GatewayTabProps> = ({ initialReceivableToCharg
       {/* KPI Stats */}
       <MotionReveal delay={0.05} className="grid grid-cols-1 md:grid-cols-3 gap-3 sm:gap-4">
         <Card hoverable padding="md">
-          <span className="text-[10px] font-bold uppercase tracking-wider text-[var(--fg-subtle)]">
+          <span className="text-[11px] font-bold uppercase tracking-wider text-[var(--fg-subtle)]">
             Total Liquidado via Gateway
           </span>
           <h4 className="text-2xl font-bold font-mono tabular-nums text-emerald-600 dark:text-emerald-400 mt-1">
@@ -294,7 +294,7 @@ export const GatewayTab: React.FC<GatewayTabProps> = ({ initialReceivableToCharg
         </Card>
 
         <Card hoverable padding="md">
-          <span className="text-[10px] font-bold uppercase tracking-wider text-[var(--fg-subtle)]">
+          <span className="text-[11px] font-bold uppercase tracking-wider text-[var(--fg-subtle)]">
             Cobranças Pendentes no Checkout
           </span>
           <h4 className="text-2xl font-bold font-mono tabular-nums text-amber-600 dark:text-amber-400 mt-1">
@@ -309,7 +309,7 @@ export const GatewayTab: React.FC<GatewayTabProps> = ({ initialReceivableToCharg
         </Card>
 
         <Card hoverable padding="md">
-          <span className="text-[10px] font-bold uppercase tracking-wider text-[var(--fg-subtle)]">
+          <span className="text-[11px] font-bold uppercase tracking-wider text-[var(--fg-subtle)]">
             Segurança & Idempotência
           </span>
           <h4 className="text-lg font-bold text-[var(--fg)] mt-1 flex items-center gap-1.5">
@@ -401,7 +401,7 @@ export const GatewayTab: React.FC<GatewayTabProps> = ({ initialReceivableToCharg
 
                 <div className="flex flex-wrap items-center justify-between gap-2 pt-2.5 border-t border-[var(--border-subtle)]">
                   <div>
-                    <span className="text-[10px] text-[var(--fg-subtle)] block uppercase">Valor</span>
+                    <span className="text-[11px] text-[var(--fg-subtle)] block uppercase">Valor</span>
                     <span className="font-mono font-bold text-base text-[var(--fg)] tabular-nums">
                       R$ {charge.amount.toFixed(2)}
                     </span>
@@ -457,7 +457,7 @@ export const GatewayTab: React.FC<GatewayTabProps> = ({ initialReceivableToCharg
         <div className="hidden md:block overflow-x-auto">
           <table className="w-full text-left border-collapse">
             <thead>
-              <tr className="border-b border-[var(--border)] bg-[var(--table-header)] text-[10px] font-bold uppercase tracking-wider text-[var(--fg-muted)]">
+              <tr className="border-b border-[var(--border)] bg-[var(--table-header)] text-[11px] font-bold uppercase tracking-wider text-[var(--fg-muted)]">
                 <th className="py-3 px-4">ID & Data</th>
                 <th className="py-3 px-4">Cliente / Documento</th>
                 <th className="py-3 px-4">Método</th>
@@ -479,14 +479,14 @@ export const GatewayTab: React.FC<GatewayTabProps> = ({ initialReceivableToCharg
                   <tr key={charge.id} className="hover:bg-[var(--table-hover)] transition-colors">
                     <td className="py-3.5 px-4 font-mono text-[11px]">
                       <div className="font-bold text-[var(--fg)]">#{charge.id}</div>
-                      <div className="text-[var(--fg-subtle)] text-[10px]">
+                      <div className="text-[var(--fg-subtle)] text-[11px]">
                         {new Date(charge.createdAt).toLocaleString('pt-BR')}
                       </div>
                     </td>
                     <td className="py-3.5 px-4">
                       <div className="font-medium text-[var(--fg)]">{charge.customerName}</div>
                       {charge.customerDocument && (
-                        <div className="font-mono text-[10px] text-[var(--fg-subtle)]">{charge.customerDocument}</div>
+                        <div className="font-mono text-[11px] text-[var(--fg-subtle)]">{charge.customerDocument}</div>
                       )}
                     </td>
                     <td className="py-3.5 px-4">
@@ -511,7 +511,7 @@ export const GatewayTab: React.FC<GatewayTabProps> = ({ initialReceivableToCharg
                       R$ {charge.amount.toFixed(2)}
                     </td>
                     <td className="py-3.5 px-4 text-center">{renderStatusBadge(charge.status)}</td>
-                    <td className="py-3.5 px-4 text-center font-mono text-[10px] text-[var(--fg-muted)]">
+                    <td className="py-3.5 px-4 text-center font-mono text-[11px] text-[var(--fg-muted)]">
                       {charge.idempotencyKey ? (
                         <span
                           title={charge.idempotencyKey}
@@ -624,7 +624,7 @@ export const GatewayTab: React.FC<GatewayTabProps> = ({ initialReceivableToCharg
 
               {createdChargeResult.pixCopyPaste && (
                 <div className="space-y-2 text-left">
-                  <label className="text-[10px] font-bold uppercase text-[var(--fg-subtle)] tracking-wider">
+                  <label className="text-[11px] font-bold uppercase text-[var(--fg-subtle)] tracking-wider">
                     PIX Copia e Cola:
                   </label>
                   <div className="flex items-center gap-2">

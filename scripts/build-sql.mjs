@@ -3,6 +3,10 @@ import fs from 'node:fs';
 const p1 = fs.readFileSync('supabase/migrations/001_initial_schema.sql', 'utf8');
 const p2 = fs.readFileSync('supabase/migrations/002_rls_policies.sql', 'utf8');
 const p3 = fs.readFileSync('supabase/migrations/003_mirado_upgrades.sql', 'utf8');
+const p4 = fs.readFileSync('supabase/migrations/004_patch_profiles.sql', 'utf8');
+const p5 = fs.readFileSync('supabase/migrations/005_studio_upgrades.sql', 'utf8');
+const p6 = fs.readFileSync('supabase/migrations/006_mirada_master_evolution.sql', 'utf8');
+const p7 = fs.readFileSync('supabase/migrations/007_security_hardening.sql', 'utf8');
 
 const guardProfiles = `
 -- Garantia de compatibilidade caso public.profiles já existisse com outro schema
@@ -48,9 +52,9 @@ const p2Final = p2.replace(
 
 const header = `-- =============================================================================
 -- MIRADO — ERP & Ateliê Católico (Setup Consolidado Idempotente)
--- Inclui: 001_initial_schema.sql + 002_rls_policies.sql + 003_mirado_upgrades.sql
+-- Inclui: 001 a 007 (schema inicial, RLS, upgrades, profiles, Studio 2D, RBAC e hardening)
 -- Seguro para rodar mesmo se alguma tabela já existir parcialmente no banco.
 -- =============================================================================\n\n`;
 
-fs.writeFileSync('supabase/MIRADO_SETUP_COMPLETO.sql', header + [p1Final, p2Final, p3].join('\n\n'), 'utf8');
-console.log('OK - supabase/MIRADO_SETUP_COMPLETO.sql rebuilt cleanly (UTF-8, idempotent)');
+fs.writeFileSync('supabase/MIRADO_SETUP_COMPLETO.sql', header + [p1Final, p2Final, p3, p4, p5, p6, p7].join('\n\n'), 'utf8');
+console.log('OK - supabase/MIRADO_SETUP_COMPLETO.sql rebuilt cleanly (001..007, UTF-8, idempotent)');

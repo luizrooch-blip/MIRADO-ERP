@@ -1,0 +1,3 @@
+{
+  "/api/ocr/receipt/route": "app/api/ocr/receipt/route.js"
+}

@@ -4,51 +4,38 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   AlertTriangle,
   ArrowRight,
-  Bookmark,
-  Box,
+  Camera,
   Check,
-  CheckCircle2,
-  Copy,
-  ExternalLink,
-  FolderHeart,
-  Layers,
-  LogOut,
-  Package,
+  ImagePlus,
   RefreshCw,
   Search,
   Sparkles,
   Trash2,
-  User,
-  Wand2,
 } from 'lucide-react';
 import type {
   RosaryTemplate,
   StudioAtelierPublicInfo,
   StudioCatalogMaterial,
-  StudioClientAccount,
   StudioComponentRole,
-  StudioCreation,
+  StudioConstructionMode,
   StudioPersonalization,
   StudioRosarySlots,
   StudioRulesConfig,
 } from '../../types/studio';
 import type { InventoryItem } from '../../types/erp';
 import {
+  buildStudioCatalogMaterial,
   calculateCreationBom,
   DEFAULT_ROSARY_TEMPLATES,
   DEFAULT_STUDIO_RULES,
+  DEMO_SHOWCASE_MATERIALS,
 } from '../../lib/studio/catalogHelpers';
-import * as THREE from 'three';
 import { processInventoryImage, resolveCorsSafeImageUrl } from '../../lib/studio/imageProcessor';
-import { disposeObject3D } from '../../lib/studio/rosary3dGeometry';
+import { CircularPhotoEditorModal } from './CircularPhotoEditorModal';
 import {
-  exportRosaryGlbFromConfig,
-  exportRosaryStandaloneHtmlFromConfig,
-} from '../../lib/studio/threejsExporter';
-import { PhotoTo3DModal, type PhotoTo3DTargetRole } from './PhotoTo3DModal';
-import { Rosary3DViewport, type Rosary3DViewportHandle } from './Rosary3DViewport';
-import { RosaryVisualAssembler } from './RosaryVisualAssembler';
-import { StudioClientAuthModal } from './StudioClientAuthModal';
+  RosaryVisualAssembler,
+  type RosaryVisualAssemblerHandle,
+} from './RosaryVisualAssembler';
 import { StudioShowcaseView } from './StudioShowcaseView';
 
 const ROLE_TABS: Array<{ id: StudioComponentRole; label: string; shortLabel: string }> = [
@@ -61,8 +48,15 @@ const ROLE_TABS: Array<{ id: StudioComponentRole; label: string; shortLabel: str
   { id: 'embalagem', label: 'Embalagens', shortLabel: 'Embalagens' },
 ];
 
-const CLIENT_TOKEN_KEY = 'as_studio_client_jwt';
-const CLIENT_PROFILE_KEY = 'as_studio_client_profile';
+const ROLE_LABELS: Record<string, string> = {
+  ave_maria: 'Ave-Maria',
+  pai_nosso: 'Pai-Nosso',
+  entremeio: 'Entremeio',
+  crucifixo: 'Crucifixo',
+  separador: 'Separador',
+  fio_corrente: 'Fio / Corrente',
+  embalagem: 'Embalagem',
+};
 
 function pickFirstByRole(
   list: StudioCatalogMaterial[],
@@ -75,21 +69,21 @@ function pickFirstByRole(
 
 export function StudioVirtualApp({
   initialTenantId = 'tenant_atelie_sagrado',
-  initialShareSlug = '',
 }: {
   initialTenantId?: string;
   initialShareSlug?: string;
 }) {
-  const viewportRef = useRef<Rosary3DViewportHandle | null>(null);
+  const assembler2dRef = useRef<RosaryVisualAssemblerHandle | null>(null);
+  const draftStorageKey = `mirado_studio2d:draft:${initialTenantId}`;
 
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
   const [atelier, setAtelier] = useState<StudioAtelierPublicInfo>({
     tenantId: initialTenantId,
-    companyName: 'Ateliê Sagrado',
+    companyName: 'MIRADA Ateliê',
     logo: '📿',
-    slogan: 'Arte Sacra & Terços Artesanais Sob Medida',
-    primaryColor: '#D4A039',
+    slogan: 'Personalização Artesanal 2D',
+    primaryColor: '#2D5BE3',
     phone: '',
     whatsapp: '',
     email: '',
@@ -100,65 +94,28 @@ export function StudioVirtualApp({
   const [rawMaterials, setRawMaterials] = useState<StudioCatalogMaterial[]>([]);
   const [processedCutouts, setProcessedCutouts] = useState<Record<string, string>>({});
 
-  // Studio Client Authentication (isolated from ERP internal users)
-  const [client, setClient] = useState<StudioClientAccount | null>(null);
-  const [clientToken, setClientToken] = useState<string | null>(null);
-  const [authModalOpen, setAuthModalOpen] = useState(false);
-  const [myCreations, setMyCreations] = useState<StudioCreation[]>([]);
-  const [showCreationsDrawer, setShowCreationsDrawer] = useState(false);
-
-  // Assembler state
+  // Editor state (exclusively 2D, no login required, no public prices)
   const [selectedTemplateId, setSelectedTemplateId] = useState<string>(DEFAULT_ROSARY_TEMPLATES[0].id);
   const [slots, setSlots] = useState<StudioRosarySlots>({});
-  const [creationName, setCreationName] = useState('Meu Terço Exclusivo');
+  const [creationName, setCreationName] = useState('Minha Personalização');
   const [personalization, setPersonalization] = useState<StudioPersonalization>({
     engravingText: '',
     occasion: '',
     dedicationNote: '',
   });
-  const [viewMode, setViewMode] = useState<'3d' | '2d'>('3d');
   const [activeRoleTab, setActiveRoleTab] = useState<StudioComponentRole>('ave_maria');
   const [selectedSlotKey, setSelectedSlotKey] = useState<string | null>('ave_maria');
   const [catalogSearch, setCatalogSearch] = useState('');
+  const [draftRestored, setDraftRestored] = useState(false);
 
-  // Showcase & Save state
-  const [screenMode, setScreenMode] = useState<'studio' | 'showcase'>('studio');
-  const [savedCreation, setSavedCreation] = useState<StudioCreation | null>(null);
+  // Client optional photo (circular crop & lighting adjustment preserving original)
+  const [clientPhotoOriginalUrl, setClientPhotoOriginalUrl] = useState<string>('');
+  const [clientPhotoProcessedUrl, setClientPhotoProcessedUrl] = useState<string>('');
+  const [photoModalOpen, setPhotoModalOpen] = useState(false);
+
+  // Proposal Review screen state
+  const [screenMode, setScreenMode] = useState<'editor' | 'review'>('editor');
   const [snapshotUrl, setSnapshotUrl] = useState('');
-  const [saving, setSaving] = useState(false);
-  const [feedbackBanner, setFeedbackBanner] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
-  const [copiedSlug, setCopiedSlug] = useState(false);
-
-  // Photo -> 3D GLB custom component state
-  const [photo3dModalOpen, setPhoto3dModalOpen] = useState(false);
-  const [photo3dDefaultRole, setPhoto3dDefaultRole] = useState<PhotoTo3DTargetRole>('crucifixo');
-  const [customGlbGroups, setCustomGlbGroups] = useState<
-    Partial<Record<PhotoTo3DTargetRole, THREE.Group | null>>
-  >({});
-  const customGlbGroupsRef = useRef(customGlbGroups);
-  customGlbGroupsRef.current = customGlbGroups;
-
-  useEffect(() => {
-    return () => {
-      Object.values(customGlbGroupsRef.current).forEach((grp) => {
-        if (grp) disposeObject3D(grp);
-      });
-    };
-  }, []);
-
-  // Restore studio client session
-  useEffect(() => {
-    try {
-      const tok = window.localStorage.getItem(CLIENT_TOKEN_KEY);
-      const prof = window.localStorage.getItem(CLIENT_PROFILE_KEY);
-      if (tok && prof) {
-        setClientToken(tok);
-        setClient(JSON.parse(prof));
-      }
-    } catch {
-      // ignore
-    }
-  }, []);
 
   const fetchCatalog = useCallback(async () => {
     setLoading(true);
@@ -173,25 +130,77 @@ export function StudioVirtualApp({
         return;
       }
       setAtelier(data.atelier);
-      setRules(data.rules || DEFAULT_STUDIO_RULES);
+      setRules({ ...(data.rules || DEFAULT_STUDIO_RULES), showPrices: false });
       const loadedTemplates: RosaryTemplate[] =
         Array.isArray(data.templates) && data.templates.length > 0
           ? data.templates
           : DEFAULT_ROSARY_TEMPLATES;
       setTemplates(loadedTemplates);
-      const mats: StudioCatalogMaterial[] = Array.isArray(data.materials) ? data.materials : [];
+
+      let mats: StudioCatalogMaterial[] = Array.isArray(data.materials) ? data.materials : [];
+      if (mats.length === 0 && typeof window !== 'undefined') {
+        try {
+          const rawLocal = window.localStorage.getItem('as_inventory');
+          if (rawLocal) {
+            const parsed = JSON.parse(rawLocal) as InventoryItem[];
+            const activeLocal = Array.isArray(parsed)
+              ? parsed.filter(
+                  (item) =>
+                    item &&
+                    item.isDeleted !== true &&
+                    item.status !== 'inactive' &&
+                    (!item.tenantId || item.tenantId === initialTenantId)
+                )
+              : [];
+            if (activeLocal.length > 0) {
+              mats = activeLocal.map((item) =>
+                buildStudioCatalogMaterial(
+                  item,
+                  undefined,
+                  Math.max(0, Number(item.quantity ?? 0)),
+                  { ...(data.rules || DEFAULT_STUDIO_RULES), showPrices: false },
+                  {}
+                )
+              );
+            }
+          }
+        } catch {
+          // ignore
+        }
+      }
+      if (mats.length === 0) {
+        mats = DEMO_SHOWCASE_MATERIALS.map((m) => ({ ...m, estimatedUnitPrice: undefined }));
+      }
       setRawMaterials(mats);
 
-      // Initialize default slots from real catalog materials
+      // Restore unfinished draft
+      let restored: { templateId?: string; slots?: StudioRosarySlots; creationName?: string; personalization?: StudioPersonalization } | null = null;
+      if (typeof window !== 'undefined') {
+        try {
+          const raw = window.localStorage.getItem(draftStorageKey);
+          if (raw) {
+            const parsed = JSON.parse(raw);
+            if (parsed && typeof parsed === 'object' && parsed.slots) restored = parsed;
+          }
+        } catch {
+          // ignore
+        }
+      }
+      if (restored?.creationName) setCreationName(restored.creationName);
+      if (restored?.personalization) setPersonalization(restored.personalization);
+
       setSlots((prev) => {
         if (prev.aveMaria?.materialId || prev.crucifixo?.materialId) return prev;
+        if (restored?.slots) {
+          setDraftRestored(true);
+          return restored.slots;
+        }
         const ave = pickFirstByRole(mats, 'ave_maria');
         const pai = pickFirstByRole(mats, 'pai_nosso') || ave;
         const ent = pickFirstByRole(mats, 'entremeio');
         const cruz = pickFirstByRole(mats, 'crucifixo');
         const sep = pickFirstByRole(mats, 'separador');
         const fio = pickFirstByRole(mats, 'fio_corrente');
-        const emb = pickFirstByRole(mats, 'embalagem');
         return {
           aveMaria: ave ? { materialId: ave.id, scale: 1 } : undefined,
           paiNosso: pai ? { materialId: pai.id, scale: 1 } : undefined,
@@ -199,83 +208,45 @@ export function StudioVirtualApp({
           crucifixo: cruz ? { materialId: cruz.id, scale: 1 } : undefined,
           separador: sep ? { materialId: sep.id, scale: 1 } : null,
           fioCorrente: fio ? { materialId: fio.id } : undefined,
-          embalagem: emb ? { materialId: emb.id } : null,
+          constructionMode: loadedTemplates[0]?.constructionMode || 'chain',
         };
       });
 
       if (loadedTemplates.length > 0) {
         setSelectedTemplateId((curr) =>
-          loadedTemplates.some((t) => t.id === curr) ? curr : loadedTemplates[0].id
+          restored?.templateId && loadedTemplates.some((t) => t.id === restored!.templateId)
+            ? restored.templateId!
+            : loadedTemplates.some((t) => t.id === curr)
+            ? curr
+            : loadedTemplates[0].id
         );
       }
     } catch {
-      setLoadError('Erro de conexão ao consultar o estoque do ateliê.');
+      setLoadError('Erro de conexão ao consultar o catálogo do ateliê.');
     } finally {
       setLoading(false);
     }
-  }, [initialTenantId]);
+  }, [initialTenantId, draftStorageKey]);
 
   useEffect(() => {
     fetchCatalog();
   }, [fetchCatalog]);
 
-  // If ?share=<slug> was passed, load shared creation directly into Vitrine
+  // Persist draft locally (no reservation, no stock deduction)
   useEffect(() => {
-    if (!initialShareSlug) return;
-    let cancelled = false;
-    (async () => {
-      try {
-        const res = await fetch(`/api/studio/creations?share=${encodeURIComponent(initialShareSlug)}`);
-        if (!res.ok) return;
-        const data = await res.json();
-        if (!cancelled && data.creation) {
-          const cr: StudioCreation = data.creation;
-          setSavedCreation(cr);
-          setCreationName(cr.name);
-          setSelectedTemplateId(cr.templateId);
-          setSlots(cr.slots || {});
-          setPersonalization(cr.personalization || {});
-          setSnapshotUrl(cr.previewImageUrl || '');
-          setScreenMode('showcase');
-        }
-      } catch {
-        // ignore
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [initialShareSlug]);
-
-  // Load client creations when signed in
-  const fetchMyCreations = useCallback(async (tok: string) => {
+    if (loading || typeof window === 'undefined') return;
+    if (!slots.aveMaria?.materialId && !slots.crucifixo?.materialId) return;
     try {
-      const res = await fetch('/api/studio/creations', {
-        headers: { Authorization: `Bearer ${tok}` },
-      });
-      if (res.ok) {
-        const data = await res.json();
-        setMyCreations(Array.isArray(data.creations) ? data.creations : []);
-      } else if (res.status === 401) {
-        setClient(null);
-        setClientToken(null);
-        window.localStorage.removeItem(CLIENT_TOKEN_KEY);
-        window.localStorage.removeItem(CLIENT_PROFILE_KEY);
-      }
+      window.localStorage.setItem(
+        draftStorageKey,
+        JSON.stringify({ templateId: selectedTemplateId, slots, creationName, personalization })
+      );
     } catch {
       // ignore
     }
-  }, []);
+  }, [loading, draftStorageKey, selectedTemplateId, slots, creationName, personalization]);
 
-  useEffect(() => {
-    if (clientToken) {
-      fetchMyCreations(clientToken);
-    } else {
-      setMyCreations([]);
-    }
-  }, [clientToken, fetchMyCreations]);
-
-  // On-demand cutout extraction for real inventory images without server-cached cutouts
+  // Generate proportional circular bead previews automatically for real photos without saved cutout
   useEffect(() => {
     let cancelled = false;
     const pending = rawMaterials.filter(
@@ -283,20 +254,24 @@ export function StudioVirtualApp({
     );
     if (pending.length === 0) return;
 
-    const run = async () => {
+    (async () => {
       for (const mat of pending.slice(0, 12)) {
         if (cancelled) break;
+        const isBead = mat.role === 'ave_maria' || mat.role === 'pai_nosso';
         try {
-          const processed = await processInventoryImage(mat.imageUrl, { maxSize: 320 });
+          const processed = await processInventoryImage(mat.imageUrl, {
+            maxSize: isBead ? 192 : 320,
+            circularForBead: isBead,
+          });
           if (!cancelled && processed.cutoutDataUrl) {
             setProcessedCutouts((prev) => ({ ...prev, [mat.id]: processed.cutoutDataUrl }));
           }
         } catch {
-          // fallback cleanly to proxy image
+          // fallback cleanly
         }
       }
-    };
-    run();
+    })();
+
     return () => {
       cancelled = true;
     };
@@ -314,12 +289,19 @@ export function StudioVirtualApp({
     [templates, selectedTemplateId]
   );
 
-  // Instant local stock/weight map while server preview resolves (no fake price math)
-  const { localBom, inventoryAvailableMap } = useMemo(() => {
+  // Filter materials by model compatibility when allowedMaterialIds is configured
+  const compatibleMaterials = useMemo(() => {
+    if (!currentTemplate.allowedMaterialIds || currentTemplate.allowedMaterialIds.length === 0) {
+      return materials;
+    }
+    const allowed = new Set(currentTemplate.allowedMaterialIds);
+    return materials.filter((m) => allowed.has(m.id));
+  }, [materials, currentTemplate.allowedMaterialIds]);
+
+  const bomCalc = useMemo(() => {
     const invMap = new Map<string, InventoryItem>();
     const availMap = new Map<string, number>();
     const cfgMap: Record<string, any> = {};
-
     materials.forEach((m) => {
       availMap.set(m.id, m.availableStock);
       invMap.set(m.id, {
@@ -353,97 +335,36 @@ export function StudioVirtualApp({
         updatedAt: '',
       };
     });
-
-    const calc = calculateCreationBom(
+    return calculateCreationBom(
       currentTemplate,
       slots,
       invMap,
       availMap,
       cfgMap,
       { ...rules, showPrices: false },
-      {
-        defaultMarginPercent: rules.defaultMarginPercent,
-        laborHourlyRate: rules.defaultLaborHourlyRate,
-      }
+      {}
     );
-
-    return { localBom: calc, inventoryAvailableMap: availMap };
   }, [materials, currentTemplate, slots, rules]);
-
-  const [serverPreview, setServerPreview] = useState<{
-    bom: typeof localBom.bom;
-    estimatedPrice?: number;
-    estimatedWeightG: number;
-    allStockSufficient: boolean;
-    missingMaterials: typeof localBom.missingMaterials;
-    compositionDescription: string;
-  } | null>(null);
-
-  useEffect(() => {
-    if (!atelier.tenantId || materials.length === 0) {
-      setServerPreview(null);
-      return;
-    }
-    const controller = new AbortController();
-    const timer = window.setTimeout(async () => {
-      try {
-        const res = await fetch('/api/studio/preview', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          signal: controller.signal,
-          body: JSON.stringify({
-            tenantId: atelier.tenantId,
-            templateId: currentTemplate.id,
-            slots,
-          }),
-        });
-        if (res.ok) {
-          const data = await res.json();
-          setServerPreview(data);
-        }
-      } catch {
-        // Ignore abort / transient preview errors
-      }
-    }, 180);
-    return () => {
-      window.clearTimeout(timer);
-      controller.abort();
-    };
-  }, [atelier.tenantId, currentTemplate.id, slots, materials.length]);
-
-  const bomCalc = serverPreview || localBom;
 
   const handleAssignMaterialToSlot = useCallback(
     (slotKey: string, role: StudioComponentRole, materialId: string) => {
       setSlots((prev) => {
         const next: StudioRosarySlots = {
           ...prev,
-          decadeOverrides: { ...(prev.decadeOverrides || {}) },
           customBeadOverrides: { ...(prev.customBeadOverrides || {}) },
         };
-
-        if (slotKey === 'crucifixo' || role === 'crucifixo') {
-          next.crucifixo = { ...(prev.crucifixo || {}), materialId };
-        } else if (slotKey === 'entremeio' || role === 'entremeio') {
-          next.entremeio = { ...(prev.entremeio || {}), materialId };
-        } else if (slotKey === 'separador' || role === 'separador') {
-          next.separador = { ...(prev.separador || {}), materialId };
-        } else if (slotKey === 'fio_corrente' || role === 'fio_corrente') {
-          next.fioCorrente = { ...(prev.fioCorrente || {}), materialId };
-        } else if (slotKey === 'embalagem' || role === 'embalagem') {
-          next.embalagem = { ...(prev.embalagem || {}), materialId };
-        } else if (slotKey === 'ave_maria') {
-          next.aveMaria = { ...(prev.aveMaria || {}), materialId };
-        } else if (slotKey === 'pai_nosso') {
-          next.paiNosso = { ...(prev.paiNosso || {}), materialId };
-        } else if (slotKey.startsWith('decade-') || slotKey.startsWith('stem-')) {
+        if (slotKey === 'crucifixo' || role === 'crucifixo') next.crucifixo = { materialId };
+        else if (slotKey === 'entremeio' || role === 'entremeio') next.entremeio = { materialId };
+        else if (slotKey === 'separador' || role === 'separador') next.separador = { materialId };
+        else if (slotKey === 'fio_corrente' || role === 'fio_corrente') next.fioCorrente = { materialId };
+        else if (slotKey === 'embalagem' || role === 'embalagem') next.embalagem = { materialId };
+        else if (slotKey === 'ave_maria') next.aveMaria = { materialId };
+        else if (slotKey === 'pai_nosso') next.paiNosso = { materialId };
+        else if (slotKey.startsWith('decade-') || slotKey.startsWith('stem-')) {
           if (rules.allowPerDecadeCustomization) {
             next.customBeadOverrides![slotKey] = materialId;
-          } else if (role === 'pai_nosso') {
-            next.paiNosso = { ...(prev.paiNosso || {}), materialId };
-          } else {
-            next.aveMaria = { ...(prev.aveMaria || {}), materialId };
-          }
+          } else if (role === 'pai_nosso') next.paiNosso = { materialId };
+          else next.aveMaria = { materialId };
         }
         return next;
       });
@@ -451,146 +372,45 @@ export function StudioVirtualApp({
     [rules.allowPerDecadeCustomization]
   );
 
-  const handleApplyMaterialQuick = (mat: StudioCatalogMaterial) => {
-    // If user currently selected an individual bead slot of matching role, apply there; otherwise apply to the role's primary slot
-    const targetKey =
-      selectedSlotKey &&
-      ((selectedSlotKey.includes('-ave-') && mat.role === 'ave_maria') ||
-        ((selectedSlotKey.endsWith('-pai') || selectedSlotKey.startsWith('stem-pai')) &&
-          mat.role === 'pai_nosso'))
-        ? selectedSlotKey
-        : mat.role;
-    handleAssignMaterialToSlot(targetKey, mat.role, mat.id);
-    setSelectedSlotKey(targetKey);
-  };
-
-  const handleSelectSlot = useCallback((slotKey: string, role: string) => {
+  const handleSelectSlot = useCallback((slotKey: string, role: StudioComponentRole) => {
     setSelectedSlotKey(slotKey);
-    const validRoles: StudioComponentRole[] = [
-      'ave_maria',
-      'pai_nosso',
-      'entremeio',
-      'crucifixo',
-      'separador',
-      'fio_corrente',
-      'embalagem',
-    ];
-    if (validRoles.includes(role as StudioComponentRole)) {
-      setActiveRoleTab(role as StudioComponentRole);
-    }
+    setActiveRoleTab(role);
   }, []);
 
-  const handleSaveCreation = async (openShowcaseAfter = false) => {
-    setFeedbackBanner(null);
-    if (rules.requireLoginToSave && !clientToken) {
-      setAuthModalOpen(true);
-      return;
-    }
-
-    const captured = viewportRef.current?.captureSnapshot() || snapshotUrl || '';
-    if (captured) setSnapshotUrl(captured);
-
-    setSaving(true);
-    try {
-      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-      if (clientToken) headers.Authorization = `Bearer ${clientToken}`;
-
-      const res = await fetch('/api/studio/creations', {
-        method: 'POST',
-        headers,
-        body: JSON.stringify({
-          tenantId: atelier.tenantId,
-          name: creationName.trim() || 'Meu Terço Exclusivo',
-          templateId: currentTemplate.id,
-          slots,
-          personalization,
-          previewImageUrl: captured,
-        }),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        if (res.status === 401) {
-          setAuthModalOpen(true);
-          return;
-        }
-        setFeedbackBanner({
-          type: 'error',
-          text: data.message || 'Não foi possível salvar a criação.',
-        });
-        return;
+  const handleClientPhotoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (file.size > 4 * 1024 * 1024) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === 'string') {
+        setClientPhotoOriginalUrl(reader.result);
+        setPhotoModalOpen(true);
       }
-      setSavedCreation(data.creation);
-      if (clientToken) {
-        fetchMyCreations(clientToken);
-      }
-      if (openShowcaseAfter) {
-        setScreenMode('showcase');
-      } else {
-        setFeedbackBanner({
-          type: 'success',
-          text: 'Criação salva! Nenhum insumo foi consumido do estoque.',
-        });
-      }
-    } catch {
-      setFeedbackBanner({
-        type: 'error',
-        text: 'Erro de conexão ao salvar sua criação.',
-      });
-    } finally {
-      setSaving(false);
-    }
+    };
+    reader.readAsDataURL(file);
+    e.target.value = '';
   };
 
-  const handleOpenShowcase = async () => {
-    const captured = viewportRef.current?.captureSnapshot() || '';
-    if (captured) setSnapshotUrl(captured);
-
-    if (!rules.requireLoginToSave || clientToken) {
-      await handleSaveCreation(true);
-    } else {
-      setScreenMode('showcase');
-    }
-  };
-
-  const handleDeleteCreation = async (id: string) => {
-    if (!clientToken) return;
-    try {
-      const res = await fetch(`/api/studio/creations/${id}`, {
-        method: 'DELETE',
-        headers: { Authorization: `Bearer ${clientToken}` },
-      });
-      if (res.ok) {
-        setMyCreations((prev) => prev.filter((c) => c.id !== id));
-      }
-    } catch {
-      // ignore
-    }
-  };
-
-  const handleLoadCreation = (cr: StudioCreation) => {
-    setCreationName(cr.name);
-    setSelectedTemplateId(cr.templateId);
-    setSlots(cr.slots || {});
-    setPersonalization(cr.personalization || {});
-    setSavedCreation(cr);
-    setSnapshotUrl(cr.previewImageUrl || '');
-    setShowCreationsDrawer(false);
-    setScreenMode('studio');
+  const handleGoToReview = () => {
+    const snap = assembler2dRef.current?.captureSnapshot() || '';
+    if (snap) setSnapshotUrl(snap);
+    setScreenMode('review');
   };
 
   const filteredRoleMaterials = useMemo(() => {
     const q = catalogSearch.trim().toLowerCase();
-    return materials.filter((m) => {
+    return compatibleMaterials.filter((m) => {
       if (m.role !== activeRoleTab) return false;
+      if (m.availableStock <= 0) return false;
       if (!q) return true;
       return (
         m.displayName.toLowerCase().includes(q) ||
         m.colorName.toLowerCase().includes(q) ||
-        m.materialType.toLowerCase().includes(q) ||
-        m.code.toLowerCase().includes(q)
+        m.materialType.toLowerCase().includes(q)
       );
     });
-  }, [materials, activeRoleTab, catalogSearch]);
+  }, [compatibleMaterials, activeRoleTab, catalogSearch]);
 
   const activeAssignedId = useMemo(() => {
     if (!selectedSlotKey) return undefined;
@@ -601,37 +421,26 @@ export function StudioVirtualApp({
     if (selectedSlotKey === 'embalagem') return slots.embalagem?.materialId;
     if (selectedSlotKey === 'ave_maria') return slots.aveMaria?.materialId;
     if (selectedSlotKey === 'pai_nosso') return slots.paiNosso?.materialId;
-    if (slots.customBeadOverrides?.[selectedSlotKey]) {
-      return slots.customBeadOverrides[selectedSlotKey];
-    }
-    if (selectedSlotKey.endsWith('-pai') || selectedSlotKey.startsWith('stem-pai')) {
-      return slots.paiNosso?.materialId;
-    }
-    return slots.aveMaria?.materialId;
+    return slots.customBeadOverrides?.[selectedSlotKey] || slots.aveMaria?.materialId;
   }, [selectedSlotKey, slots]);
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-[#FAF7F2] flex flex-col items-center justify-center p-6 text-center space-y-3">
-        <div className="w-10 h-10 rounded-full border-4 border-[#D4A039] border-t-transparent animate-spin" />
-        <p className="font-serif text-lg font-semibold text-[#2A2420]">
-          Preparando o Studio Virtual...
-        </p>
-        <p className="text-xs text-[#6B6258]">
-          Consultando catálogo e saldos reais no ateliê
-        </p>
+      <div className="min-h-screen bg-[#F8F9FB] flex flex-col items-center justify-center p-6 space-y-3 font-sans">
+        <div className="w-10 h-10 rounded-full border-4 border-[var(--primary)] border-t-transparent animate-spin" />
+        <p className="text-base font-semibold text-[#14161F]">Preparando Studio 2D…</p>
       </div>
     );
   }
 
   if (!rules.enabled) {
     return (
-      <div className="min-h-screen bg-[#FAF7F2] flex items-center justify-center p-6">
-        <div className="max-w-md w-full rounded-2xl bg-white border border-[#E6DFD3] p-8 text-center space-y-4 shadow-sm">
-          <Sparkles className="w-10 h-10 text-[#D4A039] mx-auto" />
-          <h1 className="font-serif text-2xl font-bold text-[#2A2420]">{atelier.companyName}</h1>
-          <p className="text-sm text-[#6B6258]">
-            O Studio Virtual está temporariamente em manutenção pela equipe do ateliê.
+      <div className="min-h-screen bg-[#F8F9FB] flex items-center justify-center p-6 font-sans">
+        <div className="max-w-md w-full rounded-[22px] bg-white border border-[#E4E7EC] p-8 text-center space-y-3">
+          <Sparkles className="w-9 h-9 text-[var(--primary)] mx-auto" />
+          <h1 className="text-xl font-bold text-[#14161F]">{atelier.companyName}</h1>
+          <p className="text-sm text-[#667085]">
+            O Studio de Personalização está temporariamente em manutenção.
           </p>
         </div>
       </div>
@@ -639,542 +448,89 @@ export function StudioVirtualApp({
   }
 
   return (
-    <div className="min-h-screen bg-[#FAF7F2] text-[#2A2420] flex flex-col">
-      {/* Top Studio Header */}
-      <header className="sticky top-0 z-30 bg-white border-b border-[#E6DFD3] px-4 sm:px-6 py-3">
-        <div className="max-w-[1440px] mx-auto flex flex-wrap items-center justify-between gap-3">
+    <div className="min-h-screen bg-[#F8F9FB] text-[#14161F] flex flex-col font-sans">
+      <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-[#E4E7EC] px-4 sm:px-6 lg:px-8 h-16 flex items-center">
+        <div className="max-w-[1600px] w-full mx-auto flex items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
-            <div className="w-10 h-10 rounded-xl bg-[#FAF7F2] border border-[#E6DFD3] flex items-center justify-center text-xl shrink-0">
+            <div className="w-9 h-9 rounded-xl bg-[#F2F4F7] border border-[#E4E7EC] flex items-center justify-center text-lg shrink-0 overflow-hidden">
               {atelier.logo && (atelier.logo.startsWith('http') || atelier.logo.startsWith('data:')) ? (
-                <img src={atelier.logo} alt={atelier.companyName} className="w-8 h-8 object-contain rounded-lg" />
+                <img src={atelier.logo} alt={atelier.companyName} className="w-7 h-7 object-contain" />
               ) : (
                 <span>{atelier.logo || '📿'}</span>
               )}
             </div>
             <div className="min-w-0">
               <div className="flex items-center gap-2">
-                <span className="font-serif font-bold text-base sm:text-lg text-[#2A2420] truncate">
+                <span className="font-bold text-sm sm:text-[15px] tracking-tight truncate">
                   {atelier.companyName}
                 </span>
-                <span className="text-[11px] font-semibold uppercase tracking-wider text-[#B8862A] hidden sm:inline">
-                  · Studio Virtual
+                <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#667085] hidden sm:inline">
+                  · Studio 2D
                 </span>
               </div>
-              <p className="text-xs text-[#6B6258] truncate">{atelier.slogan}</p>
+              <p className="text-xs text-[#667085] truncate hidden sm:block">
+                Personalize seu produto e envie para avaliação
+              </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-2 flex-wrap">
-            {client ? (
-              <>
-                <button
-                  type="button"
-                  onClick={() => setShowCreationsDrawer((v) => !v)}
-                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#FAF7F2] border border-[#E6DFD3] text-xs font-semibold text-[#2A2420] hover:border-[#D4A039]"
-                >
-                  <FolderHeart className="w-3.5 h-3.5 text-[#B8862A]" />
-                  <span>Minhas Criações ({myCreations.length})</span>
-                </button>
-                <div className="hidden md:flex items-center gap-2 px-3 py-1.5 rounded-xl bg-[#FAF7F2] border border-[#E6DFD3] text-xs">
-                  <User className="w-3.5 h-3.5 text-[#B8862A]" />
-                  <span className="font-medium max-w-[140px] truncate">{client.name}</span>
-                  <button
-                    type="button"
-                    title="Sair da conta"
-                    onClick={() => {
-                      setClient(null);
-                      setClientToken(null);
-                      window.localStorage.removeItem(CLIENT_TOKEN_KEY);
-                      window.localStorage.removeItem(CLIENT_PROFILE_KEY);
-                    }}
-                    className="text-[#6B6258] hover:text-red-600 ml-1"
-                  >
-                    <LogOut className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-              </>
-            ) : (
-              <button
-                type="button"
-                onClick={() => setAuthModalOpen(true)}
-                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white border border-[#E6DFD3] text-xs font-semibold text-[#2A2420] hover:border-[#D4A039]"
-              >
-                <User className="w-3.5 h-3.5 text-[#B8862A]" />
-                <span>Entrar / Salvar Conta</span>
-              </button>
-            )}
-
-            {screenMode === 'studio' && (
-              <>
-                <button
-                  type="button"
-                  onClick={() => handleSaveCreation(false)}
-                  disabled={saving || bomCalc.bom.length === 0}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white border border-[#E6DFD3] text-xs font-semibold text-[#2A2420] hover:border-[#D4A039] disabled:opacity-50"
-                >
-                  <Bookmark className="w-3.5 h-3.5 text-[#B8862A]" />
-                  <span>{saving ? 'Salvando...' : 'Salvar Criação'}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={handleOpenShowcase}
-                  disabled={saving || bomCalc.bom.length === 0}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#D4A039] hover:bg-[#B8862A] text-white text-xs font-semibold transition-colors disabled:opacity-50"
-                >
-                  <span>Gerar Vitrine Digital</span>
-                  <ArrowRight className="w-3.5 h-3.5" />
-                </button>
-              </>
-            )}
-          </div>
+          {screenMode === 'editor' && (
+            <button
+              type="button"
+              onClick={handleGoToReview}
+              disabled={bomCalc.bom.length === 0}
+              className="inline-flex items-center gap-2 h-10 px-5 rounded-full bg-[#14161F] hover:bg-[#272B3A] text-white text-[13px] font-semibold transition-colors disabled:opacity-50"
+            >
+              <span>Revisar Proposta</span>
+              <ArrowRight className="w-4 h-4" />
+            </button>
+          )}
         </div>
       </header>
 
-      {/* Saved creations panel */}
-      {showCreationsDrawer && client && (
-        <div className="bg-white border-b border-[#E6DFD3] px-4 sm:px-6 py-4">
-          <div className="max-w-[1440px] mx-auto space-y-3">
-            <div className="flex items-center justify-between">
-              <h2 className="font-serif text-base font-bold text-[#2A2420]">
-                Suas Criações Salvas ({myCreations.length})
-              </h2>
-              <button
-                type="button"
-                onClick={() => setShowCreationsDrawer(false)}
-                className="text-xs font-medium text-[#6B6258] hover:text-[#2A2420]"
-              >
-                Fechar
-              </button>
-            </div>
-            {myCreations.length === 0 ? (
-              <p className="text-xs text-[#6B6258]">
-                Você ainda não salvou nenhum terço nesta conta.
-              </p>
-            ) : (
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-                {myCreations.map((cr) => (
-                  <div
-                    key={cr.id}
-                    className="flex items-center gap-3 p-3 rounded-xl border border-[#E6DFD3] bg-[#FAF7F2]"
-                  >
-                    <div className="w-12 h-12 rounded-lg bg-white border border-[#E6DFD3] shrink-0 overflow-hidden flex items-center justify-center">
-                      {cr.previewImageUrl ? (
-                        <img src={cr.previewImageUrl} alt={cr.name} className="w-full h-full object-contain" />
-                      ) : (
-                        <Sparkles className="w-4 h-4 text-[#D4A039]" />
-                      )}
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      <p className="text-xs font-bold text-[#2A2420] truncate">{cr.name}</p>
-                      <p className="text-[11px] text-[#6B6258] truncate">{cr.templateName}</p>
-                      <div className="flex items-center gap-2 mt-1">
-                        <button
-                          type="button"
-                          onClick={() => handleLoadCreation(cr)}
-                          className="text-[11px] font-semibold text-[#B8862A] hover:underline"
-                        >
-                          Abrir
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleDeleteCreation(cr.id)}
-                          className="text-[11px] text-[#6B6258] hover:text-red-600"
-                        >
-                          <Trash2 className="w-3 h-3 inline" />
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-        </div>
-      )}
-
-      {feedbackBanner && (
-        <div className="max-w-[1440px] w-full mx-auto px-4 sm:px-6 pt-4">
-          <div
-            className={`px-4 py-2.5 rounded-xl border text-xs font-medium flex items-center justify-between gap-3 ${
-              feedbackBanner.type === 'success'
-                ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
-                : 'bg-red-50 border-red-200 text-red-800'
-            }`}
-          >
-            <span className="flex items-center gap-2">
-              {feedbackBanner.type === 'success' ? (
-                <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-              ) : (
-                <AlertTriangle className="w-4 h-4 text-red-600 shrink-0" />
-              )}
-              {feedbackBanner.text}
-            </span>
-            {savedCreation?.shareSlug && feedbackBanner.type === 'success' && (
-              <button
-                type="button"
-                onClick={async () => {
-                  const url = `${window.location.origin}/studio?share=${savedCreation.shareSlug}`;
-                  await navigator.clipboard.writeText(url).catch(() => {});
-                  setCopiedSlug(true);
-                  setTimeout(() => setCopiedSlug(false), 2000);
-                }}
-                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-emerald-200 text-emerald-800 text-[11px] font-semibold"
-              >
-                {copiedSlug ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
-                {copiedSlug ? 'Link copiado' : 'Copiar link da vitrine'}
-              </button>
-            )}
-          </div>
-        </div>
-      )}
-
       {loadError ? (
-        <div className="max-w-lg mx-auto my-12 p-6 rounded-2xl bg-white border border-red-200 text-center space-y-3">
-          <AlertTriangle className="w-8 h-8 text-red-600 mx-auto" />
-          <p className="text-sm font-medium text-[#2A2420]">{loadError}</p>
+        <div className="max-w-md mx-auto my-14 p-6 rounded-2xl bg-white border border-rose-200 text-center space-y-3">
+          <AlertTriangle className="w-8 h-8 text-rose-600 mx-auto" />
+          <p className="text-sm font-medium">{loadError}</p>
           <button
             type="button"
             onClick={fetchCatalog}
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#D4A039] text-white text-xs font-semibold"
+            className="inline-flex items-center gap-1.5 h-9 px-4 rounded-full bg-[#14161F] text-white text-xs font-semibold"
           >
             <RefreshCw className="w-3.5 h-3.5" />
             Tentar novamente
           </button>
         </div>
-      ) : screenMode === 'showcase' ? (
+      ) : screenMode === 'review' ? (
         <StudioShowcaseView
           atelier={atelier}
           creationName={creationName}
           templateId={currentTemplate.id}
           templateName={currentTemplate.name}
-          template={currentTemplate}
-          materials={materials}
-          customGlbGroups={customGlbGroups}
           slots={slots}
           personalization={personalization}
           previewImageUrl={snapshotUrl}
+          clientPhotoOriginalUrl={clientPhotoOriginalUrl || undefined}
+          clientPhotoProcessedUrl={clientPhotoProcessedUrl || undefined}
           bom={bomCalc.bom}
-          allStockSufficient={bomCalc.allStockSufficient}
-          missingMaterials={bomCalc.missingMaterials}
-          estimatedPrice={bomCalc.estimatedPrice}
-          estimatedWeightG={bomCalc.estimatedWeightG}
           compositionDescription={bomCalc.compositionDescription}
-          showPrices={rules.showPrices}
-          savedCreation={savedCreation}
-          client={client}
-          clientToken={clientToken}
-          onBackToEditor={() => setScreenMode('studio')}
-          onExportGlb={async () => {
-            if (viewportRef.current) {
-              await viewportRef.current.exportGlb(`${creationName}.glb`);
-            } else {
-              await exportRosaryGlbFromConfig({
-                template: currentTemplate,
-                slots,
-                materials,
-                filename: creationName,
-                engravingText: personalization.engravingText,
-                customGlbGroups,
-              });
+          onBackToEditor={() => setScreenMode('editor')}
+          onRequestSubmitted={() => {
+            try {
+              window.localStorage.removeItem(draftStorageKey);
+            } catch {
+              // ignore
             }
-          }}
-          onExportHtml={async () => {
-            if (viewportRef.current) {
-              await viewportRef.current.exportHtml(creationName);
-            } else {
-              await exportRosaryStandaloneHtmlFromConfig({
-                title: creationName,
-                template: currentTemplate,
-                slots,
-                materials,
-                engravingText: personalization.engravingText,
-                customGlbGroups,
-              });
-            }
-          }}
-          onQuoteCreated={(_quote, cr) => {
-            setSavedCreation(cr);
-            fetchCatalog();
           }}
         />
-      ) : materials.length === 0 ? (
-        <div className="max-w-2xl mx-auto my-12 p-8 rounded-2xl bg-white border border-[#E6DFD3] text-center space-y-4">
-          <Package className="w-10 h-10 text-[#D4A039] mx-auto" />
-          <h2 className="font-serif text-xl font-bold text-[#2A2420]">
-            Catálogo de Materiais em Preparação
-          </h2>
-          <p className="text-sm text-[#6B6258] leading-relaxed">
-            O Studio Virtual exibe exclusivamente insumos reais cadastrados e ativos no Almoxarifado deste ateliê.
-            Assim que contas, entremeios, crucifixos ou fios estiverem ativos no estoque do ERP, eles ficarão disponíveis aqui automaticamente.
-          </p>
-          <a
-            href="/"
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#FAF7F2] border border-[#E6DFD3] text-xs font-semibold text-[#2A2420] hover:border-[#D4A039]"
-          >
-            <ExternalLink className="w-3.5 h-3.5 text-[#B8862A]" />
-            Acessar Painel do Ateliê (ERP)
-          </a>
-        </div>
       ) : (
-        <main className="flex-1 max-w-[1440px] w-full mx-auto px-4 sm:px-6 py-5 space-y-5">
-          {/* Welcome & Structural Model Strip */}
-          <div className="rounded-2xl bg-white border border-[#E6DFD3] p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-            <div className="space-y-1 max-w-xl">
-              <h1 className="font-serif text-lg sm:text-xl font-bold text-[#2A2420]">
-                Ateliê Digital de Personalização
-              </h1>
-              <p className="text-xs text-[#6B6258]">{rules.atelierWelcomeMessage}</p>
-            </div>
-            <div className="flex items-center gap-2 overflow-x-auto pb-1 lg:pb-0">
-              {templates.map((tpl) => {
-                const active = tpl.id === currentTemplate.id;
-                return (
-                  <button
-                    key={tpl.id}
-                    type="button"
-                    onClick={() => setSelectedTemplateId(tpl.id)}
-                    className={`shrink-0 text-left px-3.5 py-2 rounded-xl border transition-all ${
-                      active
-                        ? 'border-[#D4A039] bg-[#FDF8EC] text-[#2A2420]'
-                        : 'border-[#E6DFD3] bg-[#FAF7F2] text-[#6B6258] hover:border-[#D4A039]/60'
-                    }`}
-                  >
-                    <span className="block text-xs font-bold whitespace-nowrap">{tpl.name}</span>
-                    <span className="block text-[10px] opacity-80 whitespace-nowrap">{tpl.subtitle}</span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* 3-Column Studio Workspace */}
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-            {/* LEFT: Materials Catalog */}
-            <section className="lg:col-span-4 xl:col-span-3 rounded-2xl bg-white border border-[#E6DFD3] flex flex-col overflow-hidden">
-              <div className="p-3.5 border-b border-[#E6DFD3] space-y-2.5">
-                <div className="flex items-center justify-between">
-                  <h2 className="font-serif text-sm font-bold text-[#2A2420]">
-                    Materiais do Acervo
-                  </h2>
-                  <button
-                    type="button"
-                    onClick={fetchCatalog}
-                    title="Atualizar saldo do estoque"
-                    className="p-1.5 rounded-lg hover:bg-[#FAF7F2] text-[#6B6258]"
-                  >
-                    <RefreshCw className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-
-                <div className="relative">
-                  <Search className="w-3.5 h-3.5 text-[#6B6258] absolute left-3 top-1/2 -translate-y-1/2" />
-                  <input
-                    type="text"
-                    value={catalogSearch}
-                    onChange={(e) => setCatalogSearch(e.target.value)}
-                    placeholder="Buscar conta, cristal, cruz..."
-                    className="w-full pl-8 pr-3 py-2 rounded-xl border border-[#E6DFD3] bg-[#FAF7F2] text-xs focus:outline-none focus:border-[#D4A039]"
-                  />
-                </div>
-
-                <div className="flex gap-1.5 overflow-x-auto pb-1">
-                  {ROLE_TABS.map((tab) => {
-                    const count = materials.filter((m) => m.role === tab.id).length;
-                    const active = activeRoleTab === tab.id;
-                    return (
-                      <button
-                        key={tab.id}
-                        type="button"
-                        onClick={() => {
-                          setActiveRoleTab(tab.id);
-                          setSelectedSlotKey(tab.id);
-                        }}
-                        className={`shrink-0 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold border transition-colors whitespace-nowrap ${
-                          active
-                            ? 'bg-[#2A2420] text-white border-[#2A2420]'
-                            : 'bg-[#FAF7F2] text-[#6B6258] border-[#E6DFD3] hover:text-[#2A2420]'
-                        }`}
-                      >
-                        {tab.shortLabel} ({count})
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              <div className="p-3 space-y-2 max-h-[540px] overflow-y-auto">
-                {materials.length === 0 ? (
-                  <div className="py-8 px-3 text-center space-y-2">
-                    <p className="text-xs font-semibold text-[#2A2420]">
-                      Catálogo em preparação
-                    </p>
-                    <p className="text-[11px] text-[#6B6258] leading-relaxed">
-                      Este ateliê ainda não publicou insumos disponíveis no estoque para montagem. Volte em breve ou fale diretamente com a equipe.
-                    </p>
-                  </div>
-                ) : filteredRoleMaterials.length === 0 ? (
-                  <p className="text-xs text-[#6B6258] text-center py-6">
-                    Nenhum componente ativo nesta categoria.
-                  </p>
-                ) : (
-                  filteredRoleMaterials.map((mat) => {
-                    const isSelected = activeAssignedId === mat.id;
-                    const thumb = mat.cutoutDataUrl || resolveCorsSafeImageUrl(mat.imageUrl);
-                    const outOfStock = mat.availableStock <= 0;
-                    return (
-                      <div
-                        key={mat.id}
-                        draggable={!outOfStock}
-                        onDragStart={(e) => {
-                          e.dataTransfer.setData('text/studio-material-id', mat.id);
-                        }}
-                        onClick={() => !outOfStock && handleApplyMaterialQuick(mat)}
-                        className={`group flex items-center gap-3 p-2.5 rounded-xl border transition-all ${
-                          outOfStock
-                            ? 'opacity-55 cursor-not-allowed border-[#E6DFD3] bg-[#FAF7F2]/50'
-                            : isSelected
-                            ? 'cursor-pointer border-[#D4A039] bg-[#FDF8EC] shadow-xs'
-                            : 'cursor-pointer border-[#E6DFD3] bg-white hover:border-[#D4A039]'
-                        }`}
-                      >
-                        <div className="w-12 h-12 rounded-xl bg-[#FAF7F2] border border-[#E6DFD3] shrink-0 flex items-center justify-center overflow-hidden p-1">
-                          {thumb ? (
-                            <img
-                              src={thumb}
-                              alt={mat.displayName}
-                              draggable={false}
-                              className="w-full h-full object-contain"
-                            />
-                          ) : (
-                            <span
-                              className="w-7 h-7 rounded-full border border-black/15"
-                              style={{ backgroundColor: mat.hexColor }}
-                            />
-                          )}
-                        </div>
-                        <div className="min-w-0 flex-1">
-                          <div className="flex items-start justify-between gap-1">
-                            <p className="text-xs font-bold text-[#2A2420] truncate">
-                              {mat.displayName}
-                            </p>
-                            {isSelected && (
-                              <Check className="w-3.5 h-3.5 text-[#B8862A] shrink-0" />
-                            )}
-                          </div>
-                          <p className="text-[11px] text-[#6B6258] truncate">
-                            {mat.colorName} · {mat.dimensions}
-                          </p>
-                          <div className="flex items-center justify-between gap-2 mt-1 text-[10px]">
-                            <span
-                              className={`font-semibold tabular-nums ${
-                                mat.stockStatus === 'out_of_stock'
-                                  ? 'text-red-600'
-                                  : mat.stockStatus === 'low'
-                                  ? 'text-amber-700'
-                                  : 'text-emerald-700'
-                              }`}
-                            >
-                              {mat.stockStatus === 'out_of_stock'
-                                ? 'Sem estoque'
-                                : `${mat.availableStock} ${mat.stockUnit} disp.`}
-                            </span>
-                            {rules.showPrices && mat.estimatedUnitPrice !== undefined && (
-                              <span className="font-semibold text-[#2A2420] tabular-nums">
-                                {mat.estimatedUnitPrice.toLocaleString('pt-BR', {
-                                  style: 'currency',
-                                  currency: 'BRL',
-                                })}
-                              </span>
-                            )}
-                          </div>
-                        </div>
-                      </div>
-                    );
-                  })
-                )}
-              </div>
-            </section>
-
-            {/* CENTER: Interactive 3D & 2D Viewport */}
-            <section className="lg:col-span-8 xl:col-span-6 space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="inline-flex p-1 rounded-xl bg-white border border-[#E6DFD3]">
-                  <button
-                    type="button"
-                    onClick={() => setViewMode('3d')}
-                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
-                      viewMode === '3d'
-                        ? 'bg-[#2A2420] text-white'
-                        : 'text-[#6B6258] hover:text-[#2A2420]'
-                    }`}
-                  >
-                    <Box className="w-3.5 h-3.5" />
-                    Estúdio 3D Interativo
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setViewMode('2d')}
-                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
-                      viewMode === '2d'
-                        ? 'bg-[#2A2420] text-white'
-                        : 'text-[#6B6258] hover:text-[#2A2420]'
-                    }`}
-                  >
-                    <Layers className="w-3.5 h-3.5" />
-                    Montador Estrutural 2D
-                  </button>
-                </div>
-
-                <div className="flex items-center gap-2 flex-wrap">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setPhoto3dDefaultRole(
-                        activeRoleTab === 'entremeio' ? 'entremeio' : 'crucifixo'
-                      );
-                      setPhoto3dModalOpen(true);
-                    }}
-                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-semibold transition-colors ${
-                      customGlbGroups.crucifixo || customGlbGroups.entremeio
-                        ? 'bg-emerald-50 border-emerald-300 text-emerald-800'
-                        : 'bg-[#FDF8EC] border-[#D4A039]/60 text-[#8A6216] hover:border-[#D4A039]'
-                    }`}
-                  >
-                    <Wand2 className="w-3.5 h-3.5" />
-                    Foto → 3D
-                  </button>
-                  {selectedSlotKey && (
-                    <span className="text-xs text-[#6B6258] bg-white px-3 py-1.5 rounded-xl border border-[#E6DFD3]">
-                      Editando: <strong className="text-[#2A2420]">{selectedSlotKey}</strong>
-                    </span>
-                  )}
-                </div>
-              </div>
-
-              {viewMode === '3d' ? (
-                <Rosary3DViewport
-                  ref={viewportRef}
-                  template={currentTemplate}
-                  slots={slots}
-                  materials={materials}
-                  selectedSlotKey={selectedSlotKey}
-                  onSelectSlot={handleSelectSlot}
-                  onDropMaterial={(matId) => {
-                    const mat = materials.find((m) => m.id === matId);
-                    if (mat) handleAssignMaterialToSlot(selectedSlotKey || mat.role, mat.role, mat.id);
-                  }}
-                  engravingText={personalization.engravingText}
-                  customGlbGroups={customGlbGroups}
-                  hasCustom3d={Boolean(customGlbGroups.crucifixo || customGlbGroups.entremeio)}
-                  onOpenPhotoTo3D={() => {
-                    setPhoto3dDefaultRole(
-                      activeRoleTab === 'entremeio' ? 'entremeio' : 'crucifixo'
-                    );
-                    setPhoto3dModalOpen(true);
-                  }}
-                />
-              ) : (
+        <main className="flex-1 max-w-[1600px] w-full mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-6">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 xl:gap-8 items-start">
+            {/* A. ÁREA DE VISUALIZAÇÃO 2D (Protagonista Sticky) */}
+            <section className="lg:col-span-7 lg:sticky lg:top-[84px] min-w-0">
+              <div className="w-full h-[500px] sm:h-[600px] lg:h-[calc(100dvh-120px)] min-h-[480px] max-h-[820px]">
                 <RosaryVisualAssembler
+                  ref={assembler2dRef}
                   template={currentTemplate}
                   slots={slots}
                   materials={materials}
@@ -1183,42 +539,228 @@ export function StudioVirtualApp({
                   onAssignMaterialToSlot={handleAssignMaterialToSlot}
                   engravingText={personalization.engravingText}
                 />
-              )}
+              </div>
             </section>
 
-            {/* RIGHT: Personalization & Real-Time Stock/Summary */}
-            <section className="lg:col-span-12 xl:col-span-3 space-y-4">
-              <div className="rounded-2xl bg-white border border-[#E6DFD3] p-4 space-y-4">
-                <h2 className="font-serif text-sm font-bold text-[#2A2420] flex items-center gap-2">
-                  <Wand2 className="w-4 h-4 text-[#D4A039]" />
-                  Personalização da Peça
-                </h2>
+            {/* B. PAINEL DE CONFIGURAÇÃO & C. RESUMO DA COMPOSIÇÃO */}
+            <aside className="lg:col-span-5 space-y-5 min-w-0 pb-6">
+              <div className="space-y-1.5 pb-4 border-b border-[#E4E7EC]">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-[#F2F4F7] border border-[#E4E7EC] text-[11px] font-semibold text-[#374151]">
+                    Configurador 2D · Orçamento sob avaliação
+                  </span>
+                  {draftRestored && (
+                    <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-[11px] font-medium text-emerald-800">
+                      Rascunho restaurado
+                    </span>
+                  )}
+                </div>
+                <h1 className="text-2xl font-bold tracking-[-0.025em] text-[#14161F]">
+                  Monte sua Personalização
+                </h1>
+                <p className="text-[13px] text-[#667085] leading-relaxed">
+                  Escolha o modelo, os materiais disponíveis e envie sua proposta para que nossa equipe prepare seu orçamento pelo WhatsApp.
+                </p>
+              </div>
 
-                <div className="space-y-3">
-                  <div>
-                    <label className="block text-xs font-medium text-[#2A2420] mb-1">
-                      Nome da sua criação
+              {/* 1. Modelo Estrutural & Montagem */}
+              <div className="rounded-[22px] bg-white border border-[#E4E7EC] p-5 space-y-4 shadow-[var(--shadow-card)]">
+                <h2 className="text-[15px] font-bold text-[#14161F]">1. Modelo Estrutural</h2>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  {templates.map((tpl) => {
+                    const active = tpl.id === currentTemplate.id;
+                    return (
+                      <button
+                        key={tpl.id}
+                        type="button"
+                        onClick={() => {
+                          setSelectedTemplateId(tpl.id);
+                          if (tpl.constructionMode) {
+                            setSlots((prev) => ({ ...prev, constructionMode: tpl.constructionMode }));
+                          }
+                        }}
+                        className={`text-left px-3.5 py-2.5 rounded-xl border transition-all ${
+                          active
+                            ? 'border-[var(--primary)] bg-[var(--primary-soft)] text-[#14161F]'
+                            : 'border-[#E4E7EC] bg-[#F8F9FB] text-[#374151] hover:border-[#D0D5DD]'
+                        }`}
+                      >
+                        <span className="block text-[13px] font-semibold truncate">{tpl.name}</span>
+                        <span className="block text-[11px] text-[#667085] truncate">{tpl.subtitle}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div className="space-y-2 pt-1">
+                  <span className="block text-xs font-semibold text-[#374151]">Tipo de Montagem</span>
+                  <div className="grid grid-cols-3 gap-2">
+                    {(
+                      [
+                        { id: 'chain', label: 'Corrente' },
+                        { id: 'wired', label: 'Aramado' },
+                        { id: 'cord', label: 'Cordão' },
+                      ] as Array<{ id: StudioConstructionMode; label: string }>
+                    ).map((m) => {
+                      const active =
+                        (slots.constructionMode || currentTemplate.constructionMode || 'chain') === m.id;
+                      return (
+                        <button
+                          key={m.id}
+                          type="button"
+                          aria-pressed={active}
+                          onClick={() => setSlots((prev) => ({ ...prev, constructionMode: m.id }))}
+                          className={`h-9 rounded-xl text-xs font-semibold border transition-colors ${
+                            active
+                              ? 'bg-[#14161F] text-white border-[#14161F]'
+                              : 'bg-[#F8F9FB] text-[#374151] border-[#E4E7EC]'
+                          }`}
+                        >
+                          {m.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+
+              {/* 2. Materiais Disponíveis (sem custos, sem fornecedores) */}
+              <div className="rounded-[22px] bg-white border border-[#E4E7EC] overflow-hidden shadow-[var(--shadow-card)]">
+                <div className="p-5 pb-4 border-b border-[#E4E7EC] space-y-3">
+                  <h2 className="text-[15px] font-bold text-[#14161F]">2. Escolha dos Materiais</h2>
+                  <div className="relative">
+                    <Search className="w-4 h-4 text-[#98A2B3] absolute left-3.5 top-1/2 -translate-y-1/2" />
+                    <input
+                      type="text"
+                      value={catalogSearch}
+                      onChange={(e) => setCatalogSearch(e.target.value)}
+                      placeholder="Buscar por nome, cor ou material…"
+                      className="w-full h-10 pl-10 pr-3.5 rounded-xl border border-[#E4E7EC] bg-[#F8F9FB] text-[13px] focus:outline-none focus:border-[var(--primary)]"
+                    />
+                  </div>
+                  <div className="flex gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+                    {ROLE_TABS.map((tab) => {
+                      const active = activeRoleTab === tab.id;
+                      return (
+                        <button
+                          key={tab.id}
+                          type="button"
+                          onClick={() => {
+                            setActiveRoleTab(tab.id);
+                            setSelectedSlotKey(tab.id);
+                          }}
+                          className={`shrink-0 h-8 px-3 rounded-full text-xs font-semibold border whitespace-nowrap ${
+                            active
+                              ? 'bg-[#14161F] text-white border-[#14161F]'
+                              : 'bg-[#F8F9FB] text-[#667085] border-[#E4E7EC] hover:text-[#14161F]'
+                          }`}
+                        >
+                          {tab.shortLabel}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="p-4 max-h-[380px] overflow-y-auto">
+                  {filteredRoleMaterials.length === 0 ? (
+                    <p className="text-[13px] text-[#667085] text-center py-8">
+                      Nenhum material disponível nesta categoria.
+                    </p>
+                  ) : (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                      {filteredRoleMaterials.map((mat) => {
+                        const isSelected = activeAssignedId === mat.id;
+                        const isBead = mat.role === 'ave_maria' || mat.role === 'pai_nosso';
+                        const thumb = mat.cutoutDataUrl || resolveCorsSafeImageUrl(mat.imageUrl);
+                        return (
+                          <button
+                            key={mat.id}
+                            type="button"
+                            draggable
+                            onDragStart={(e) => {
+                              e.dataTransfer.setData('text/studio-material-id', mat.id);
+                            }}
+                            onClick={() => {
+                              const targetKey =
+                                selectedSlotKey &&
+                                ((selectedSlotKey.includes('-ave-') && mat.role === 'ave_maria') ||
+                                  ((selectedSlotKey.endsWith('-pai') || selectedSlotKey.startsWith('stem-pai')) &&
+                                    mat.role === 'pai_nosso'))
+                                  ? selectedSlotKey
+                                  : mat.role;
+                              handleAssignMaterialToSlot(targetKey, mat.role, mat.id);
+                              setSelectedSlotKey(targetKey);
+                            }}
+                            className={`text-left flex items-center gap-3 p-3 rounded-xl border transition-all ${
+                              isSelected
+                                ? 'border-[var(--primary)] bg-[var(--primary-soft)] shadow-xs'
+                                : 'border-[#E4E7EC] bg-white hover:bg-[#F8F9FB]'
+                            }`}
+                          >
+                            <div
+                              className={`w-12 h-12 bg-[#F8F9FB] border border-[#E4E7EC] shrink-0 flex items-center justify-center overflow-hidden ${
+                                isBead ? 'rounded-full p-0.5' : 'rounded-xl p-1'
+                              }`}
+                            >
+                              {thumb ? (
+                                <img
+                                  src={thumb}
+                                  alt={mat.displayName}
+                                  draggable={false}
+                                  className={`w-full h-full ${
+                                    isBead ? 'object-cover rounded-full' : 'object-contain'
+                                  }`}
+                                />
+                              ) : (
+                                <span
+                                  className="w-8 h-8 rounded-full border border-black/15"
+                                  style={{ backgroundColor: mat.hexColor }}
+                                />
+                              )}
+                            </div>
+                            <div className="min-w-0 flex-1">
+                              <div className="flex items-start justify-between gap-1">
+                                <p className="text-[13px] font-semibold text-[#14161F] truncate">
+                                  {mat.displayName}
+                                </p>
+                                {isSelected && (
+                                  <Check className="w-3.5 h-3.5 text-[var(--primary)] shrink-0 mt-0.5" />
+                                )}
+                              </div>
+                              <p className="text-[11px] text-[#667085] truncate">
+                                {mat.colorName} · {mat.dimensions}
+                              </p>
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {/* 3. Personalização & Fotografia Circular */}
+              <div className="rounded-[22px] bg-white border border-[#E4E7EC] p-5 space-y-4 shadow-[var(--shadow-card)]">
+                <h2 className="text-[15px] font-bold text-[#14161F]">3. Personalização &amp; Foto</h2>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                  <div className="sm:col-span-2">
+                    <label className="block text-xs font-semibold text-[#374151] mb-1.5">
+                      Identificação da peça
                     </label>
                     <input
                       type="text"
                       value={creationName}
                       onChange={(e) => setCreationName(e.target.value)}
                       maxLength={60}
-                      placeholder="Ex: Terço Nossa Senhora das Graças"
-                      className="w-full px-3 py-2 rounded-xl border border-[#E6DFD3] text-xs focus:outline-none focus:border-[#D4A039]"
+                      className="w-full h-10 px-3.5 rounded-xl border border-[#E4E7EC] text-[13px] focus:outline-none focus:border-[var(--primary)]"
                     />
                   </div>
-
                   {rules.allowCustomEngraving && (
                     <div>
-                      <div className="flex justify-between mb-1">
-                        <label className="text-xs font-medium text-[#2A2420]">
-                          Gravação / Identificação
-                        </label>
-                        <span className="text-[10px] text-[#6B6258] tabular-nums">
-                          {(personalization.engravingText || '').length}/{rules.maxEngravingChars}
-                        </span>
-                      </div>
+                      <label className="block text-xs font-semibold text-[#374151] mb-1.5">
+                        Gravação (opcional)
+                      </label>
                       <input
                         type="text"
                         value={personalization.engravingText || ''}
@@ -1226,15 +768,14 @@ export function StudioVirtualApp({
                         onChange={(e) =>
                           setPersonalization((p) => ({ ...p, engravingText: e.target.value }))
                         }
-                        placeholder="Nome, iniciais ou data especial"
-                        className="w-full px-3 py-2 rounded-xl border border-[#E6DFD3] text-xs focus:outline-none focus:border-[#D4A039]"
+                        placeholder="Nome, iniciais ou data"
+                        className="w-full h-10 px-3.5 rounded-xl border border-[#E4E7EC] text-[13px] focus:outline-none focus:border-[var(--primary)]"
                       />
                     </div>
                   )}
-
                   <div>
-                    <label className="block text-xs font-medium text-[#2A2420] mb-1">
-                      Ocasião / Intenção
+                    <label className="block text-xs font-semibold text-[#374151] mb-1.5">
+                      Ocasião (opcional)
                     </label>
                     <input
                       type="text"
@@ -1242,14 +783,13 @@ export function StudioVirtualApp({
                       onChange={(e) =>
                         setPersonalization((p) => ({ ...p, occasion: e.target.value }))
                       }
-                      placeholder="Ex: Casamento, Batizado, Primeira Eucaristia"
-                      className="w-full px-3 py-2 rounded-xl border border-[#E6DFD3] text-xs focus:outline-none focus:border-[#D4A039]"
+                      placeholder="Ex: Casamento, Batizado"
+                      className="w-full h-10 px-3.5 rounded-xl border border-[#E4E7EC] text-[13px] focus:outline-none focus:border-[var(--primary)]"
                     />
                   </div>
-
-                  <div>
-                    <label className="block text-xs font-medium text-[#2A2420] mb-1">
-                      Observações ao Ateliê
+                  <div className="sm:col-span-2">
+                    <label className="block text-xs font-semibold text-[#374151] mb-1.5">
+                      Observações
                     </label>
                     <textarea
                       rows={2}
@@ -1257,138 +797,106 @@ export function StudioVirtualApp({
                       onChange={(e) =>
                         setPersonalization((p) => ({ ...p, dedicationNote: e.target.value }))
                       }
-                      placeholder="Detalhes sobre tamanho do nó, espaçamento ou embalagem"
-                      className="w-full px-3 py-2 rounded-xl border border-[#E6DFD3] text-xs focus:outline-none focus:border-[#D4A039]"
+                      placeholder="Detalhes adicionais sobre acabamento ou preferência"
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-[#E4E7EC] text-[13px] focus:outline-none focus:border-[var(--primary)]"
                     />
                   </div>
+
+                  {currentTemplate.allowClientPhoto !== false && (
+                    <div className="sm:col-span-2 pt-1">
+                      <label className="block text-xs font-semibold text-[#374151] mb-1.5">
+                        Fotografia para medalha / referência (opcional)
+                      </label>
+                      {clientPhotoProcessedUrl ? (
+                        <div className="flex items-center gap-3 p-3 rounded-xl border border-[#E4E7EC] bg-[#F8F9FB]">
+                          <img
+                            src={clientPhotoProcessedUrl}
+                            alt="Foto ajustada"
+                            className="w-12 h-12 rounded-full object-cover border border-[#E4E7EC]"
+                          />
+                          <div className="flex-1 min-w-0 text-xs">
+                            <p className="font-semibold text-[#14161F]">Fotografia pronta</p>
+                            <button
+                              type="button"
+                              onClick={() => setPhotoModalOpen(true)}
+                              className="text-[var(--primary)] font-semibold hover:underline"
+                            >
+                              Ajustar recorte circular
+                            </button>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setClientPhotoOriginalUrl('');
+                              setClientPhotoProcessedUrl('');
+                            }}
+                            className="p-1.5 rounded-lg text-[#667085] hover:text-rose-600"
+                            aria-label="Remover foto"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </div>
+                      ) : (
+                        <label className="flex items-center justify-center gap-2 h-11 rounded-xl border border-dashed border-[#D0D5DD] bg-[#F8F9FB] hover:bg-[#F2F4F7] cursor-pointer text-xs font-semibold text-[#374151]">
+                          <ImagePlus className="w-4 h-4 text-[var(--primary)]" />
+                          <span>Enviar fotografia (recorte circular automático)</span>
+                          <input
+                            type="file"
+                            accept="image/*"
+                            onChange={handleClientPhotoUpload}
+                            className="hidden"
+                          />
+                        </label>
+                      )}
+                    </div>
+                  )}
                 </div>
               </div>
 
-              {/* Real-Time Stock & Price Card */}
-              <div className="rounded-2xl bg-white border border-[#E6DFD3] p-4 space-y-3">
-                <div className="flex items-center justify-between">
-                  <h3 className="font-serif text-sm font-bold text-[#2A2420]">
-                    Resumo & Estoque Real
-                  </h3>
-                  <span className="text-[11px] font-medium text-[#6B6258] tabular-nums">
-                    {bomCalc.estimatedWeightG.toFixed(1)} g
-                  </span>
+              {/* C. RESUMO DA COMPOSIÇÃO (sem preço público) */}
+              <div className="rounded-[22px] bg-white border border-[#E4E7EC] p-5 space-y-4 shadow-[var(--shadow-card)]">
+                <div className="flex items-center justify-between gap-2">
+                  <h2 className="text-[15px] font-bold text-[#14161F]">Resumo da Composição</h2>
+                  <span className="text-xs text-[#667085]">{bomCalc.bom.length} componentes</span>
                 </div>
-
-                {rules.showPrices && bomCalc.estimatedPrice !== undefined && (
-                  <div className="p-3 rounded-xl bg-[#FAF7F2] border border-[#E6DFD3] flex items-baseline justify-between">
-                    <span className="text-xs text-[#6B6258]">Valor estimado</span>
-                    <span className="font-serif text-xl font-bold text-[#2A2420] tabular-nums">
-                      {bomCalc.estimatedPrice.toLocaleString('pt-BR', {
-                        style: 'currency',
-                        currency: 'BRL',
-                      })}
-                    </span>
-                  </div>
-                )}
-
-                {!bomCalc.allStockSufficient && (
-                  <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-[11px] text-red-800 space-y-1">
-                    <div className="font-semibold flex items-center gap-1.5">
-                      <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
-                      Ajuste necessário no estoque
-                    </div>
-                    {bomCalc.missingMaterials.map((m) => (
-                      <div key={m.name}>
-                        • {m.name}: precisa {m.required}, disp. {m.available} {m.unit}
-                      </div>
-                    ))}
-                  </div>
-                )}
-
-                <div className="space-y-1.5 max-h-48 overflow-y-auto pr-1">
+                <div className="divide-y divide-[#F2F4F7] max-h-48 overflow-y-auto">
                   {bomCalc.bom.map((b) => (
                     <div
                       key={`${b.materialId}-${b.role}`}
-                      className="flex items-center justify-between gap-2 text-[11px] py-1 border-b border-[#FAF7F2]"
+                      className="flex items-center justify-between gap-2 py-2 text-xs"
                     >
-                      <span className="truncate text-[#2A2420] font-medium">{b.name}</span>
-                      <span
-                        className={`shrink-0 tabular-nums font-semibold ${
-                          b.isStockSufficient ? 'text-[#6B6258]' : 'text-red-600'
-                        }`}
-                      >
-                        {b.quantity} {b.unit} (disp: {inventoryAvailableMap.get(b.materialId) ?? b.availableStock ?? 0})
-                      </span>
+                      <span className="text-[#667085] shrink-0">{ROLE_LABELS[b.role] || b.role}</span>
+                      <span className="font-semibold text-[#14161F] truncate">{b.name}</span>
                     </div>
                   ))}
                 </div>
-
+                <div className="p-3.5 rounded-xl bg-[#F8F9FB] border border-[#E4E7EC] text-xs text-[#667085] leading-relaxed">
+                  Confira sua personalização e avance para revisão. O valor final será calculado pela equipe do ateliê e enviado pelo WhatsApp.
+                </div>
                 <button
                   type="button"
-                  onClick={handleOpenShowcase}
-                  disabled={saving || bomCalc.bom.length === 0}
-                  className="w-full py-2.5 rounded-xl bg-[#D4A039] hover:bg-[#B8862A] text-white text-xs font-semibold transition-colors flex items-center justify-center gap-2 disabled:opacity-50"
+                  onClick={handleGoToReview}
+                  disabled={bomCalc.bom.length === 0}
+                  className="w-full h-11 rounded-full bg-[#14161F] hover:bg-[#272B3A] text-white text-[13px] font-semibold inline-flex items-center justify-center gap-2 transition-colors disabled:opacity-50"
                 >
-                  <Sparkles className="w-3.5 h-3.5" />
-                  Finalizar & Ver Vitrine do Produto
+                  <Camera className="w-4 h-4" />
+                  Revisar e Enviar Proposta
                 </button>
               </div>
-            </section>
+            </aside>
           </div>
         </main>
       )}
 
-      <StudioClientAuthModal
-        open={authModalOpen}
-        tenantId={atelier.tenantId}
-        atelierName={atelier.companyName}
-        onClose={() => setAuthModalOpen(false)}
-        onAuthenticated={(token, cli) => {
-          setClientToken(token);
-          setClient(cli);
-          try {
-            window.localStorage.setItem(CLIENT_TOKEN_KEY, token);
-            window.localStorage.setItem(CLIENT_PROFILE_KEY, JSON.stringify(cli));
-          } catch {
-            // ignore
-          }
-        }}
-      />
-
-      <PhotoTo3DModal
-        open={photo3dModalOpen}
-        onClose={() => setPhoto3dModalOpen(false)}
-        defaultRole={photo3dDefaultRole}
-        activeMaterialImageByRole={{
-          crucifixo: materials.find((m) => m.id === slots.crucifixo?.materialId)?.cutoutDataUrl ||
-            resolveCorsSafeImageUrl(materials.find((m) => m.id === slots.crucifixo?.materialId)?.imageUrl || ''),
-          entremeio: materials.find((m) => m.id === slots.entremeio?.materialId)?.cutoutDataUrl ||
-            resolveCorsSafeImageUrl(materials.find((m) => m.id === slots.entremeio?.materialId)?.imageUrl || ''),
-        }}
-        activeMaterialNameByRole={{
-          crucifixo: materials.find((m) => m.id === slots.crucifixo?.materialId)?.displayName,
-          entremeio: materials.find((m) => m.id === slots.entremeio?.materialId)?.displayName,
-        }}
-        hasCustom3dByRole={{
-          crucifixo: Boolean(customGlbGroups.crucifixo),
-          entremeio: Boolean(customGlbGroups.entremeio),
-        }}
-        onApply3DModel={(targetRole, group) => {
-          setViewMode('3d');
-          setCustomGlbGroups((prev) => {
-            const old = prev[targetRole];
-            if (old && old !== group) disposeObject3D(old);
-            return {
-              ...prev,
-              [targetRole]: group,
-            };
-          });
-        }}
-        onClear3DModel={(targetRole) => {
-          setCustomGlbGroups((prev) => {
-            const old = prev[targetRole];
-            if (old) disposeObject3D(old);
-            return {
-              ...prev,
-              [targetRole]: null,
-            };
-          });
+      <CircularPhotoEditorModal
+        open={photoModalOpen}
+        title="Ajustar Fotografia da Proposta"
+        imageUrl={clientPhotoOriginalUrl}
+        defaultCircular
+        onClose={() => setPhotoModalOpen(false)}
+        onSave={(processedUrl) => {
+          setClientPhotoProcessedUrl(processedUrl);
+          setPhotoModalOpen(false);
         }}
       />
     </div>

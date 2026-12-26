@@ -48,15 +48,16 @@ export const Drawer: React.FC<DrawerProps> = ({
   return (
     <div className="fixed inset-0 z-50 overflow-hidden">
       <div
-        className="fixed inset-0 bg-[var(--overlay)] backdrop-blur-xs transition-opacity duration-300"
+        className="fixed inset-0 bg-[var(--overlay)] backdrop-blur-xs animate-fade-in"
         onClick={onClose}
       />
 
       <div className={`fixed inset-y-0 ${placement === 'right' ? 'right-0' : 'left-0'} flex max-w-full`}>
         <div
           className={`
-            w-screen ${sizeClasses[size]} bg-[var(--surface)] text-[var(--fg)] shadow-[var(--shadow-elevated)] border-l border-[var(--border)]
-            flex flex-col h-full overflow-hidden transition-transform duration-300 ease-out
+            w-screen ${sizeClasses[size]} bg-[var(--surface)] text-[var(--fg)] shadow-[var(--shadow-elevated)]
+            ${placement === 'right' ? 'border-l animate-drawer-right' : 'border-r animate-drawer-left'}
+            border-[var(--border)] flex flex-col h-full overflow-hidden
           `}
         >
           <div className="px-5 py-4 sm:px-6 sm:py-5 border-b border-[var(--border-subtle)] flex items-start justify-between gap-4 shrink-0">

@@ -1,1 +1,11 @@
-"use strict";(()=>{var e={};e.id=2757,e.ids=[2757],e.modules={20399:e=>{e.exports=require("next/dist/compiled/next-server/app-page.runtime.prod.js")},30517:e=>{e.exports=require("next/dist/compiled/next-server/app-route.runtime.prod.js")},51309:e=>{e.exports=import("@supabase/supabase-js")},36326:e=>{e.exports=import("resend")},36090:e=>{e.exports=import("stripe")},51630:(e,t,r)=>{r.a(e,async(e,a)=>{try{r.r(t),r.d(t,{originalPathname:()=>m,patchFetch:()=>u,requestAsyncStorage:()=>d,routeModule:()=>c,serverHooks:()=>l,staticGenerationAsyncStorage:()=>h});var s=r(49303),o=r(88716),i=r(60670),p=r(49263),n=e([p]);p=(n.then?(await n)():n)[0];let c=new s.AppRouteRouteModule({definition:{kind:o.x.APP_ROUTE,page:"/api/stripe/webhook/route",pathname:"/api/stripe/webhook",filename:"route",bundlePath:"app/api/stripe/webhook/route"},resolvedPagePath:"C:\\Users\\aline\\Downloads\\remix-ateli\xea-sagrado-erp\\src\\app\\api\\stripe\\webhook\\route.ts",nextConfigOutput:"",userland:p}),{requestAsyncStorage:d,staticGenerationAsyncStorage:h,serverHooks:l}=c,m="/api/stripe/webhook/route";function u(){return(0,i.patchFetch)({serverHooks:l,staticGenerationAsyncStorage:h})}a()}catch(e){a(e)}})},49303:(e,t,r)=>{e.exports=r(30517)},49263:(e,t,r)=>{r.a(e,async(e,a)=>{try{r.r(t),r.d(t,{POST:()=>i});var s=r(16090),o=e([s]);async function i(e){try{let t=await e.text(),r=e.headers.get("stripe-signature"),a=await (0,s.X)(t,r);return Response.json(a,{status:200})}catch(e){return Response.json({received:!1,error:e instanceof Error?e.message:"Webhook Stripe inv\xe1lido."},{status:400})}}s=(o.then?(await o)():o)[0],a()}catch(e){a(e)}})}};var t=require("../../../../webpack-runtime.js");t.C(e);var r=e=>t(t.s=e),a=t.X(0,[8948,6090],()=>r(51630));module.exports=a})();
+var R=require("../../../../chunks/[turbopack]_runtime.js")("server/app/api/stripe/webhook/route.js")
+R.c("server/chunks/[root-of-the-server]__157y-6_lu8se9._.js")
+R.c("server/chunks/src_lib_email_templates_ts_1h7hgr_tc64st._.js")
+R.c("server/chunks/[root-of-the-server]__1yuq5_58j-kzr._.js")
+R.c("server/chunks/src_domain_billing_BillingService_ts_0tak_p1ienn3y._.js")
+R.c("server/chunks/_07a6nw8udzm8c._.js")
+R.c("server/chunks/[root-of-the-server]__0_1r9dcz6349w._.js")
+R.c("server/chunks/src_lib_stripe_service_ts_0h2i6j88jk5ke._.js")
+R.c("server/chunks/_next-internal_server_app_api_stripe_webhook_route_actions_mjs_0jompj_e7lv9v._.js")
+R.m(51743)
+module.exports=R.m(51743).exports

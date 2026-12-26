@@ -4,6 +4,7 @@ import { Sidebar } from '../Sidebar';
 import { Header } from '../Header';
 import { MobileBottomNav } from '../MobileBottomNav';
 import { ToastContainer } from '../Toast';
+import { MiradoSpriteSheet } from '../ui/AnimatedIcons';
 
 export interface AppShellProps {
   currentView: string;
@@ -32,26 +33,40 @@ export const AppShell: React.FC<AppShellProps> = ({
     if (typeof window === 'undefined' || !window.matchMedia('(hover: hover) and (pointer: fine)').matches) {
       return;
     }
-    const handleMouseMove = (e: MouseEvent) => {
+    let rafId = 0;
+    let lastX = 0;
+    let lastY = 0;
+
+    const updateCards = () => {
+      rafId = 0;
       const cards = document.querySelectorAll<HTMLElement>('.flashlight-card');
       cards.forEach((card) => {
         const rect = card.getBoundingClientRect();
-        const x = e.clientX - rect.left;
-        const y = e.clientY - rect.top;
-        card.style.setProperty('--mouse-x', `${x}px`);
-        card.style.setProperty('--mouse-y', `${y}px`);
+        // Only update cards near the viewport for smooth 60fps
+        if (rect.bottom < -120 || rect.top > window.innerHeight + 120) return;
+        card.style.setProperty('--mouse-x', `${lastX - rect.left}px`);
+        card.style.setProperty('--mouse-y', `${lastY - rect.top}px`);
       });
     };
+
+    const handleMouseMove = (e: MouseEvent) => {
+      lastX = e.clientX;
+      lastY = e.clientY;
+      if (!rafId) {
+        rafId = requestAnimationFrame(updateCards);
+      }
+    };
+
     window.addEventListener('mousemove', handleMouseMove, { passive: true });
-    return () => window.removeEventListener('mousemove', handleMouseMove);
+    return () => {
+      window.removeEventListener('mousemove', handleMouseMove);
+      if (rafId) cancelAnimationFrame(rafId);
+    };
   }, []);
 
   return (
     <div className="min-h-screen bg-[var(--bg-canvas)] text-[var(--fg)] flex relative overflow-x-clip transition-colors">
-      <div
-        aria-hidden="true"
-        className="pointer-events-none fixed inset-0 overflow-hidden z-0 print:hidden bg-mesh-atelier opacity-75"
-      />
+      <MiradoSpriteSheet />
 
       <Sidebar
         currentView={currentView}
@@ -79,7 +94,7 @@ export const AppShell: React.FC<AppShellProps> = ({
           initial={{ opacity: 0, y: 6 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
-          className="px-3.5 sm:px-5 md:px-6 py-4 sm:py-5 max-w-[1440px] w-full mx-auto flex-1 pb-24 lg:pb-10 print:p-0 print:max-w-none"
+          className="px-4 sm:px-6 lg:px-8 py-5 sm:py-6 max-w-[1480px] w-full mx-auto flex-1 pb-24 lg:pb-10 print:p-0 print:max-w-none"
         >
           {children}
         </motion.main>

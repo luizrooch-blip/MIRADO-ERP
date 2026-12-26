@@ -145,7 +145,11 @@ export const VaultSparkline: React.FC<{
           <stop offset="100%" stopColor={color} stopOpacity={0} />
         </linearGradient>
       </defs>
-      <path d={areaPath} fill={`url(#vault-spark-${id})`} />
+      <path
+        d={areaPath}
+        fill={`url(#vault-spark-${id})`}
+        className="animate-fade-in"
+      />
       <path
         d={linePath}
         fill="none"
@@ -153,8 +157,15 @@ export const VaultSparkline: React.FC<{
         strokeWidth="2.1"
         strokeLinecap="round"
         strokeLinejoin="round"
+        className="kinetic-draw-path"
       />
-      <circle cx={last.x} cy={last.y} r="3.2" fill={color} />
+      <circle
+        cx={last.x}
+        cy={last.y}
+        r="3.2"
+        fill={color}
+        style={{ filter: `drop-shadow(0 0 4px ${color})` }}
+      />
     </svg>
   );
 };
@@ -205,7 +216,7 @@ export const VaultKpiSparkCard: React.FC<VaultKpiSparkCardProps> = ({
           onActionClick();
         }
       }}
-      className={`group rounded-2xl p-4 sm:p-5 border transition-all duration-180 flex flex-col justify-between min-h-[138px] sm:min-h-[148px] relative overflow-hidden bg-[var(--surface)] text-[var(--fg)] shadow-[var(--shadow-card)] ${
+      className={`group flashlight-card rounded-2xl p-4 sm:p-5 border transition-all duration-180 flex flex-col justify-between min-h-[138px] sm:min-h-[148px] relative overflow-hidden bg-[var(--surface)] text-[var(--fg)] shadow-[var(--shadow-card)] ${
         isFeatured
           ? 'border-[var(--primary-soft-border)] ring-1 ring-[var(--primary-soft-border)]'
           : 'border-[var(--border)]'
@@ -213,10 +224,11 @@ export const VaultKpiSparkCard: React.FC<VaultKpiSparkCardProps> = ({
         active ? 'ring-2 ring-[var(--primary)] border-[var(--primary)]' : ''
       }`}
     >
+      <div className="flashlight-border" />
       {isFeatured && (
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute -top-12 -right-12 w-32 h-32 rounded-full bg-[var(--primary-soft)] blur-2xl"
+          className="pointer-events-none absolute -top-12 -right-12 w-32 h-32 rounded-full bg-[var(--primary-soft)] blur-2xl mirado-spotlight-orb"
         />
       )}
 
@@ -348,6 +360,7 @@ export const SemiCircularGauge: React.FC<{
           strokeDasharray={halfCircumference}
           strokeDashoffset={dashOffset}
           className="transition-all duration-700 ease-out"
+          style={{ filter: `drop-shadow(0 0 5px ${startColor})` }}
         />
         <path
           d={`M ${cx - 26} ${cy} A 26 26 0 0 1 ${cx + 26} ${cy}`}
@@ -362,7 +375,7 @@ export const SemiCircularGauge: React.FC<{
         <span className="text-[11px] sm:text-xs font-bold font-mono tabular-nums text-[var(--fg)] block">
           <AnimatedMetric value={centerTop} />
         </span>
-        <span className="text-[9px] sm:text-[9.5px] font-medium text-[var(--fg-muted)] block mt-0.5">
+        <span className="text-[11px] sm:text-[9.5px] font-medium text-[var(--fg-muted)] block mt-0.5">
           {centerBottom}
         </span>
       </div>
@@ -419,11 +432,12 @@ export const VaultKpiGaugeCard: React.FC<VaultKpiGaugeCardProps> = ({
           onActionClick();
         }
       }}
-      className={`group rounded-2xl p-4 sm:p-5 bg-[var(--surface)] border border-[var(--border)] text-[var(--fg)] shadow-[var(--shadow-card)] transition-all duration-180 flex flex-col justify-between min-h-[138px] sm:min-h-[148px] ${
+      className={`group flashlight-card rounded-2xl p-4 sm:p-5 bg-[var(--surface)] border border-[var(--border)] text-[var(--fg)] shadow-[var(--shadow-card)] transition-all duration-180 flex flex-col justify-between min-h-[138px] sm:min-h-[148px] ${
         onActionClick ? 'cursor-pointer erp-card-hover' : ''
       } ${active ? 'ring-2 ring-[var(--primary)] border-[var(--primary)]' : ''}`}
     >
-      <div className="flex items-start justify-between gap-2">
+      <div className="flashlight-border" />
+      <div className="flex items-start justify-between gap-2 relative z-10">
         <div
           className={`w-9 h-9 rounded-xl border flex items-center justify-center shrink-0 ${
             iconToneMap[tone] || iconToneMap.emerald
@@ -455,7 +469,7 @@ export const VaultKpiGaugeCard: React.FC<VaultKpiGaugeCardProps> = ({
         )}
       </div>
 
-      <div className="flex items-end justify-between gap-2 pt-3">
+      <div className="flex items-end justify-between gap-2 pt-3 relative z-10">
         <div className="min-w-0 flex-1 space-y-1">
           <span className="text-xs font-medium text-[var(--fg-muted)] block truncate">
             {label}
@@ -627,7 +641,7 @@ export const VaultSplineChartCard: React.FC<VaultSplineChartCardProps> = ({
                   if (!active || !payload || !payload.length) return null;
                   return (
                     <div className="bg-[var(--popover)] text-[var(--popover-foreground)] px-3 py-2 rounded-xl shadow-[var(--shadow-elevated)] border border-[var(--border)] text-xs space-y-1">
-                      <p className="font-semibold text-[var(--fg-muted)] text-[10px]">
+                      <p className="font-semibold text-[var(--fg-muted)] text-[11px]">
                         {label}
                       </p>
                       {payload.map((entry, idx) => (
@@ -757,13 +771,14 @@ export const VaultRecommendationCard: React.FC<VaultRecommendationCardProps> = (
                 <stop offset="100%" stopColor="var(--primary)" stopOpacity={0.02} />
               </linearGradient>
             </defs>
-            <path d={areaPath} fill="url(#vaultRecGrad)" />
+            <path d={areaPath} fill="url(#vaultRecGrad)" className="animate-fade-in" />
             <path
               d={linePath}
               fill="none"
               stroke="var(--primary)"
               strokeWidth="2.2"
               strokeLinecap="round"
+              className="kinetic-draw-path"
             />
           </svg>
         </div>

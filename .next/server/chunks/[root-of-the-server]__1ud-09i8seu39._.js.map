@@ -1,0 +1,27 @@
+{
+  "version": 3,
+  "sources": [],
+  "sections": [
+    {"offset": {"line": 0, "column": 39}, "map": {"version":3,"sources":[],"names":[],"mappings":""}},
+    {"offset": {"line": 0, "column": 141}, "map": {"version":3,"sources":[],"names":[],"mappings":"A"}},
+    {"offset": {"line": 0, "column": 165}, "map": {"version":3,"sources":["../../../src/lib/email/resend.ts"],"sourcesContent":["import { Resend } from 'resend';\n\nlet resendInstance: Resend | null = null;\n\nexport function isResendConfigured(): boolean {\n  const key = process.env.RESEND_API_KEY;\n  return Boolean(key && key.startsWith('re_'));\n}\n\nexport function getResendClient(): Resend | null {\n  if (!isResendConfigured()) {\n    return null;\n  }\n  if (!resendInstance) {\n    resendInstance = new Resend(process.env.RESEND_API_KEY!);\n  }\n  return resendInstance;\n}\n\nexport interface SendEmailPayload {\n  to: string | string[];\n  subject: string;\n  html: string;\n  replyTo?: string;\n}\n\nexport interface SendEmailResult {\n  success: boolean;\n  provider: 'resend' | 'sandbox';\n  id?: string;\n  error?: string;\n}\n\nexport async function sendTransactionalEmail(payload: SendEmailPayload): Promise<SendEmailResult> {\n  const resend = getResendClient();\n  const from = process.env.RESEND_FROM_EMAIL || 'Ateliê Sagrado ERP <onboarding@resend.dev>';\n\n  if (!resend) {\n    return {\n      success: true,\n      provider: 'sandbox',\n      id: `sandbox_email_${Date.now()}`,\n    };\n  }\n\n  try {\n    const { data, error } = await resend.emails.send({\n      from,\n      to: payload.to,\n      subject: payload.subject,\n      html: payload.html,\n      replyTo: payload.replyTo,\n    });\n\n    if (error) {\n      return {\n        success: false,\n        provider: 'resend',\n        error: error.message,\n      };\n    }\n\n    return {\n      success: true,\n      provider: 'resend',\n      id: data?.id,\n    };\n  } catch (err) {\n    return {\n      success: false,\n      provider: 'resend',\n      error: err instanceof Error ? err.message : 'Erro ao enviar e-mail via Resend.',\n    };\n  }\n}\n"],"names":["resendInstance","isResendConfigured","key","process","env","RESEND_API_KEY","Boolean","startsWith","getResendClient","sendTransactionalEmail","payload","resend","from","RESEND_FROM_EMAIL","success","provider","id","Date","now","data","error","emails","send","to","subject","html","replyTo","message","err","Error"],"mappings":"4BAAA,IAAA,EAAA,EAAA,CAAA,CAAA,yCAEA,IAAIA,EAAgC,KAE7B,SAASC,IACd,IAAMC,EAAMC,QAAQC,GAAG,CAACC,cAAc,CACtC,OAAOC,EAAQJ,GAAOA,EAAIK,UAAU,CAAC,MAAA,CACvC,oBA0BO,eAAeE,AAAuBC,CAAyB,EACpE,IAAMC,EAxBN,AAAKV,IAAD,CAGA,AAACD,EAqBUQ,EApBbR,EAAiB,IAAI,EAAA,IADF,CAHM,CAIE,CAACG,QAAQC,GAAG,CAACC,cAAc,CAAA,EAEjDL,GALE,KAwBHY,EAAOT,QAAQC,GAAG,CAACS,iBAAiB,EAAI,6CAE9C,GAAI,CAACF,EACH,MAAO,AADI,CAETG,SAAS,EACTC,SAAU,UACVC,GAAI,CAAC,cAAc,EAAEC,KAAKC,GAAG,GAAA,CAAI,AACnC,EAGF,GAAI,CACF,GAAM,MAAEC,CAAI,OAAEC,CAAK,CAAE,CAAG,MAAMT,EAAOU,MAAM,CAACC,IAAI,CAAC,CAC/CV,OACAW,GAAIb,EAAQa,EAAE,CACdC,QAASd,EAAQc,OAAO,CACxBC,KAAMf,EAAQe,IAAI,CAClBC,QAAShB,EAAQgB,OAAO,AAC1B,GAEA,GAAIN,EACF,KADS,CACF,CACLN,SAAS,EACTC,SAAU,SACVK,MAAOA,EAAMO,OAAO,AACtB,EAGF,MAAO,CACLb,SAAS,EACTC,SAAU,SACVC,GAAIG,GAAMH,EACZ,CACF,CAAE,MAAOY,EAAK,CACZ,MAAO,CACLd,QAAS,GACTC,SAAU,SACVK,MAAOQ,aAAeC,MAAQD,EAAID,OAAO,CAAG,mCAC9C,CACF,CACF"}},
+    {"offset": {"line": 0, "column": 952}, "map": {"version":3,"sources":[],"names":[],"mappings":"A"}},
+    {"offset": {"line": 0, "column": 959}, "map": {"version":3,"sources":[],"names":[],"mappings":""}},
+    {"offset": {"line": 0, "column": 1015}, "map": {"version":3,"sources":[],"names":[],"mappings":"A"}},
+    {"offset": {"line": 0, "column": 1022}, "map": {"version":3,"sources":[],"names":[],"mappings":""}},
+    {"offset": {"line": 0, "column": 1140}, "map": {"version":3,"sources":[],"names":[],"mappings":"A"}},
+    {"offset": {"line": 0, "column": 1147}, "map": {"version":3,"sources":[],"names":[],"mappings":""}},
+    {"offset": {"line": 0, "column": 1313}, "map": {"version":3,"sources":[],"names":[],"mappings":"A"}},
+    {"offset": {"line": 0, "column": 1320}, "map": {"version":3,"sources":[],"names":[],"mappings":""}},
+    {"offset": {"line": 0, "column": 1480}, "map": {"version":3,"sources":[],"names":[],"mappings":"A"}},
+    {"offset": {"line": 0, "column": 1487}, "map": {"version":3,"sources":[],"names":[],"mappings":""}},
+    {"offset": {"line": 0, "column": 1657}, "map": {"version":3,"sources":[],"names":[],"mappings":"A"}},
+    {"offset": {"line": 0, "column": 1664}, "map": {"version":3,"sources":[],"names":[],"mappings":""}},
+    {"offset": {"line": 0, "column": 1794}, "map": {"version":3,"sources":[],"names":[],"mappings":"A"}},
+    {"offset": {"line": 0, "column": 1801}, "map": {"version":3,"sources":[],"names":[],"mappings":""}},
+    {"offset": {"line": 0, "column": 1945}, "map": {"version":3,"sources":[],"names":[],"mappings":"A"}},
+    {"offset": {"line": 0, "column": 1952}, "map": {"version":3,"sources":[],"names":[],"mappings":""}},
+    {"offset": {"line": 0, "column": 2018}, "map": {"version":3,"sources":[],"names":[],"mappings":"A"}},
+    {"offset": {"line": 0, "column": 2025}, "map": {"version":3,"sources":[],"names":[],"mappings":""}},
+    {"offset": {"line": 0, "column": 2077}, "map": {"version":3,"sources":[],"names":[],"mappings":"A"}}]
+}

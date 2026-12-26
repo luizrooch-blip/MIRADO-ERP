@@ -141,7 +141,7 @@ export const Header: React.FC<HeaderProps> = ({
           >
             <Home
               size={14}
-              className={currentView === 'dashboard' ? 'text-[var(--primary)] shrink-0' : 'text-[var(--fg-muted)] shrink-0'}
+              className={currentView === 'dashboard' ? 'text-[var(--primary-ink)] shrink-0' : 'text-[var(--fg-muted)] shrink-0'}
             />
             <span>Início</span>
           </button>
@@ -153,15 +153,15 @@ export const Header: React.FC<HeaderProps> = ({
             <button
               type="button"
               onClick={() => setShowCommandPalette(true)}
-              className="h-9 px-3 sm:min-w-[200px] lg:min-w-[240px] inline-flex items-center justify-between gap-2 rounded-full border border-[var(--border)] bg-[var(--surface)]/90 hover:border-[var(--border-strong)] text-[var(--fg-muted)] hover:text-[var(--fg)] text-xs font-medium transition-all cursor-pointer whitespace-nowrap shrink-0"
+              className="group h-9 px-3 sm:min-w-[200px] lg:min-w-[240px] inline-flex items-center justify-between gap-2 rounded-full border border-[var(--border)] bg-[var(--surface)]/90 hover:border-[var(--primary-soft-border)] hover:shadow-[var(--glow-primary-sm)] text-[var(--fg-muted)] hover:text-[var(--fg)] text-xs font-medium transition-all cursor-pointer whitespace-nowrap shrink-0"
               title="Busca rápida (Ctrl+K)"
               aria-label="Busca rápida"
             >
               <span className="inline-flex items-center gap-2">
-                <Search size={14} className="text-[var(--primary)] shrink-0" />
+                <Search size={14} className="text-[var(--primary-ink)] shrink-0 transition-transform duration-150 group-hover:scale-110" />
                 <span className="hidden md:inline">Buscar...</span>
               </span>
-              <kbd className="hidden lg:inline-flex items-center px-1.5 py-0.5 text-[10px] font-mono rounded-full bg-[var(--surface-subtle)] border border-[var(--border)] text-[var(--fg-subtle)]">
+              <kbd className="hidden lg:inline-flex items-center px-1.5 py-0.5 text-[11px] font-mono rounded-full bg-[var(--surface-subtle)] border border-[var(--border)] text-[var(--fg-subtle)]">
                 ⌘K
               </kbd>
             </button>
@@ -175,7 +175,7 @@ export const Header: React.FC<HeaderProps> = ({
             aria-label={isDark ? 'Alternar para tema claro' : 'Alternar para tema escuro'}
           >
             {isDark ? (
-              <Sun size={15} className="text-[var(--primary)] shrink-0" />
+              <Sun size={15} className="text-[var(--primary-ink)] shrink-0" />
             ) : (
               <Moon size={15} className="shrink-0" />
             )}
@@ -186,17 +186,17 @@ export const Header: React.FC<HeaderProps> = ({
               <button
                 type="button"
                 onClick={() => setShowNotifications((prev) => !prev)}
-                className={`h-9 w-9 flex items-center justify-center rounded-full border transition-all cursor-pointer relative active:scale-95 whitespace-nowrap shrink-0 ${
+                className={`kinetic-bell-trigger h-9 w-9 flex items-center justify-center rounded-full border transition-all cursor-pointer relative active:scale-95 whitespace-nowrap shrink-0 ${
                   showNotifications
-                    ? 'bg-[var(--primary-soft)] border-[var(--primary-soft-border)] text-[var(--primary)]'
+                    ? 'bg-[var(--primary-soft)] border-[var(--primary-soft-border)] text-[var(--primary-ink)] shadow-[var(--glow-primary-sm)]'
                     : 'border-[var(--border)] bg-[var(--surface)]/90 hover:bg-[var(--surface-hover)] text-[var(--fg-secondary)] hover:text-[var(--fg)]'
                 }`}
                 aria-label="Central de notificações"
                 title="Notificações e alertas do sistema"
               >
-                <Bell size={15} className="shrink-0" />
+                <Bell size={15} className="shrink-0 kinetic-bell-icon" />
                 {unreadCount > 0 && (
-                  <span className="absolute -top-0.5 -right-0.5 min-w-[16px] h-[16px] px-1 rounded-full bg-[var(--primary)] text-[var(--primary-foreground)] text-[9px] font-bold font-mono tabular-nums flex items-center justify-center leading-none">
+                  <span className="absolute -top-0.5 -right-0.5 min-w-[16px] h-[16px] px-1 rounded-full bg-[var(--primary)] text-[var(--primary-foreground)] text-[11px] font-bold font-mono tabular-nums flex items-center justify-center leading-none kinetic-pulse-live">
                     {unreadCount > 99 ? '99+' : unreadCount}
                   </span>
                 )}
@@ -205,12 +205,12 @@ export const Header: React.FC<HeaderProps> = ({
               {showNotifications && (
                 <>
                   <div className="fixed inset-0 z-40" onClick={() => setShowNotifications(false)} />
-                  <div className="fixed sm:absolute top-14 sm:top-auto left-3 sm:left-auto right-3 sm:right-0 mt-2 sm:w-96 max-w-[calc(100vw-24px)] bg-[var(--popover)] text-[var(--popover-foreground)] border border-[var(--border)] rounded-2xl shadow-[var(--shadow-elevated)] p-4 z-50 animate-slide-in-up">
+                  <div className="fixed sm:absolute top-14 sm:top-auto left-3 sm:left-auto right-3 sm:right-0 mt-2 sm:w-96 max-w-[calc(100vw-24px)] bg-[var(--popover)] text-[var(--popover-foreground)] border border-[var(--border)] rounded-2xl shadow-[var(--shadow-elevated)] p-4 z-50 animate-dropdown-enter backdrop-blur-md">
                     <div className="flex items-center justify-between mb-3">
                       <h3 className="font-bold text-xs text-[var(--fg)] uppercase tracking-wider">
                         Notificações
                       </h3>
-                      <span className="text-[var(--primary)] text-[11px] font-bold font-mono tabular-nums">
+                      <span className="text-[var(--primary-ink)] text-[11px] font-bold font-sans tabular-nums">
                         {unreadCount} não lidas
                       </span>
                     </div>
@@ -220,7 +220,7 @@ export const Header: React.FC<HeaderProps> = ({
                         <button
                           type="button"
                           onClick={() => setNotifFilter('all')}
-                          className={`px-2.5 py-1 text-[10px] font-bold rounded-lg transition-all cursor-pointer ${
+                          className={`px-2.5 py-1 text-[11px] font-bold rounded-lg transition-all cursor-pointer ${
                             notifFilter === 'all'
                               ? 'bg-[var(--primary)] text-[var(--primary-foreground)]'
                               : 'bg-[var(--surface-subtle)] text-[var(--fg-muted)] hover:bg-[var(--surface-hover)]'
@@ -231,7 +231,7 @@ export const Header: React.FC<HeaderProps> = ({
                         <button
                           type="button"
                           onClick={() => setNotifFilter('unread')}
-                          className={`px-2.5 py-1 text-[10px] font-bold rounded-lg transition-all cursor-pointer ${
+                          className={`px-2.5 py-1 text-[11px] font-bold rounded-lg transition-all cursor-pointer ${
                             notifFilter === 'unread'
                               ? 'bg-[var(--primary)] text-[var(--primary-foreground)]'
                               : 'bg-[var(--surface-subtle)] text-[var(--fg-muted)] hover:bg-[var(--surface-hover)]'
@@ -240,7 +240,7 @@ export const Header: React.FC<HeaderProps> = ({
                           Não Lidas
                         </button>
                       </div>
-                      <div className="flex items-center gap-1.5 text-[10px] text-[var(--fg-muted)] font-bold">
+                      <div className="flex items-center gap-1.5 text-[11px] text-[var(--fg-muted)] font-bold">
                         <button
                           type="button"
                           onClick={() => markAllNotificationsAsRead()}
@@ -289,7 +289,7 @@ export const Header: React.FC<HeaderProps> = ({
                               <p className="text-[11px] text-[var(--fg-muted)] mt-0.5 leading-relaxed break-words">
                                 {n.message}
                               </p>
-                              <span className="text-[9px] text-[var(--fg-subtle)] font-mono tabular-nums mt-1 block">
+                              <span className="text-[11px] text-[var(--fg-subtle)] font-mono tabular-nums mt-1 block">
                                 {new Date(n.date).toLocaleDateString('pt-BR')}{' '}
                                 {new Date(n.date).toLocaleTimeString('pt-BR', {
                                   hour: '2-digit',
@@ -332,7 +332,7 @@ export const Header: React.FC<HeaderProps> = ({
                             Nenhuma notificação por aqui!{' '}
                             <Sparkles size={12} className="text-[var(--primary)] inline ml-1" />
                           </p>
-                          <p className="text-[10px] mt-1">Sua caixa de mensagens está limpa.</p>
+                          <p className="text-[11px] mt-1">Sua caixa de mensagens está limpa.</p>
                         </div>
                       )}
                     </div>

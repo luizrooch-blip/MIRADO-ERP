@@ -7,7 +7,7 @@ import {
 } from 'lucide-react';
 import { toast } from './Toast';
 import { Pagination } from './Pagination';
-import { PageHeader, StatCard, Badge, Button, Card, ConfirmDialog, Tabs } from './ui';
+import { PageHeader, StatCard, Badge, Button, Card, ConfirmDialog, Tabs, LiveStatusDot, ProgressStepper } from './ui';
 import { MotionReveal } from './ui/MotionPrimitives';
 import { motion, AnimatePresence } from 'motion/react';
 import { formatDateBR, toDateIsoPrefix, getTodayLocalIso, addDaysLocal, isDateOverdue } from '../utils/date';
@@ -103,8 +103,9 @@ export const ProductionView: React.FC = () => {
     const requirements: Record<string, { name: string; quantity: number; unit: string }> = {};
     order.items.forEach(item => {
       const prod = products.find(p => p.id === item.productId);
-      if (prod && prod.composition) {
-        prod.composition.forEach(comp => {
+      const composition = item.customComposition || prod?.composition;
+      if (composition) {
+        composition.forEach(comp => {
           const mat = inventory.find(m => m.id === comp.materialId);
           if (mat) {
             if (!requirements[comp.materialId]) {
@@ -346,7 +347,7 @@ export const ProductionView: React.FC = () => {
       />
 
       {activeTab === 'kanban' && (
-        <MotionReveal delay={0.04} className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+        <MotionReveal blur delay={0.04} className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
           <StatCard
             title="Ativos no Fluxo"
             value={activeCount}
@@ -358,7 +359,14 @@ export const ProductionView: React.FC = () => {
             value={inProductionCount}
             subtitle="Na bancada artesanal"
             variant="gold"
-            icon={<Play size={18} />}
+            icon={
+              <span className="relative flex items-center justify-center">
+                {inProductionCount > 0 && (
+                  <LiveStatusDot tone="primary" size="sm" className="absolute -top-2 -right-2" />
+                )}
+                <Play size={18} />
+              </span>
+            }
           />
           <StatCard
             title="Prontos"
@@ -385,6 +393,42 @@ export const ProductionView: React.FC = () => {
             exit={{ opacity: 0, y: -12 }}
             className="space-y-6"
           >
+            {/* Compact Production Flow Stepper (ONYX UI Wayfinding) */}
+            <div className="hidden md:block rounded-2xl border border-[var(--border)] bg-[var(--surface)]/85 px-6 py-4 shadow-2xs">
+              <ProgressStepper
+                steps={[
+                  {
+                    id: 'received',
+                    label: `Recebidos (${kanbanOrders.filter(o => o.status === 'received').length})`,
+                    status: kanbanOrders.some(o => o.status === 'received') ? 'active' : 'done',
+                  },
+                  {
+                    id: 'approved',
+                    label: `Separação (${kanbanOrders.filter(o => o.status === 'approved').length})`,
+                    status: kanbanOrders.some(o => o.status === 'approved')
+                      ? 'active'
+                      : kanbanOrders.some(o => ['production', 'finishing', 'packing', 'ready', 'completed'].includes(o.status))
+                      ? 'done'
+                      : 'pending',
+                  },
+                  {
+                    id: 'production',
+                    label: `Bancada (${kanbanOrders.filter(o => ['production', 'finishing', 'packing'].includes(o.status)).length})`,
+                    status: kanbanOrders.some(o => ['production', 'finishing', 'packing'].includes(o.status))
+                      ? 'active'
+                      : kanbanOrders.some(o => ['ready', 'completed'].includes(o.status))
+                      ? 'done'
+                      : 'pending',
+                  },
+                  {
+                    id: 'ready',
+                    label: `Prontos (${kanbanOrders.filter(o => ['ready', 'completed'].includes(o.status)).length})`,
+                    status: kanbanOrders.some(o => ['ready', 'completed'].includes(o.status)) ? 'done' : 'pending',
+                  },
+                ]}
+              />
+            </div>
+
             {/* Mobile Quick Stage Filter Ribbon (< lg) */}
             <div className="lg:hidden flex items-center gap-2 overflow-x-auto no-scrollbar pb-1 -mx-1 px-1">
               <button
@@ -413,7 +457,7 @@ export const ProductionView: React.FC = () => {
                     }`}
                   >
                     <span>{s.label}</span>
-                    <span className={`px-1.5 py-0.5 rounded-md text-[10px] font-mono tabular-nums ${
+                    <span className={`px-1.5 py-0.5 rounded-md text-[11px] font-mono tabular-nums ${
                       active ? 'bg-black/15 text-current' : 'bg-[var(--surface-subtle)] text-[var(--fg-muted)]'
                     }`}>
                       {count}
@@ -489,7 +533,7 @@ export const ProductionView: React.FC = () => {
                                     </div>
 
                                     <div className="flex items-center gap-1.5">
-                                      <span className="text-[9px] uppercase font-bold text-[var(--fg-subtle)] tracking-wider hidden min-[380px]:inline">Prioridade:</span>
+                                      <span className="text-[11px] uppercase font-bold text-[var(--fg-subtle)] tracking-wider hidden min-[380px]:inline">Prioridade:</span>
                                       <select
                                         value={order.priority || 'Média'}
                                         onChange={(e) => {
@@ -497,7 +541,7 @@ export const ProductionView: React.FC = () => {
                                           updateOrder(order.id, { priority: newPriority });
                                           toast.success('Prioridade Atualizada', `O pedido ${order.orderNumber} agora é prioridade ${newPriority}.`);
                                         }}
-                                        className={`min-h-[30px] px-2.5 py-0.5 rounded-lg text-[10px] font-bold uppercase font-mono border cursor-pointer focus:outline-none focus:ring-2 focus:ring-[var(--focus-ring)] ${
+                                        className={`min-h-[30px] px-2.5 py-0.5 rounded-lg text-[11px] font-bold uppercase font-mono border cursor-pointer focus:outline-none focus:ring-2 focus:ring-[var(--focus-ring)] ${
                                           order.priority === 'Urgente'
                                             ? 'bg-rose-500/12 border-rose-500/30 text-rose-700 dark:text-rose-300 font-extrabold'
                                             : order.priority === 'Alta'
@@ -528,7 +572,7 @@ export const ProductionView: React.FC = () => {
                                   {/* Reserved Materials */}
                                   {getOrderMaterials(order).length > 0 && (
                                     <div className="bg-[var(--primary-soft)] border border-[var(--primary-soft-border)] p-2.5 rounded-xl space-y-1">
-                                      <span className="text-[9px] uppercase font-bold text-[var(--primary)] block tracking-wide">
+                                      <span className="text-[11px] uppercase font-bold text-[var(--primary)] block tracking-wide">
                                         Insumos Reservados:
                                       </span>
                                       <div className="grid grid-cols-1 gap-0.5 text-[11px]">
@@ -570,7 +614,7 @@ export const ProductionView: React.FC = () => {
                                     {order.status === 'production' && (
                                       editingOrderId === order.id ? (
                                         <div className="p-2.5 bg-[var(--primary-soft)] border border-[var(--primary-soft-border)] rounded-xl space-y-1.5 mb-2 animate-slide-in-up">
-                                          <label className="block text-[9px] font-bold uppercase tracking-wider text-[var(--fg)]">
+                                          <label className="block text-[11px] font-bold uppercase tracking-wider text-[var(--fg)]">
                                             Nome do Artesão Responsável:
                                           </label>
                                           <div className="flex gap-1.5">

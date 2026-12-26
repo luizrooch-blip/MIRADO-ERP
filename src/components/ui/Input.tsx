@@ -42,9 +42,9 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(({
         </label>
       )}
 
-      <div className="relative flex items-center">
+      <div className="relative flex items-center group">
         {leftIcon && (
-          <div className="absolute left-3 text-[var(--fg-subtle)] pointer-events-none flex items-center justify-center shrink-0">
+          <div className="absolute left-3 text-[var(--fg-subtle)] group-focus-within:text-[var(--primary)] transition-colors duration-150 pointer-events-none flex items-center justify-center shrink-0">
             {leftIcon}
           </div>
         )}
@@ -55,8 +55,8 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(({
           value={value}
           disabled={disabled}
           className={`
-            w-full bg-[var(--input-bg)] text-[var(--fg)] placeholder:text-[var(--fg-subtle)] text-xs sm:text-sm rounded-xl
-            border transition-all duration-150 py-2.5
+            w-full bg-[var(--input-bg)] text-[var(--fg)] placeholder:text-[var(--fg-subtle)] text-[13px] sm:text-sm rounded-xl
+            border transition-all duration-150 py-2.5 min-h-[40px]
             ${leftIcon ? 'pl-9' : 'pl-3.5'}
             ${rightIcon || onClear || hasError || hasSuccess ? 'pr-9' : 'pr-3.5'}
             ${hasError

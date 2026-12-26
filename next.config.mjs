@@ -4,20 +4,17 @@ import { PHASE_DEVELOPMENT_SERVER } from 'next/constants.js';
 const createNextConfig = (phase) => ({
   distDir: phase === PHASE_DEVELOPMENT_SERVER ? '.next-dev' : '.next',
   reactStrictMode: true,
-  swcMinify: true,
   productionBrowserSourceMaps: false,
-  eslint: {
-    ignoreDuringBuilds: true,
-  },
   typescript: {
-    ignoreBuildErrors: true,
+    ignoreBuildErrors: false,
   },
-  webpack: (config, { dev }) => {
-    if (!dev) {
-      config.cache = false;
-    }
-    return config;
-  },
+  serverExternalPackages: [
+    '@google/genai',
+    'stripe',
+    'resend',
+    '@supabase/supabase-js',
+    '@supabase/ssr',
+  ],
   images: {
     remotePatterns: [
       {
@@ -36,13 +33,6 @@ const createNextConfig = (phase) => ({
   },
   experimental: {
     workerThreads: false,
-    serverComponentsExternalPackages: [
-      '@google/genai',
-      'stripe',
-      'resend',
-      '@supabase/supabase-js',
-      '@supabase/ssr',
-    ],
     optimizePackageImports: ['lucide-react', 'recharts', '@dnd-kit/core', '@dnd-kit/sortable'],
   },
   async headers() {

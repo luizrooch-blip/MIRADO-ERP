@@ -73,7 +73,7 @@ export const AuditLogsTab: React.FC = () => {
                   <p className="text-[11px] font-semibold text-[var(--fg-secondary)]">
                     {log.user || 'Sistema'}
                   </p>
-                  <p className="text-[10px] font-mono text-[var(--fg-subtle)]">
+                  <p className="text-[11px] font-mono text-[var(--fg-subtle)]">
                     {log.timestamp
                       ? new Date(log.timestamp).toLocaleString('pt-BR')
                       : '—'}

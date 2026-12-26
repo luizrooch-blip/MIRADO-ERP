@@ -1,4 +1,6 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import { safeStorage } from '../utils/storage';
+import { motion } from 'motion/react';
 import { useDb } from '../context/DbContext';
 import { useAuth } from '../hooks/useAuth';
 import { usePermissions } from '../hooks/usePermissions';
@@ -57,6 +59,27 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const { canAccessModule } = usePermissions();
   const user = authUser || dbUser;
   const [isHovered, setIsHovered] = useState(false);
+  const [pendingStudioRequests, setPendingStudioRequests] = useState(0);
+
+  useEffect(() => {
+    let active = true;
+    const token = safeStorage.getItem('as_jwt') || safeStorage.getItem('as_access_token');
+    if (!token) return;
+    fetch('/api/studio/requests?summary=1', {
+      headers: { Authorization: `Bearer ${token}` },
+      cache: 'no-store',
+    })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (active && data && typeof data.pendingBadge === 'number') {
+          setPendingStudioRequests(data.pendingBadge);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [currentView]);
 
   const hasAuthContextUser = Boolean(authUser);
   const canViewModule = (moduleId: string): boolean => {
@@ -97,7 +120,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             { id: 'pricing', label: 'Precificação', icon: DollarSign },
             { id: 'inventory', label: 'Estoque', icon: Package },
             { id: 'purchases', label: 'Compras', icon: ShoppingBag },
-            { id: 'studio-admin', label: 'Studio Virtual', icon: Wand2 },
+            { id: 'studio-admin', label: 'Studio 2D', icon: Wand2 },
           ],
         },
         {
@@ -171,10 +194,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 isExpanded ? 'opacity-100' : 'lg:opacity-0 lg:w-0 lg:pointer-events-none'
               }`}
             >
-              <h1 className="font-sans font-bold text-[13px] text-[var(--fg)] tracking-[-0.02em] truncate">
+              <h1 className="font-sans font-bold text-sm text-[var(--fg)] tracking-[-0.02em] truncate">
                 {brandName}
               </h1>
-              <span className="text-[10px] text-[var(--fg-muted)] font-medium block truncate">
+              <span className="text-[11px] text-[var(--fg-muted)] font-medium block truncate">
                 {brandTagline}
               </span>
             </div>
@@ -214,7 +237,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   <div className="mx-2 my-2 border-t border-[var(--border-subtle)]" />
                 )}
                 {isExpanded && (
-                  <p className="px-2.5 pt-1 pb-1 text-[10px] font-bold uppercase tracking-[0.08em] text-[var(--fg-subtle)] truncate select-none">
+                  <p className="px-2.5 pt-1.5 pb-1 text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--fg-subtle)] truncate select-none">
                     {group.title}
                   </p>
                 )}
@@ -227,32 +250,39 @@ export const Sidebar: React.FC<SidebarProps> = ({
                       type="button"
                       id={`nav-item-${item.id}`}
                       onClick={() => handleNav(item.id)}
-                      className={`relative w-full flex items-center rounded-xl text-[12.5px] transition-all duration-150 cursor-pointer select-none overflow-hidden h-9 active:scale-[0.98] ${
+                      className={`group relative w-full flex items-center rounded-xl text-[12.5px] transition-all duration-150 cursor-pointer select-none overflow-hidden h-9 active:scale-[0.98] ${
                         isActive
-                          ? 'bg-[var(--primary-soft)] text-[var(--primary)] font-semibold'
+                          ? 'bg-[var(--primary-soft)] text-[var(--primary-ink)] font-semibold shadow-2xs'
                           : 'text-[var(--fg-muted)] hover:text-[var(--fg)] hover:bg-[var(--surface-hover)]/80 font-medium'
                       } ${isExpanded ? 'px-2.5 gap-2.5 justify-start' : 'lg:justify-center px-0'}`}
                       title={!isExpanded ? item.label : undefined}
                       aria-current={isActive ? 'page' : undefined}
                     >
                       {isActive && (
-                        <span
+                        <motion.span
+                          layoutId="sidebar-active-indicator"
+                          transition={{ type: 'spring', stiffness: 460, damping: 34 }}
                           aria-hidden="true"
-                          className="absolute left-0 top-1.5 bottom-1.5 w-[3px] rounded-full bg-[var(--primary)]"
+                          className="absolute left-0 top-1.5 bottom-1.5 w-[3px] rounded-full bg-[var(--primary)] mirado-glow-primary"
                         />
                       )}
                       <Icon
                         size={17}
                         strokeWidth={isActive ? 2.15 : 1.8}
-                        className="shrink-0"
+                        className={`shrink-0 transition-transform duration-150 ${isActive ? 'scale-105' : 'group-hover:scale-110'}`}
                       />
                       <span
-                        className={`font-sans whitespace-nowrap truncate transition-all duration-200 ${
+                        className={`font-sans whitespace-nowrap truncate transition-all duration-200 flex-1 text-left ${
                           isExpanded ? 'opacity-100 block' : 'lg:opacity-0 lg:hidden lg:w-0'
                         }`}
                       >
                         {item.label}
                       </span>
+                      {item.id === 'studio-admin' && pendingStudioRequests > 0 && isExpanded && (
+                        <span className="px-1.5 py-0.5 rounded-full bg-amber-500 text-white text-[11px] font-bold leading-none shrink-0">
+                          {pendingStudioRequests}
+                        </span>
+                      )}
                     </button>
                   );
                 })}
@@ -290,7 +320,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
               />
             ) : null}
             <div
-              className={`photo-fallback w-8 h-8 rounded-full bg-[var(--primary-soft)] items-center justify-center font-bold text-[var(--primary)] text-[10px] shrink-0 ${
+              className={`photo-fallback w-8 h-8 rounded-full bg-[var(--primary-soft)] items-center justify-center font-bold text-[var(--primary)] text-[11px] shrink-0 ${
                 user?.photoUrl ? 'hidden' : 'flex'
               }`}
             >
@@ -304,7 +334,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
               <p className="text-[12px] font-semibold text-[var(--fg)] truncate leading-none">
                 {userName}
               </p>
-              <p className="text-[10px] text-[var(--fg-muted)] truncate mt-1 leading-none">
+              <p className="text-[11px] text-[var(--fg-muted)] truncate mt-1 leading-none">
                 {userRoleLabel}
               </p>
             </div>

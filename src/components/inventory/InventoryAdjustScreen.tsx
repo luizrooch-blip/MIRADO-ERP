@@ -127,7 +127,7 @@ export const InventoryAdjustScreen: React.FC<InventoryAdjustScreenProps> = ({
           <Card padding="lg" className="space-y-6">
             <div className="p-4 bg-[var(--surface-subtle)] rounded-2xl border border-[var(--border)] flex flex-wrap items-center justify-between gap-4">
               <div>
-                <span className="text-[10px] text-[var(--fg-subtle)] uppercase font-bold tracking-wider block font-mono">
+                <span className="text-[11px] text-[var(--fg-subtle)] uppercase font-bold tracking-wider block font-mono">
                   Insumo Selecionado
                 </span>
                 <h4 className="font-bold tracking-tight text-base text-[var(--fg)] mt-0.5">
@@ -139,13 +139,13 @@ export const InventoryAdjustScreen: React.FC<InventoryAdjustScreenProps> = ({
               </div>
               <div className="flex items-center gap-3 text-center">
                 <div className="bg-[var(--surface)] px-3.5 py-2 rounded-xl border border-[var(--border)]">
-                  <span className="text-[9px] text-[var(--fg-subtle)] uppercase font-bold block">Saldo Atual</span>
+                  <span className="text-[11px] text-[var(--fg-subtle)] uppercase font-bold block">Saldo Atual</span>
                   <span className="text-sm font-mono tabular-nums font-bold text-[var(--fg)]">
                     {item.quantity} {item.unit}
                   </span>
                 </div>
                 <div className="bg-[var(--surface)] px-3.5 py-2 rounded-xl border border-[var(--border)]">
-                  <span className="text-[9px] text-[var(--fg-subtle)] uppercase font-bold block">Custo Atual</span>
+                  <span className="text-[11px] text-[var(--fg-subtle)] uppercase font-bold block">Custo Atual</span>
                   <span className="text-sm font-mono tabular-nums font-bold text-[var(--fg)]">
                     R$ {item.unitValue.toFixed(4)}
                   </span>
@@ -272,7 +272,7 @@ export const InventoryAdjustScreen: React.FC<InventoryAdjustScreenProps> = ({
 
                     {adjustCalcType === 'manual' ? (
                       <div>
-                        <label className="block text-[10px] font-bold text-[var(--fg-secondary)] uppercase mb-1">
+                        <label className="block text-[11px] font-bold text-[var(--fg-secondary)] uppercase mb-1">
                           Novo Valor Unitário de Compra (R$)
                         </label>
                         <div className="relative">
@@ -290,7 +290,7 @@ export const InventoryAdjustScreen: React.FC<InventoryAdjustScreenProps> = ({
                     ) : (
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
                         <div>
-                          <label className="block text-[10px] font-bold text-[var(--fg-secondary)] uppercase mb-1">
+                          <label className="block text-[11px] font-bold text-[var(--fg-secondary)] uppercase mb-1">
                             Preço do Lote (R$)
                           </label>
                           <input
@@ -304,7 +304,7 @@ export const InventoryAdjustScreen: React.FC<InventoryAdjustScreenProps> = ({
                           />
                         </div>
                         <div>
-                          <label className="block text-[10px] font-bold text-[var(--fg-secondary)] uppercase mb-1">
+                          <label className="block text-[11px] font-bold text-[var(--fg-secondary)] uppercase mb-1">
                             Valor do Frete (R$)
                           </label>
                           <input
@@ -321,7 +321,7 @@ export const InventoryAdjustScreen: React.FC<InventoryAdjustScreenProps> = ({
                     )}
 
                     <div className="space-y-2 pt-2 border-t border-[var(--primary-soft-border)] text-xs">
-                      <span className="block font-bold text-[var(--fg-secondary)] uppercase tracking-wider text-[10px]">
+                      <span className="block font-bold text-[var(--fg-secondary)] uppercase tracking-wider text-[11px]">
                         Método de Aplicação no Custo
                       </span>
                       <label className="flex items-start gap-2 cursor-pointer select-none">

@@ -60,7 +60,10 @@ export default function RootLayout({
           rel="stylesheet"
         />
       </head>
-      <body className="min-h-screen bg-[var(--bg-canvas)] text-[var(--fg)] antialiased">
+      <body
+        className="min-h-screen bg-[var(--bg-canvas)] text-[var(--fg)] antialiased"
+        suppressHydrationWarning
+      >
         {children}
       </body>
     </html>

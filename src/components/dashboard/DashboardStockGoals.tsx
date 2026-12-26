@@ -84,13 +84,13 @@ export const DashboardStockGoals: React.FC<DashboardStockGoalsProps> = ({
 
   return (
     <div className="space-y-5 sm:space-y-6">
-      <Card padding="lg" hoverable className="space-y-4">
-        <div className="flex items-center justify-between border-b border-[var(--border-subtle)] pb-3">
+      <Card padding="md" hoverable flashlight corners className="space-y-3.5">
+        <div className="flex items-center justify-between border-b border-[var(--border-subtle)] pb-2.5">
           <div>
-            <h3 className="font-bold text-base text-[var(--fg)]">
+            <h3 className="font-bold text-sm sm:text-[15px] tracking-[-0.015em] text-[var(--fg)]">
               Saúde do Estoque
             </h3>
-            <p className="text-xs text-[var(--fg-muted)]">
+            <p className="text-[11.5px] text-[var(--fg-muted)] mt-0.5">
               Insumos críticos e capital imobilizado
             </p>
           </div>
@@ -98,7 +98,7 @@ export const DashboardStockGoals: React.FC<DashboardStockGoalsProps> = ({
             <button
               type="button"
               onClick={() => onViewChange('inventory')}
-              className="text-xs font-semibold text-[var(--fg-secondary)] hover:text-[var(--primary)] flex items-center gap-1 cursor-pointer min-h-[34px] px-1.5 rounded-lg transition-colors"
+              className="text-[11.5px] font-semibold text-[var(--fg-secondary)] hover:text-[var(--primary-ink)] flex items-center gap-1 cursor-pointer min-h-[32px] px-1.5 rounded-lg transition-colors whitespace-nowrap shrink-0"
             >
               <span>Estoque</span>
               <ArrowRight size={12} />
@@ -205,10 +205,10 @@ export const DashboardStockGoals: React.FC<DashboardStockGoalsProps> = ({
         </div>
       </Card>
 
-      <Card padding="lg" hoverable className="space-y-4">
-        <div className="border-b border-[var(--border-subtle)] pb-3">
-          <h3 className="font-bold text-base text-[var(--fg)]">Metas do Mês</h3>
-          <p className="text-xs text-[var(--fg-muted)]">
+      <Card padding="md" hoverable flashlight className="space-y-3.5">
+        <div className="border-b border-[var(--border-subtle)] pb-2.5">
+          <h3 className="font-bold text-sm sm:text-[15px] tracking-[-0.015em] text-[var(--fg)]">Metas do Mês</h3>
+          <p className="text-[11.5px] text-[var(--fg-muted)] mt-0.5">
             Progresso em relação aos objetivos estipulados
           </p>
         </div>

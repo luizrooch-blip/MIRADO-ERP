@@ -1,5 +1,6 @@
 @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Playfair+Display:ital,wght@0,400;0,500;0,600;0,700;1,400;1,600&family=JetBrains+Mono:wght@400;500;600;700&display=swap');
 @import "tailwindcss" source("../src");
+@import "./styles/effects.css";
 @custom-variant dark (&:where(.dark, .dark *));
 
 @theme {
@@ -52,48 +53,65 @@
 :root {
   color-scheme: light;
 
-  /* Light Mode Semantic Surfaces & Ink (Minimalist Clean & Dynamic Brand Driven) */
-  --bg-canvas: #F7F8FC;
-  --background: #F7F8FC;
-  --foreground: #14161F;
-  --fg: #14161F;
-  --fg-secondary: #374151;
-  --fg-muted: #6B7280;
-  --fg-subtle: #9CA3AF;
+  /* Light Mode Semantic Surfaces & Ink (Refined Silver-Mist Architectural Light Mode) */
+  --bg-canvas: #F3F5F9;
+  --background: #F3F5F9;
+  --foreground: #12151E;
+  --fg: #12151E;
+  --fg-secondary: #334155;
+  --fg-muted: #5B6679;
+  --fg-subtle: #8792A5;
 
   --surface: #FFFFFF;
   --surface-elevated: #FFFFFF;
-  --surface-subtle: #F3F4F8;
-  --surface-hover: #ECEEF4;
+  --surface-subtle: #F4F6FA;
+  --surface-hover: #EBEEF5;
+
+  /* Centralized Typography Scale — Calibrated & Balanced */
+  --text-page-title: 1.375rem;    /* 22px */
+  --text-section-title: 1rem;     /* 16px */
+  --text-card-title: 0.875rem;    /* 14px */
+  --text-body: 0.8125rem;         /* 13px */
+  --text-body-sm: 0.75rem;        /* 12px */
+  --text-label: 0.71875rem;       /* 11.5px */
+  --text-caption: 0.6875rem;      /* 11px — readable floor */
+  --text-kpi: 1.375rem;           /* 22px */
+
+  /* Centralized Spacing & Control Heights */
+  --space-section: 1.25rem;       /* 20px */
+  --space-card: 1.125rem;         /* 18px */
+  --control-h-sm: 1.875rem;       /* 30px */
+  --control-h-md: 2.25rem;        /* 36px */
+  --control-h-lg: 2.625rem;       /* 42px */
 
   --card: #FFFFFF;
-  --card-foreground: #14161F;
+  --card-foreground: #12151E;
   --popover: #FFFFFF;
-  --popover-foreground: #14161F;
+  --popover-foreground: #12151E;
 
-  /* Subtle Minimal Accent Surfaces (Calibrated & Low-Noise) */
-  --bento-lavender-bg: color-mix(in srgb, var(--primary) 8%, #FFFFFF);
-  --bento-lavender-border: color-mix(in srgb, var(--primary) 16%, transparent);
-  --bento-lavender-ink: var(--fg);
-  --bento-lime-bg: #F0F9F4;
-  --bento-lime-border: rgba(16, 185, 129, 0.16);
-  --bento-lime-ink: #064E3B;
-  --bento-sky-bg: #F1F5FF;
-  --bento-sky-border: rgba(45, 91, 227, 0.14);
-  --bento-sky-ink: #1E3A8A;
-  --bento-obsidian-bg: #14161F;
+  /* Bento Accent Surfaces (Luminous Light Mode) */
+  --bento-lavender-bg: #EFEBFF;
+  --bento-lavender-border: rgba(99, 82, 232, 0.22);
+  --bento-lavender-ink: #1E1947;
+  --bento-lime-bg: #ECF8E2;
+  --bento-lime-border: rgba(77, 124, 15, 0.20);
+  --bento-lime-ink: #1A3309;
+  --bento-sky-bg: #EEF4FF;
+  --bento-sky-border: rgba(45, 91, 227, 0.18);
+  --bento-sky-ink: #142B6E;
+  --bento-obsidian-bg: #131722;
   --bento-obsidian-fg: #F8FAFC;
-  --bento-obsidian-muted: #9CA3AF;
+  --bento-obsidian-muted: #A3AEC2;
 
-  --border: rgba(20, 22, 31, 0.07);
-  --border-subtle: rgba(20, 22, 31, 0.045);
-  --border-strong: rgba(20, 22, 31, 0.13);
+  --border: rgba(18, 21, 30, 0.085);
+  --border-subtle: rgba(18, 21, 30, 0.055);
+  --border-strong: rgba(18, 21, 30, 0.15);
   --input-bg: #FFFFFF;
-  --input-border: rgba(20, 22, 31, 0.11);
+  --input-border: rgba(18, 21, 30, 0.12);
 
-  --table-header: #F7F8FC;
-  --table-hover: #F5F6FA;
-  --overlay: rgba(20, 22, 31, 0.36);
+  --table-header: #F5F7FB;
+  --table-hover: #F3F5FA;
+  --overlay: rgba(18, 21, 30, 0.38);
 
   /* Brand & Interactive Tokens (100% overridden dynamically via Configurações → Cores) */
   --primary: #2D5BE3;
@@ -102,39 +120,46 @@
   --primary-rgb: 45, 91, 227;
   --primary-soft: rgba(45, 91, 227, 0.09);
   --primary-soft-border: rgba(45, 91, 227, 0.22);
+  --primary-ink-light: #2349BD;
+  --primary-ink-dark: #7DA2FF;
+  --primary-ink: var(--primary-ink-light);
 
-  --secondary: #14161F;
-  --secondary-hover: #272B3A;
+  --secondary: #131722;
+  --secondary-hover: #22283A;
   --secondary-foreground: #FFFFFF;
-  --secondary-rgb: 20, 22, 31;
-  --secondary-soft: rgba(20, 22, 31, 0.06);
+  --secondary-rgb: 19, 23, 34;
+  --secondary-soft: rgba(19, 23, 34, 0.06);
 
   --accent: #10B981;
   --accent-hover: #059669;
   --accent-foreground: #FFFFFF;
   --accent-rgb: 16, 185, 129;
   --accent-soft: rgba(16, 185, 129, 0.10);
+  --accent-ink-light: #047857;
+  --accent-ink-dark: #34D399;
+  --accent-ink: var(--accent-ink-light);
 
-  --ring: rgba(var(--primary-rgb), 0.32);
+  --ring: rgba(var(--primary-rgb), 0.30);
   --focus-ring: rgba(var(--primary-rgb), 0.16);
 
-  --chart-1: var(--primary);
-  --chart-2: var(--accent);
-  --chart-3: #14161F;
-  --chart-4: #7C6FF0;
-  --chart-5: #0EA5E9;
+  --chart-1: var(--primary-ink);
+  --chart-2: var(--accent-ink);
+  --chart-3: #131722;
+  --chart-4: #6D5BE3;
+  --chart-5: #0284C7;
 
-  --radius: 1.25rem;
-  --success: #059669;
-  --warning: #D97706;
+  --radius: 1.125rem;
+  --success: #047857;
+  --warning: #B45309;
   --destructive: #DC2626;
   --destructive-foreground: #FFFFFF;
 
-  --shadow-xs: 0 1px 2px rgba(17, 19, 24, 0.04);
-  --shadow-card: 0 1px 2px rgba(17, 19, 24, 0.03), 0 6px 20px -8px rgba(17, 19, 24, 0.05);
-  --shadow-card-hover: 0 10px 28px -10px rgba(17, 19, 24, 0.09), 0 2px 6px rgba(17, 19, 24, 0.03);
-  --shadow-elevated: 0 24px 48px -16px rgba(17, 19, 24, 0.16);
-  --shadow-md: 0 12px 32px -10px rgba(17, 19, 24, 0.10);
+  /* Crisp Light-Mode Layered Shadows with Top Specular Rim */
+  --shadow-xs: 0 1px 2px rgba(18, 21, 30, 0.05), inset 0 1px 0 rgba(255, 255, 255, 0.8);
+  --shadow-card: 0 1px 2px rgba(18, 21, 30, 0.04), 0 8px 24px -10px rgba(18, 21, 30, 0.09), inset 0 1px 0 rgba(255, 255, 255, 0.92);
+  --shadow-card-hover: 0 14px 32px -12px rgba(18, 21, 30, 0.14), 0 2px 6px rgba(18, 21, 30, 0.04), inset 0 1px 0 rgba(255, 255, 255, 1);
+  --shadow-elevated: 0 24px 48px -16px rgba(18, 21, 30, 0.18), 0 2px 8px rgba(18, 21, 30, 0.06);
+  --shadow-md: 0 12px 30px -10px rgba(18, 21, 30, 0.12);
 
   /* Motion Timing Tokens */
   --duration-instant: 120ms;
@@ -204,6 +229,9 @@
   --secondary-rgb: 36, 43, 61;
   --secondary-soft: rgba(248, 250, 252, 0.08);
 
+  --primary-ink: var(--primary-ink-dark);
+  --accent-ink: var(--accent-ink-dark);
+
   --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.28);
   --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.32), 0 8px 24px -10px rgba(0, 0, 0, 0.32);
   --shadow-card-hover: 0 12px 28px -10px rgba(0, 0, 0, 0.45), 0 2px 6px rgba(0, 0, 0, 0.30);
@@ -223,10 +251,22 @@
     scroll-behavior: smooth;
     overflow-x: clip;
     max-width: 100%;
+    font-size: 14.5px;
+  }
+
+  @media (min-width: 1280px) {
+    html {
+      font-size: 15px;
+    }
   }
 
   body {
     background-color: var(--bg-canvas);
+    background-image:
+      radial-gradient(960px 520px at 8% -4%, rgba(var(--primary-rgb), 0.055), transparent 62%),
+      radial-gradient(780px 460px at 96% 4%, rgba(124, 111, 240, 0.05), transparent 60%),
+      linear-gradient(180deg, #F6F8FC 0%, #EFF2F8 100%);
+    background-attachment: fixed;
     color: var(--fg);
     overflow-x: clip;
     max-width: 100%;
@@ -234,6 +274,15 @@
     -webkit-tap-highlight-color: transparent;
     overscroll-behavior-y: contain;
     font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  }
+
+  .dark body,
+  html.dark body {
+    background-color: var(--bg-canvas);
+    background-image:
+      radial-gradient(900px 500px at 10% -5%, rgba(var(--primary-rgb), 0.11), transparent 62%),
+      radial-gradient(700px 420px at 95% 2%, rgba(124, 111, 240, 0.08), transparent 60%);
+    background-attachment: fixed;
   }
 
   h1, h2, h3 {
@@ -277,51 +326,75 @@
   }
 }
 
-/* Bento Surface Utilities */
-.bento-lavender {
-  background-color: var(--bento-lavender-bg);
+/* Bento Surface Utilities — Kept with high cascade priority so .flashlight-card NEVER overwrites them */
+.bento-lavender,
+.flashlight-card.bento-lavender {
+  background: linear-gradient(150deg, #F3F0FF 0%, var(--bento-lavender-bg) 100%);
   border-color: var(--bento-lavender-border);
   color: var(--bento-lavender-ink);
 }
 
-.bento-lime {
-  background-color: var(--bento-lime-bg);
+.dark .bento-lavender,
+.dark .flashlight-card.bento-lavender {
+  background: var(--bento-lavender-bg);
+}
+
+.bento-lime,
+.flashlight-card.bento-lime {
+  background: linear-gradient(150deg, #F3FBE9 0%, var(--bento-lime-bg) 100%);
   border-color: var(--bento-lime-border);
   color: var(--bento-lime-ink);
 }
 
-.bento-sky {
-  background-color: var(--bento-sky-bg);
+.dark .bento-lime,
+.dark .flashlight-card.bento-lime {
+  background: var(--bento-lime-bg);
+}
+
+.bento-sky,
+.flashlight-card.bento-sky {
+  background: linear-gradient(150deg, #F5F8FF 0%, var(--bento-sky-bg) 100%);
   border-color: var(--bento-sky-border);
   color: var(--bento-sky-ink);
 }
 
-.bento-obsidian {
-  background-color: var(--bento-obsidian-bg);
-  border-color: rgba(255, 255, 255, 0.08);
-  color: var(--bento-obsidian-fg);
+.dark .bento-sky,
+.dark .flashlight-card.bento-sky {
+  background: var(--bento-sky-bg);
 }
 
-.bento-amber {
-  background-color: #FFFBEB;
-  border-color: rgba(217, 119, 6, 0.14);
+.bento-obsidian,
+.flashlight-card.bento-obsidian {
+  background: linear-gradient(155deg, #1E2436 0%, #10141F 68%);
+  border-color: rgba(255, 255, 255, 0.12);
+  color: var(--bento-obsidian-fg);
+  box-shadow: 0 14px 32px -12px rgba(15, 23, 42, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.10);
+}
+
+.bento-amber,
+.flashlight-card.bento-amber {
+  background: linear-gradient(150deg, #FFFDF5 0%, #FEF6DC 100%);
+  border-color: rgba(180, 83, 9, 0.18);
   color: #78350F;
 }
 
-.dark .bento-amber {
-  background-color: rgba(217, 119, 6, 0.14);
+.dark .bento-amber,
+.dark .flashlight-card.bento-amber {
+  background: rgba(217, 119, 6, 0.14);
   border-color: rgba(245, 158, 11, 0.24);
   color: #FEF3C7;
 }
 
-.bento-rose {
-  background-color: #FFF1F2;
-  border-color: rgba(225, 29, 72, 0.14);
+.bento-rose,
+.flashlight-card.bento-rose {
+  background: linear-gradient(150deg, #FFF7F8 0%, #FEECEF 100%);
+  border-color: rgba(225, 29, 72, 0.16);
   color: #881337;
 }
 
-.dark .bento-rose {
-  background-color: rgba(225, 29, 72, 0.14);
+.dark .bento-rose,
+.dark .flashlight-card.bento-rose {
+  background: rgba(225, 29, 72, 0.14);
   border-color: rgba(251, 113, 133, 0.24);
   color: #FFE4E6;
 }
@@ -365,23 +438,20 @@
 }
 
 .architectural-grid {
-  background-size: 56px 56px;
-  background-image:
-    linear-gradient(to right, rgba(17, 19, 24, 0.035) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(17, 19, 24, 0.035) 1px, transparent 1px);
+  background-image: none;
+  background-color: transparent;
 }
 
 .dark .architectural-grid {
-  background-image:
-    linear-gradient(to right, rgba(255, 255, 255, 0.04) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(255, 255, 255, 0.04) 1px, transparent 1px);
+  background-image: none;
+  background-color: transparent;
 }
 
 .architectural-grid-dark {
   background-size: 48px 48px;
   background-image:
-    linear-gradient(to right, rgba(255, 255, 255, 0.055) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(255, 255, 255, 0.055) 1px, transparent 1px);
+    linear-gradient(to right, rgba(255, 255, 255, 0.04) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.04) 1px, transparent 1px);
 }
 
 @keyframes slideInUp {
@@ -568,56 +638,14 @@
 }
 
 .flashlight-card {
-  position: relative;
+  border-radius: 1.25rem;
+}
+
+.flashlight-card:not(.bento-lavender):not(.bento-lime):not(.bento-sky):not(.bento-obsidian):not(.bento-amber):not(.bento-rose):not(.mirado-glass) {
   background: var(--surface);
   color: var(--fg);
   border: 1px solid var(--border);
-  border-radius: 1.375rem;
   box-shadow: var(--shadow-card);
-  overflow: hidden;
-  transition: transform 0.22s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.22s ease, box-shadow 0.22s ease;
-}
-
-.flashlight-card::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  background: radial-gradient(
-    520px circle at var(--mouse-x, 50%) var(--mouse-y, 50%),
-    rgba(var(--primary-rgb), 0.06),
-    transparent 45%
-  );
-  opacity: 0;
-  transition: opacity 0.3s ease;
-  pointer-events: none;
-  z-index: 2;
-}
-
-.flashlight-border {
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  padding: 1px;
-  background: radial-gradient(
-    420px circle at var(--mouse-x, 50%) var(--mouse-y, 50%),
-    rgba(var(--primary-rgb), 0.35),
-    transparent 40%
-  );
-  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
-  -webkit-mask-composite: xor;
-  mask-composite: exclude;
-  opacity: 0;
-  transition: opacity 0.3s ease;
-  pointer-events: none;
-  z-index: 3;
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .flashlight-card:hover::before,
-  .flashlight-card:hover .flashlight-border {
-    opacity: 1;
-  }
 }
 
 @keyframes shimmerSweep {
@@ -644,9 +672,8 @@
 }
 
 .bg-mesh-atelier {
-  background-image:
-    radial-gradient(720px circle at 0% 0%, rgba(var(--primary-rgb), 0.045), transparent 55%),
-    radial-gradient(560px circle at 100% 0%, rgba(124, 111, 240, 0.05), transparent 52%);
+  background-image: none;
+  background-color: var(--bg-canvas);
 }
 
 .glass-panel {
@@ -663,10 +690,46 @@
 }
 
 .bg-grid {
-  background-size: 48px 48px;
-  background-image:
-    linear-gradient(to right, rgba(var(--primary-rgb), 0.045) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(var(--primary-rgb), 0.045) 1px, transparent 1px);
+  background-image: none;
+  background-color: transparent;
+}
+
+/* Semantic Typography Helper Classes */
+.mirado-page-title {
+  font-size: var(--text-page-title);
+  line-height: 1.2;
+  font-weight: 700;
+  letter-spacing: -0.025em;
+  color: var(--fg);
+}
+
+.mirado-section-title {
+  font-size: var(--text-section-title);
+  line-height: 1.3;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  color: var(--fg);
+}
+
+.mirado-card-title {
+  font-size: var(--text-card-title);
+  line-height: 1.35;
+  font-weight: 600;
+  color: var(--fg);
+}
+
+.mirado-label {
+  font-size: var(--text-label);
+  line-height: 1.4;
+  font-weight: 600;
+  color: var(--fg-secondary);
+}
+
+.mirado-caption {
+  font-size: var(--text-caption);
+  line-height: 1.4;
+  font-weight: 500;
+  color: var(--fg-muted);
 }
 
 .section-divider {

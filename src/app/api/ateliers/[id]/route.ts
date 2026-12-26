@@ -1,6 +1,7 @@
 import { authenticateRequest, checkRole, matchesTenant, saveDb, writeAuditLog } from '../../../../lib/server/erp-backend';
 
-export async function GET(request: Request, { params }: { params: { id: string } }) {
+export async function GET(request: Request, context: { params: Promise<{ id: string }> }) {
+  const params = await context.params;
   const { tenantId, db, errorResponse } = authenticateRequest(request);
   if (errorResponse) return errorResponse;
 
@@ -12,7 +13,8 @@ export async function GET(request: Request, { params }: { params: { id: string }
   return Response.json(atelier);
 }
 
-export async function PUT(request: Request, { params }: { params: { id: string } }) {
+export async function PUT(request: Request, context: { params: Promise<{ id: string }> }) {
+  const params = await context.params;
   const { user, tenantId, db, errorResponse } = authenticateRequest(request);
   if (errorResponse) return errorResponse;
   const roleError = checkRole(user, ['ADMIN']);
@@ -30,7 +32,8 @@ export async function PUT(request: Request, { params }: { params: { id: string }
   return Response.json(db.ateliers[idx]);
 }
 
-export async function DELETE(request: Request, { params }: { params: { id: string } }) {
+export async function DELETE(request: Request, context: { params: Promise<{ id: string }> }) {
+  const params = await context.params;
   const { user, tenantId, db, errorResponse } = authenticateRequest(request);
   if (errorResponse) return errorResponse;
   const roleError = checkRole(user, ['ADMIN']);

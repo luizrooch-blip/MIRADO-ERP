@@ -5,6 +5,7 @@ import {
   StudioBomItem,
   StudioCatalogMaterial,
   StudioComponentRole,
+  StudioCostBreakdown,
   StudioMaterialConfig,
   StudioMaterialFinish,
   StudioPersonalization,
@@ -28,6 +29,8 @@ export const DEFAULT_ROSARY_TEMPLATES: RosaryTemplate[] = [
     includeSpacers: false,
     cordMetersPerUnit: 1.8,
     estimatedMinutes: 45,
+    constructionMode: 'chain',
+    lossPercent: 3,
     enabled: true,
   },
   {
@@ -43,6 +46,8 @@ export const DEFAULT_ROSARY_TEMPLATES: RosaryTemplate[] = [
     includeSpacers: true,
     cordMetersPerUnit: 2.2,
     estimatedMinutes: 65,
+    constructionMode: 'wired',
+    lossPercent: 5,
     enabled: true,
   },
   {
@@ -58,6 +63,8 @@ export const DEFAULT_ROSARY_TEMPLATES: RosaryTemplate[] = [
     includeSpacers: false,
     cordMetersPerUnit: 0.6,
     estimatedMinutes: 20,
+    constructionMode: 'chain',
+    lossPercent: 3,
     enabled: true,
   },
   {
@@ -73,6 +80,8 @@ export const DEFAULT_ROSARY_TEMPLATES: RosaryTemplate[] = [
     includeSpacers: true,
     cordMetersPerUnit: 2.0,
     estimatedMinutes: 55,
+    constructionMode: 'cord',
+    lossPercent: 4,
     enabled: true,
   },
 ];
@@ -88,10 +97,322 @@ export const DEFAULT_STUDIO_RULES: StudioRulesConfig = {
   maxBeadMm: 14,
   defaultMarginPercent: 55,
   defaultLaborHourlyRate: 30,
+  defaultLossPercent: 3,
+  standardFinishLabel: 'Folheado Padrão',
+  premiumFinishLabel: 'Banhado Ouro 18k / Prata 925',
+  premiumFinishAddon: 55,
   atelierWelcomeMessage:
     'Idealize seu terço exclusivo escolhendo contas, entremeios, crucifixos e acabamentos reais disponíveis em nosso ateliê.',
   requireLoginToSave: false,
 };
+
+/**
+ * Curated starter palette used by the public 3D Studio ONLY when no real ERP
+ * inventory items have been synced to the server yet, ensuring the interactive
+ * 3D studio is always usable instead of showing a blocked empty screen.
+ */
+export const DEMO_SHOWCASE_MATERIALS: StudioCatalogMaterial[] = [
+  {
+    id: 'demo_ave_perola_8',
+    code: 'DEMO-AV01',
+    name: 'Pérola Branca Natural 8mm',
+    displayName: 'Pérola Branca 8mm',
+    category: 'Contas',
+    role: 'ave_maria',
+    finish: 'perola',
+    shape: 'sphere',
+    beadSizeMm: 8,
+    hexColor: '#F6F1E7',
+    colorName: 'Branco Pérola',
+    materialType: 'Pérola',
+    dimensions: '8 mm',
+    description: 'Conta esférica perolada com brilho acetinado suave.',
+    imageUrl: '',
+    unit: 'un',
+    stockUnit: 'un',
+    consumptionUnit: 'un',
+    conversionFactor: 1,
+    weightG: 0.45,
+    availableStock: 250,
+    stockStatus: 'available',
+    estimatedUnitPrice: 0.85,
+  },
+  {
+    id: 'demo_ave_cristal_8',
+    code: 'DEMO-AV02',
+    name: 'Cristal Tcheco Azul Safira 8mm',
+    displayName: 'Cristal Safira 8mm',
+    category: 'Contas',
+    role: 'ave_maria',
+    finish: 'cristal',
+    shape: 'faceted',
+    beadSizeMm: 8,
+    hexColor: '#254E8F',
+    colorName: 'Azul Safira',
+    materialType: 'Cristal',
+    dimensions: '8 mm',
+    description: 'Conta facetada de cristal com alta refração de luz.',
+    imageUrl: '',
+    unit: 'un',
+    stockUnit: 'un',
+    consumptionUnit: 'un',
+    conversionFactor: 1,
+    weightG: 0.55,
+    availableStock: 180,
+    stockStatus: 'available',
+    estimatedUnitPrice: 1.2,
+  },
+  {
+    id: 'demo_ave_madeira_8',
+    code: 'DEMO-AV03',
+    name: 'Madeira Nobre Imbuia 8mm',
+    displayName: 'Madeira Imbuia 8mm',
+    category: 'Contas',
+    role: 'ave_maria',
+    finish: 'madeira',
+    shape: 'sphere',
+    beadSizeMm: 8,
+    hexColor: '#6A4427',
+    colorName: 'Castanho Imbuia',
+    materialType: 'Madeira',
+    dimensions: '8 mm',
+    description: 'Conta natural em madeira nobre envernizada.',
+    imageUrl: '',
+    unit: 'un',
+    stockUnit: 'un',
+    consumptionUnit: 'un',
+    conversionFactor: 1,
+    weightG: 0.32,
+    availableStock: 200,
+    stockStatus: 'available',
+    estimatedUnitPrice: 0.7,
+  },
+  {
+    id: 'demo_pai_dourado_10',
+    code: 'DEMO-PN01',
+    name: 'Conta Pai-Nosso Dourada 10mm',
+    displayName: 'Pai-Nosso Dourado 10mm',
+    category: 'Contas',
+    role: 'pai_nosso',
+    finish: 'metal_dourado',
+    shape: 'faceted',
+    beadSizeMm: 10,
+    hexColor: '#D4A039',
+    colorName: 'Ouro 18k',
+    materialType: 'Metal Dourado',
+    dimensions: '10 mm',
+    description: 'Conta de mistério em banho dourado de alto brilho.',
+    imageUrl: '',
+    unit: 'un',
+    stockUnit: 'un',
+    consumptionUnit: 'un',
+    conversionFactor: 1,
+    weightG: 1.4,
+    availableStock: 80,
+    stockStatus: 'available',
+    estimatedUnitPrice: 2.9,
+  },
+  {
+    id: 'demo_pai_prata_10',
+    code: 'DEMO-PN02',
+    name: 'Conta Pai-Nosso Prata 10mm',
+    displayName: 'Pai-Nosso Prata 10mm',
+    category: 'Contas',
+    role: 'pai_nosso',
+    finish: 'metal_prata',
+    shape: 'oval',
+    beadSizeMm: 10,
+    hexColor: '#C9CFD6',
+    colorName: 'Prata Velada',
+    materialType: 'Metal Prata',
+    dimensions: '10 mm',
+    description: 'Conta oval metálica com acabamento espelhado prata.',
+    imageUrl: '',
+    unit: 'un',
+    stockUnit: 'un',
+    consumptionUnit: 'un',
+    conversionFactor: 1,
+    weightG: 1.3,
+    availableStock: 80,
+    stockStatus: 'available',
+    estimatedUnitPrice: 2.6,
+  },
+  {
+    id: 'demo_ent_ouro',
+    code: 'DEMO-ET01',
+    name: 'Entremeio Medalha Oval Dourado',
+    displayName: 'Medalha Oval Dourada',
+    category: 'Entremeios',
+    role: 'entremeio',
+    finish: 'metal_dourado',
+    shape: 'medal',
+    beadSizeMm: 22,
+    hexColor: '#D4A039',
+    colorName: 'Dourado',
+    materialType: 'Metal Dourado',
+    dimensions: '22 x 18 mm',
+    description: 'Entremeio oval com borda milgrain e relevo sunburst.',
+    imageUrl: '',
+    unit: 'un',
+    stockUnit: 'un',
+    consumptionUnit: 'un',
+    conversionFactor: 1,
+    weightG: 4.5,
+    availableStock: 40,
+    stockStatus: 'available',
+    estimatedUnitPrice: 12.5,
+  },
+  {
+    id: 'demo_ent_prata',
+    code: 'DEMO-ET02',
+    name: 'Entremeio Medalha Oval Prata',
+    displayName: 'Medalha Oval Prata',
+    category: 'Entremeios',
+    role: 'entremeio',
+    finish: 'metal_prata',
+    shape: 'medal',
+    beadSizeMm: 22,
+    hexColor: '#C9CFD6',
+    colorName: 'Prata',
+    materialType: 'Metal Prata',
+    dimensions: '22 x 18 mm',
+    description: 'Entremeio clássico em banho prata enobrecido.',
+    imageUrl: '',
+    unit: 'un',
+    stockUnit: 'un',
+    consumptionUnit: 'un',
+    conversionFactor: 1,
+    weightG: 4.3,
+    availableStock: 40,
+    stockStatus: 'available',
+    estimatedUnitPrice: 11.9,
+  },
+  {
+    id: 'demo_cruz_ouro',
+    code: 'DEMO-CR01',
+    name: 'Crucifixo Esculpido Dourado',
+    displayName: 'Crucifixo Dourado',
+    category: 'Crucifixos',
+    role: 'crucifixo',
+    finish: 'metal_dourado',
+    shape: 'cross',
+    beadSizeMm: 45,
+    hexColor: '#D4A039',
+    colorName: 'Ouro 18k',
+    materialType: 'Metal Dourado',
+    dimensions: '45 x 26 mm',
+    description: 'Crucifixo clássico chanfrado com pontas arredondadas e Corpus.',
+    imageUrl: '',
+    unit: 'un',
+    stockUnit: 'un',
+    consumptionUnit: 'un',
+    conversionFactor: 1,
+    weightG: 8.2,
+    availableStock: 35,
+    stockStatus: 'available',
+    estimatedUnitPrice: 18.0,
+  },
+  {
+    id: 'demo_cruz_bronze',
+    code: 'DEMO-CR02',
+    name: 'Crucifixo Ouro Velho / Bronze',
+    displayName: 'Crucifixo Ouro Velho',
+    category: 'Crucifixos',
+    role: 'crucifixo',
+    finish: 'metal_envelhecido',
+    shape: 'cross',
+    beadSizeMm: 45,
+    hexColor: '#8A6E43',
+    colorName: 'Ouro Velho',
+    materialType: 'Metal Envelhecido',
+    dimensions: '45 x 26 mm',
+    description: 'Acabamento sacro envelhecido de alto contraste.',
+    imageUrl: '',
+    unit: 'un',
+    stockUnit: 'un',
+    consumptionUnit: 'un',
+    conversionFactor: 1,
+    weightG: 8.0,
+    availableStock: 30,
+    stockStatus: 'available',
+    estimatedUnitPrice: 16.5,
+  },
+  {
+    id: 'demo_sep_rondel',
+    code: 'DEMO-SP01',
+    name: 'Separador Rondel Dourado',
+    displayName: 'Separador Rondel',
+    category: 'Separadores',
+    role: 'separador',
+    finish: 'metal_dourado',
+    shape: 'rondelle',
+    beadSizeMm: 5,
+    hexColor: '#E3B95A',
+    colorName: 'Dourado',
+    materialType: 'Metal Dourado',
+    dimensions: '5 mm',
+    description: 'Anel separador delicado para destacar os mistérios.',
+    imageUrl: '',
+    unit: 'un',
+    stockUnit: 'un',
+    consumptionUnit: 'un',
+    conversionFactor: 1,
+    weightG: 0.2,
+    availableStock: 150,
+    stockStatus: 'available',
+    estimatedUnitPrice: 0.6,
+  },
+  {
+    id: 'demo_corrente_ouro',
+    code: 'DEMO-FI01',
+    name: 'Corrente Elo Português Dourada',
+    displayName: 'Corrente Dourada',
+    category: 'Correntes',
+    role: 'fio_corrente',
+    finish: 'corrente',
+    shape: 'cord',
+    beadSizeMm: 3,
+    hexColor: '#D4A039',
+    colorName: 'Ouro 18k',
+    materialType: 'Corrente Metálica',
+    dimensions: '1,8 m',
+    description: 'Corrente em elos ovais entrelaçados 3D.',
+    imageUrl: '',
+    unit: 'metro',
+    stockUnit: 'metro',
+    consumptionUnit: 'metro',
+    conversionFactor: 1,
+    weightG: 6.0,
+    availableStock: 50,
+    stockStatus: 'available',
+    estimatedUnitPrice: 9.5,
+  },
+  {
+    id: 'demo_cordao_cru',
+    code: 'DEMO-FI02',
+    name: 'Cordão Encerado Cru / Marfim',
+    displayName: 'Cordão Marfim',
+    category: 'Fios',
+    role: 'fio_corrente',
+    finish: 'cordao',
+    shape: 'cord',
+    beadSizeMm: 2,
+    hexColor: '#DFD4C0',
+    colorName: 'Marfim',
+    materialType: 'Cordão',
+    dimensions: '1,8 m',
+    description: 'Cordão artesanal resistente com toque acetinado.',
+    imageUrl: '',
+    unit: 'metro',
+    stockUnit: 'metro',
+    consumptionUnit: 'metro',
+    conversionFactor: 1,
+    weightG: 3.5,
+    availableStock: 80,
+    stockStatus: 'available',
+    estimatedUnitPrice: 4.5,
+  },
+];
 
 export function inferComponentRole(item: InventoryItem): StudioComponentRole {
   const haystack = `${item.category || ''} ${item.name || ''} ${item.materialType || ''} ${item.description || ''}`.toLowerCase();
@@ -268,6 +589,9 @@ export function buildStudioCatalogMaterial(
     availableStock,
     stockStatus,
     estimatedUnitPrice,
+    isPremium: Boolean(config?.isPremium),
+    priceAddon: config?.priceAddon ? Number(config.priceAddon) : undefined,
+    anchorProfile: config?.anchorProfile,
   };
 }
 
@@ -300,6 +624,7 @@ export function calculateCreationBom(
   estimatedPrice: number | undefined;
   estimatedWeightG: number;
   compositionDescription: string;
+  costBreakdown: StudioCostBreakdown;
 } {
   const counts = new Map<string, { qty: number; role: StudioComponentRole }>();
 
@@ -410,23 +735,85 @@ export function calculateCreationBom(
     });
   });
 
-  const lossCost = rawMaterialsCost * 0.03;
-  const laborRate = rules.defaultLaborHourlyRate || settings?.laborHourlyRate || 30;
-  const laborCost = (template.estimatedMinutes / 60) * laborRate;
-  const indirectCosts = settings?.indirectCosts ?? 5.5;
-  const manufacturingCost = rawMaterialsCost + lossCost + laborCost;
+  const lossPercent = Math.max(
+    0,
+    Math.min(
+      50,
+      Number(
+        template.lossPercent ??
+          rules.defaultLossPercent ??
+          3
+      )
+    )
+  );
+  const lossCost = Number((rawMaterialsCost * (lossPercent / 100)).toFixed(2));
+  const laborRate = Number(rules.defaultLaborHourlyRate || settings?.laborHourlyRate || 30);
+  const estimatedMinutes = Math.max(1, Number(template.estimatedMinutes || 30));
+  const laborCost = Number(((estimatedMinutes / 60) * laborRate).toFixed(2));
+  const indirectCosts = Number((settings?.indirectCosts ?? 5.5).toFixed(2));
+  const manufacturingCost = Number((rawMaterialsCost + lossCost + laborCost).toFixed(2));
+
+  // Optional additive deltas from premium components & metal tier finish upgrade
+  const premiumMaterialAddon = Array.from(counts.keys()).reduce((acc, matId) => {
+    const addon = Number(materialConfigMap?.[matId]?.priceAddon || 0);
+    return acc + (Number.isFinite(addon) && addon > 0 ? addon : 0);
+  }, 0);
+  const metalTierAddon =
+    slots.metalTier === 'premium'
+      ? Math.max(0, Number(rules.premiumFinishAddon ?? 0))
+      : 0;
+  const addonTotal = Number((premiumMaterialAddon + metalTierAddon).toFixed(2));
+
+  const variableTaxesPercent = Number(settings?.taxPercent ?? 6);
+  const targetMarginPercent = Math.min(
+    80,
+    Math.max(10, Number(rules.defaultMarginPercent ?? settings?.defaultMarginPercent ?? 55))
+  );
 
   const pricing = calculateOfficialProductPrice({
     manufacturingCost,
     allocatedFixedCosts: indirectCosts,
-    variableTaxesPercent: settings?.taxPercent ?? 6,
-    targetMarginPercent: Math.min(80, Math.max(10, rules.defaultMarginPercent ?? settings?.defaultMarginPercent ?? 55)),
+    variableTaxesPercent,
+    targetMarginPercent,
   });
 
-  const estimatedPrice = rules.showPrices ? pricing.suggestedPrice : undefined;
+  const finalSuggestedPrice = Number((pricing.suggestedPrice + addonTotal).toFixed(2));
+  const finalTaxAmount = Number((finalSuggestedPrice * (variableTaxesPercent / 100)).toFixed(2));
+  const finalNetProfit = Number(
+    (finalSuggestedPrice - (manufacturingCost + indirectCosts + finalTaxAmount)).toFixed(2)
+  );
+  const contributionMarginAmount = Number(
+    (finalSuggestedPrice - (rawMaterialsCost + lossCost + laborCost + finalTaxAmount)).toFixed(2)
+  );
+  const contributionMarginPercent =
+    finalSuggestedPrice > 0
+      ? Number(((contributionMarginAmount / finalSuggestedPrice) * 100).toFixed(1))
+      : 0;
 
-  if (rules.showPrices && pricing.suggestedPrice > 0 && rawMaterialsCost > 0) {
-    const ratio = pricing.suggestedPrice / Math.max(0.01, rawMaterialsCost);
+  const costBreakdown: StudioCostBreakdown = {
+    rawMaterialsCost: Number(rawMaterialsCost.toFixed(2)),
+    lossPercent,
+    lossCost,
+    laborHourlyRate: laborRate,
+    estimatedMinutes,
+    laborCost,
+    indirectCosts,
+    manufacturingCost,
+    addonTotal,
+    variableTaxesPercent,
+    variableTaxesAmount: finalTaxAmount,
+    targetMarginPercent,
+    suggestedPrice: finalSuggestedPrice,
+    estimatedNetProfit: finalNetProfit,
+    contributionMarginAmount,
+    contributionMarginPercent,
+    markupPercent: pricing.markupPercent,
+  };
+
+  const estimatedPrice = rules.showPrices ? finalSuggestedPrice : undefined;
+
+  if (rules.showPrices && finalSuggestedPrice > 0 && rawMaterialsCost > 0) {
+    const ratio = finalSuggestedPrice / Math.max(0.01, rawMaterialsCost);
     bom.forEach((b) => {
       const item = inventoryMap.get(b.materialId);
       const baseCost = (item?.unitValue || 0) * b.quantity;
@@ -437,6 +824,18 @@ export function calculateCreationBom(
   }
 
   const descParts: string[] = [`Modelo ${template.name}`];
+  const modeLabel =
+    slots.constructionMode === 'wired'
+      ? 'Montagem Aramada'
+      : slots.constructionMode === 'chain'
+      ? 'Montagem em Corrente'
+      : slots.constructionMode === 'cord'
+      ? 'Montagem em Cordão'
+      : '';
+  if (modeLabel) descParts.push(modeLabel);
+  if (slots.metalTier === 'premium' && rules.premiumFinishLabel) {
+    descParts.push(rules.premiumFinishLabel);
+  }
   const aveItem = slots.aveMaria?.materialId ? inventoryMap.get(slots.aveMaria.materialId) : null;
   const paiItem = slots.paiNosso?.materialId ? inventoryMap.get(slots.paiNosso.materialId) : null;
   const entItem = slots.entremeio?.materialId ? inventoryMap.get(slots.entremeio.materialId) : null;
@@ -453,6 +852,7 @@ export function calculateCreationBom(
     estimatedPrice,
     estimatedWeightG: Number(totalWeightG.toFixed(1)),
     compositionDescription: descParts.join(' · '),
+    costBreakdown,
   };
 }
 

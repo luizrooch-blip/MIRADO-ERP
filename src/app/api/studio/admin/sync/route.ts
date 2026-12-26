@@ -1,5 +1,6 @@
 import {
   authenticateRequest,
+  checkPermission,
   getTenantStudioConfig,
   matchesTenant,
   saveDb,
@@ -12,8 +13,10 @@ function belongsToTenantRaw(item: any, tenantId: string): boolean {
 }
 
 export async function POST(request: Request) {
-  const { tenantId, db, errorResponse } = authenticateRequest(request);
+  const { user, tenantId, db, errorResponse } = authenticateRequest(request);
   if (errorResponse) return errorResponse;
+  const permError = checkPermission(user, 'studio', 'edit', ['ADMIN']);
+  if (permError) return permError;
 
   const body = await request.json().catch(() => ({}));
 

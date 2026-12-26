@@ -1,7 +1,0 @@
-{
-  "crons": [
-    { "path": "/api/tarefas/creditos", "schedule": "0 6 * * *" },
-    { "path": "/api/tarefas/limpeza", "schedule": "30 6 * * *" },
-    { "path": "/api/tarefas/resumo", "schedule": "0 11 * * 1" }
-  ]
-}

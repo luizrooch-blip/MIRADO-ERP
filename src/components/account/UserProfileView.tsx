@@ -119,7 +119,7 @@ export const UserProfileView: React.FC = () => {
   return (
     <div className="space-y-6 sm:space-y-8 pb-12 font-sans select-none">
       {/* Profile & Security Main Header */}
-      <MotionReveal>
+      <MotionReveal blur>
         <Card padding="lg">
           <div className="flex flex-col lg:flex-row items-center justify-between gap-5 sm:gap-6">
             <div className="flex flex-col sm:flex-row items-center gap-4 sm:gap-6">
@@ -336,7 +336,7 @@ export const UserProfileView: React.FC = () => {
                         <p className="text-[var(--fg-muted)] text-[11px] mt-1 flex items-center gap-1">
                           <Globe size={11} className="text-[var(--fg-subtle)] shrink-0" /> {sess.ipAddress}
                         </p>
-                        <p className="text-[var(--fg-subtle)] text-[10px] mt-0.5 font-mono tabular-nums">
+                        <p className="text-[var(--fg-subtle)] text-[11px] mt-0.5 font-mono tabular-nums">
                           Último acesso: {new Date(sess.updatedAt).toLocaleString('pt-BR')}
                         </p>
                       </div>
@@ -476,7 +476,7 @@ export const UserProfileView: React.FC = () => {
                   {enabled ? (
                     <CheckCircle2 size={16} className="text-emerald-600 dark:text-emerald-400 shrink-0" />
                   ) : (
-                    <span className="text-[10px] uppercase font-bold text-[var(--fg-subtle)] shrink-0">
+                    <span className="text-[11px] uppercase font-bold text-[var(--fg-subtle)] shrink-0">
                       Restrito
                     </span>
                   )}

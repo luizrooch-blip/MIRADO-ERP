@@ -1,1 +1,8 @@
-"use strict";(()=>{var e={};e.id=7716,e.ids=[7716],e.modules={20399:e=>{e.exports=require("next/dist/compiled/next-server/app-page.runtime.prod.js")},30517:e=>{e.exports=require("next/dist/compiled/next-server/app-route.runtime.prod.js")},84770:e=>{e.exports=require("crypto")},92048:e=>{e.exports=require("fs")},55315:e=>{e.exports=require("path")},37820:(e,t,r)=>{r.r(t),r.d(t,{originalPathname:()=>m,patchFetch:()=>g,requestAsyncStorage:()=>d,routeModule:()=>p,serverHooks:()=>c,staticGenerationAsyncStorage:()=>l});var o={};r.r(o),r.d(o,{POST:()=>n});var a=r(49303),s=r(88716),u=r(60670),i=r(77776);async function n(e){let{user:t,tenantId:r,db:o,errorResponse:a}=(0,i.Ym)(e);return a||((0,i.h3)(o,t.email,"Logout efetuado","Encerramento formal de sess\xe3o.",r),Response.json({success:!0,message:"Sess\xe3o encerrada com sucesso."}))}let p=new a.AppRouteRouteModule({definition:{kind:s.x.APP_ROUTE,page:"/api/auth/logout/route",pathname:"/api/auth/logout",filename:"route",bundlePath:"app/api/auth/logout/route"},resolvedPagePath:"C:\\Users\\aline\\Downloads\\remix-ateli\xea-sagrado-erp\\src\\app\\api\\auth\\logout\\route.ts",nextConfigOutput:"",userland:o}),{requestAsyncStorage:d,staticGenerationAsyncStorage:l,serverHooks:c}=p,m="/api/auth/logout/route";function g(){return(0,u.patchFetch)({serverHooks:c,staticGenerationAsyncStorage:l})}}};var t=require("../../../../webpack-runtime.js");t.C(e);var r=e=>t(t.s=e),o=t.X(0,[8948,6029],()=>r(37820));module.exports=o})();
+var R=require("../../../../chunks/[turbopack]_runtime.js")("server/app/api/auth/logout/route.js")
+R.c("server/chunks/[externals]__0dm6lb7f93m_v._.js")
+R.c("server/chunks/_0ijccsicztc4a._.js")
+R.c("server/chunks/[root-of-the-server]__0_1r9dcz6349w._.js")
+R.c("server/chunks/[root-of-the-server]__0lr5m59zqs2ov._.js")
+R.c("server/chunks/_next-internal_server_app_api_auth_logout_route_actions_mjs_16-sffb1k98ly._.js")
+R.m(83932)
+module.exports=R.m(83932).exports

@@ -1,0 +1,3 @@
+{
+  "/api/studio/requests/[id]/convert/route": "app/api/studio/requests/[id]/convert/route.js"
+}

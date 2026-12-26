@@ -1,6 +1,6 @@
 import {
   authenticateRequest,
-  checkRole,
+  checkPermission,
   computeTenantInventoryAvailability,
   getTenantSettings,
   getTenantStudioConfig,
@@ -16,7 +16,7 @@ export const dynamic = 'force-dynamic';
 export async function GET(request: Request) {
   const { user, tenantId, db, errorResponse } = authenticateRequest(request);
   if (errorResponse) return errorResponse;
-  const roleError = checkRole(user, ['ADMIN', 'VENDEDOR', 'ESTOQUISTA', 'PRODUÇÃO']);
+  const roleError = checkPermission(user, 'studio', 'view', ['ADMIN', 'VENDEDOR', 'ESTOQUISTA', 'PRODUÇÃO']);
   if (roleError) return roleError;
 
   const studioConfig = getTenantStudioConfig(db, tenantId);
@@ -66,7 +66,7 @@ export async function GET(request: Request) {
 export async function PATCH(request: Request) {
   const { user, tenantId, db, errorResponse } = authenticateRequest(request);
   if (errorResponse) return errorResponse;
-  const roleError = checkRole(user, ['ADMIN']);
+  const roleError = checkPermission(user, 'studio', 'edit', ['ADMIN']);
   if (roleError) return roleError;
 
   const body = await request.json().catch(() => ({}));

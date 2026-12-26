@@ -2,8 +2,9 @@ import { authenticateRequest, checkRole, matchesTenant, saveDb, writeAuditLog } 
 
 export async function DELETE(
   request: Request,
-  { params }: { params: { id: string; operatorId: string } }
+  context: { params: Promise<{ id: string; operatorId: string }> }
 ) {
+  const params = await context.params;
   const { user, tenantId, db, errorResponse } = authenticateRequest(request);
   if (errorResponse) return errorResponse;
   const roleError = checkRole(user, ['ADMIN']);

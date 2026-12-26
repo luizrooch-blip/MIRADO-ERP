@@ -1,4 +1,5 @@
-import React from 'react';
+import React, { useId } from 'react';
+import { motion } from 'motion/react';
 
 export interface TabItem {
   id: string;
@@ -28,6 +29,8 @@ export const Tabs: React.FC<TabsProps> = ({
   fullWidth = false,
   className = '',
 }) => {
+  const layoutGroupId = useId();
+
   if (variant === 'underline') {
     return (
       <div className={`border-b border-[var(--border)] overflow-x-auto no-scrollbar ${className}`}>
@@ -41,23 +44,30 @@ export const Tabs: React.FC<TabsProps> = ({
                 disabled={tab.disabled}
                 onClick={() => onChange(tab.id)}
                 className={`
-                  flex items-center gap-2 py-3 border-b-2 font-medium text-xs sm:text-sm transition-colors whitespace-nowrap cursor-pointer
+                  relative flex items-center gap-2 py-3 font-medium text-xs sm:text-sm transition-colors whitespace-nowrap cursor-pointer
                   disabled:opacity-40 disabled:cursor-not-allowed
                   ${isActive
-                    ? 'border-[var(--primary)] text-[var(--fg)] font-bold'
-                    : 'border-transparent text-[var(--fg-muted)] hover:text-[var(--fg)] hover:border-[var(--border-strong)]'}
+                    ? 'text-[var(--fg)] font-bold'
+                    : 'text-[var(--fg-muted)] hover:text-[var(--fg)]'}
                 `}
               >
-                {tab.icon && <span className={`shrink-0 ${isActive ? 'text-[var(--primary)]' : ''}`}>{tab.icon}</span>}
+                {tab.icon && <span className={`shrink-0 transition-colors ${isActive ? 'text-[var(--primary)]' : ''}`}>{tab.icon}</span>}
                 <span>{tab.label}</span>
                 {tab.badge !== undefined && (
-                  <span className={`text-[10px] font-bold font-mono tabular-nums px-1.5 py-0.5 rounded-md ${
+                  <span className={`text-[11px] font-bold font-mono tabular-nums px-1.5 py-0.5 rounded-md ${
                     isActive
                       ? 'bg-[var(--primary-soft)] text-[var(--primary)]'
                       : 'bg-[var(--surface-subtle)] text-[var(--fg-muted)] border border-[var(--border-subtle)]'
                   }`}>
                     {tab.badge}
                   </span>
+                )}
+                {isActive && (
+                  <motion.span
+                    layoutId={`tab-underline-${layoutGroupId}`}
+                    transition={{ type: 'spring', stiffness: 460, damping: 36 }}
+                    className="absolute bottom-0 left-0 right-0 h-[2px] rounded-full bg-[var(--primary)] mirado-glow-primary"
+                  />
                 )}
               </button>
             );
@@ -79,26 +89,35 @@ export const Tabs: React.FC<TabsProps> = ({
               disabled={tab.disabled}
               onClick={() => onChange(tab.id)}
               className={`
-                flex items-center justify-center gap-1.5 rounded-xl transition-all duration-150 cursor-pointer whitespace-nowrap select-none
+                relative flex items-center justify-center gap-1.5 rounded-xl transition-colors duration-150 cursor-pointer whitespace-nowrap select-none
                 ${size === 'sm' ? 'px-3 py-1.5 text-xs' : 'px-4 py-2 text-xs sm:text-sm'}
                 ${fullWidth ? 'flex-1' : ''}
                 disabled:opacity-40 disabled:cursor-not-allowed
                 ${isActive
-                  ? 'bg-[var(--secondary)] text-[var(--secondary-foreground)] font-semibold shadow-xs'
-                  : 'text-[var(--fg-muted)] hover:text-[var(--fg)] hover:bg-[var(--surface-hover)] font-medium'}
+                  ? 'text-[var(--secondary-foreground)] font-semibold'
+                  : 'text-[var(--fg-muted)] hover:text-[var(--fg)] font-medium'}
               `}
             >
-              {tab.icon && <span className="shrink-0">{tab.icon}</span>}
-              <span>{tab.label}</span>
-              {tab.badge !== undefined && (
-                <span className={`text-[10px] font-bold font-mono tabular-nums px-1.5 py-0.5 rounded-md leading-none ${
-                  isActive
-                    ? 'bg-white/20 text-white'
-                    : 'bg-[var(--surface)] text-[var(--fg-muted)] border border-[var(--border-subtle)]'
-                }`}>
-                  {tab.badge}
-                </span>
+              {isActive && (
+                <motion.span
+                  layoutId={`tab-pill-${layoutGroupId}`}
+                  transition={{ type: 'spring', stiffness: 450, damping: 34 }}
+                  className="absolute inset-0 rounded-xl bg-[var(--secondary)] shadow-xs"
+                />
               )}
+              <span className="relative z-10 inline-flex items-center gap-1.5">
+                {tab.icon && <span className="shrink-0">{tab.icon}</span>}
+                <span>{tab.label}</span>
+                {tab.badge !== undefined && (
+                  <span className={`text-[11px] font-bold font-mono tabular-nums px-1.5 py-0.5 rounded-md leading-none ${
+                    isActive
+                      ? 'bg-white/20 text-white'
+                      : 'bg-[var(--surface)] text-[var(--fg-muted)] border border-[var(--border-subtle)]'
+                  }`}>
+                    {tab.badge}
+                  </span>
+                )}
+              </span>
             </button>
           );
         })}

@@ -1,6 +1,6 @@
 import {
   authenticateRequest,
-  checkRole,
+  checkPermission,
   getTenantSettings,
   saveDb,
   updateTenantSettings,
@@ -16,7 +16,7 @@ export async function GET(request: Request) {
 export async function PUT(request: Request) {
   const { user, tenantId, db, errorResponse } = authenticateRequest(request);
   if (errorResponse) return errorResponse;
-  const roleError = checkRole(user, ['ADMIN']);
+  const roleError = checkPermission(user, 'settings', 'edit', ['ADMIN']);
   if (roleError) return roleError;
 
   const body = await request.json().catch(() => ({}));

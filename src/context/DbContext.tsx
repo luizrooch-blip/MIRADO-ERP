@@ -1350,20 +1350,43 @@ export const DbProvider: React.FC<{ children: React.ReactNode }> = ({ children }
  // 1. Check material requirements and inventory
  const materialRequirements: Record<string, { required: number; name: string; unit: string; available: number }> = {};
 
+ // Compute reservations from OTHER active quotes so convertToOrder respects real available stock
+ const otherReservedMap = new Map<string, number>();
+ const prodLookup = new Map<string, Product>();
+ products.forEach(p => prodLookup.set(p.id, p));
+ quotes.forEach(otherQ => {
+  if (
+   !otherQ.isDeleted &&
+   otherQ.id !== quoteId &&
+   (otherQ.status === 'pending' || otherQ.status === 'analysis' || otherQ.status === 'approved')
+  ) {
+   otherQ.items.forEach(oi => {
+    const compList = oi.customComposition || prodLookup.get(oi.productId)?.composition;
+    if (compList) {
+     compList.forEach(c => {
+      otherReservedMap.set(c.materialId, (otherReservedMap.get(c.materialId) || 0) + (c.quantity * oi.quantity));
+     });
+    }
+   });
+  }
+ });
+
  for (const item of quote.items) {
- const prod = products.find(p => p.id === item.productId);
+ const prod = prodLookup.get(item.productId);
  const composition = item.customComposition || prod?.composition;
  if (composition) {
  for (const comp of composition) {
  const mat = inventory.find(m => m.id === comp.materialId);
  if (mat) {
  const needed = comp.quantity * item.quantity;
+ const otherRes = otherReservedMap.get(comp.materialId) || 0;
+ const availForThisQuote = Math.max(0, roundQty(mat.quantity - otherRes));
  if (!materialRequirements[comp.materialId]) {
  materialRequirements[comp.materialId] = {
  required: 0,
  name: mat.name,
  unit: mat.unit,
- available: mat.quantity
+ available: availForThisQuote
  };
  }
  materialRequirements[comp.materialId].required += needed;
@@ -1454,7 +1477,11 @@ export const DbProvider: React.FC<{ children: React.ReactNode }> = ({ children }
  productName: i.productName,
  quantity: i.quantity,
  price: i.unitPrice,
- total: i.total
+ total: i.total,
+ ...(i.customComposition ? { customComposition: i.customComposition } : {}),
+ ...(i.notes ? { notes: i.notes } : {}),
+ ...(i.studioCreationId ? { studioCreationId: i.studioCreationId } : {}),
+ ...(i.previewImageUrl ? { previewImageUrl: i.previewImageUrl } : {}),
  })),
  totalValue: quote.total,
  date: todayIso,

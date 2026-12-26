@@ -1,0 +1,25 @@
+{
+  "version": 3,
+  "sources": [],
+  "sections": [
+    {"offset": {"line": 0, "column": 39}, "map": {"version":3,"sources":["../../../src/domain/billing/plans.ts"],"sourcesContent":["import type { BillingPlan } from './types.ts';\n\nexport const BILLING_PLANS: BillingPlan[] = [\n  {\n    id: 'basic',\n    name: 'Plano Ateliê Sagrado Completo',\n    badge: 'Acesso Integral & Ilimitado',\n    description: 'Acesso completo, irrestrito e ilimitado a todos os módulos, ferramentas e recursos do Ateliê Sagrado ERP por R$ 49,90/mês.',\n    priceMonthly: 49.90,\n    priceAnnual: 49.90,\n    currency: 'BRL',\n    trialDays: 0,\n    popular: true,\n    active: true,\n    features: {\n      customers: true,\n      products: true,\n      inventory: true,\n      purchases: true,\n      sales: true,\n      quotes: true,\n      production: true,\n      financial: true,\n      advancedPricing: true,\n      multiAtelier: true,\n      auditLogs: true,\n      exportReports: true,\n      apiAccess: true,\n    },\n    limits: {\n      maxUsers: 999999,\n      maxAteliers: 999999,\n      maxProducts: 999999,\n      maxOrdersPerMonth: 999999,\n      maxQuotesPerMonth: 999999,\n      maxStorageMb: 999999,\n    },\n    featureBulletPoints: [\n      'Acesso integral aos 11 módulos do ERP',\n      'Cadastro ilimitado de produtos e fórmulas',\n      'Controle completo e ilimitado de insumos',\n      'Pedidos de venda e ordens ilimitados',\n      'Precificação inteligente e orçamentos sem limites',\n      'Gestão de clientes com histórico de compras',\n      'Chão de fábrica e fluxo de montagem',\n      'Fluxo financeiro com conciliação Pix',\n      'Emissão de recibos digitais e relatórios',\n      'Sem bloqueios nem limites ocultos'\n    ]\n  }\n];\n\nexport const getPlanById = (planId?: string): BillingPlan => {\n  return BILLING_PLANS[0];\n};\n"],"names":["BILLING_PLANS","id","name","badge","description","priceMonthly","priceAnnual","currency","trialDays","popular","active","features","customers","products","inventory","purchases","sales","quotes","production","financial","advancedPricing","multiAtelier","auditLogs","exportReports","apiAccess","limits","maxUsers","maxAteliers","maxProducts","maxOrdersPerMonth","maxQuotesPerMonth","maxStorageMb","featureBulletPoints","getPlanById","planId"],"mappings":"AAEO,IAAMA,EAA+B,CAC1C,CACEC,GAAI,QACJC,KAAM,gCACNC,MAAO,8BACPC,YAAa,6HACbC,aAAc,KACdC,YAAa,KACbC,SAAU,MACVC,UAAW,EACXC,SAAS,EACTC,QAAQ,EACRC,SAAU,CACRC,WAAW,EACXC,UAAU,EACVC,WAAW,EACXC,WAAW,EACXC,OAAO,EACPC,QAAQ,EACRC,YAAY,EACZC,WAAW,EACXC,iBAAiB,EACjBC,cAAc,EACdC,UAAW,GACXC,eAAe,EACfC,WAAW,CACb,EACAC,OAAQ,CACNC,SAAU,OACVC,YAAa,OACbC,YAAa,OACbC,kBAAmB,OACnBC,kBAAmB,OACnBC,aAAc,MAChB,EACAC,oBAAqB,CACnB,wCACA,4CACA,2CACA,uCACA,oDACA,8CACA,sCACA,uCACA,2CACA,oCACD,AACH,EACD,oBAE0B,AAACE,GACnBlC,CAAa,CAAC,EAAE"}},
+    {"offset": {"line": 0, "column": 1143}, "map": {"version":3,"sources":[],"names":[],"mappings":"A"}},
+    {"offset": {"line": 0, "column": 1150}, "map": {"version":3,"sources":[],"names":[],"mappings":""}},
+    {"offset": {"line": 0, "column": 1206}, "map": {"version":3,"sources":[],"names":[],"mappings":"A"}},
+    {"offset": {"line": 0, "column": 1213}, "map": {"version":3,"sources":[],"names":[],"mappings":""}},
+    {"offset": {"line": 0, "column": 1331}, "map": {"version":3,"sources":[],"names":[],"mappings":"A"}},
+    {"offset": {"line": 0, "column": 1338}, "map": {"version":3,"sources":[],"names":[],"mappings":""}},
+    {"offset": {"line": 0, "column": 1504}, "map": {"version":3,"sources":[],"names":[],"mappings":"A"}},
+    {"offset": {"line": 0, "column": 1511}, "map": {"version":3,"sources":[],"names":[],"mappings":""}},
+    {"offset": {"line": 0, "column": 1671}, "map": {"version":3,"sources":[],"names":[],"mappings":"A"}},
+    {"offset": {"line": 0, "column": 1678}, "map": {"version":3,"sources":[],"names":[],"mappings":""}},
+    {"offset": {"line": 0, "column": 1848}, "map": {"version":3,"sources":[],"names":[],"mappings":"A"}},
+    {"offset": {"line": 0, "column": 1855}, "map": {"version":3,"sources":[],"names":[],"mappings":""}},
+    {"offset": {"line": 0, "column": 1985}, "map": {"version":3,"sources":[],"names":[],"mappings":"A"}},
+    {"offset": {"line": 0, "column": 1992}, "map": {"version":3,"sources":[],"names":[],"mappings":""}},
+    {"offset": {"line": 0, "column": 2136}, "map": {"version":3,"sources":[],"names":[],"mappings":"A"}},
+    {"offset": {"line": 0, "column": 2143}, "map": {"version":3,"sources":[],"names":[],"mappings":""}},
+    {"offset": {"line": 0, "column": 2209}, "map": {"version":3,"sources":[],"names":[],"mappings":"A"}},
+    {"offset": {"line": 0, "column": 2216}, "map": {"version":3,"sources":[],"names":[],"mappings":""}},
+    {"offset": {"line": 0, "column": 2268}, "map": {"version":3,"sources":[],"names":[],"mappings":"A"}}]
+}

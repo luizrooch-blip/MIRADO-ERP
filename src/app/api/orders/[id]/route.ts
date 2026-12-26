@@ -10,7 +10,8 @@ const ORDER_TO_TASK_STATUS: Record<string, string> = {
   delivered: 'done',
 };
 
-export async function PUT(request: Request, { params }: { params: { id: string } }) {
+export async function PUT(request: Request, context: { params: Promise<{ id: string }> }) {
+  const params = await context.params;
   const { user, tenantId, db, errorResponse } = authenticateRequest(request);
   if (errorResponse) return errorResponse;
 

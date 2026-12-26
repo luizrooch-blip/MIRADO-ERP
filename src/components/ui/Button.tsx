@@ -1,6 +1,6 @@
 import React, { forwardRef } from 'react';
 import { cva, type VariantProps } from 'class-variance-authority';
-import { Loader2 } from 'lucide-react';
+import { KineticLoader } from './EffectsLibrary';
 import { cn } from '../../lib/utils';
 
 export type ButtonVariant =
@@ -17,12 +17,12 @@ export type ButtonVariant =
 export type ButtonSize = 'xs' | 'sm' | 'md' | 'lg' | 'icon';
 
 export const buttonVariants = cva(
-  'inline-flex items-center justify-center font-semibold transition-all duration-150 select-none cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] disabled:opacity-50 disabled:cursor-not-allowed disabled:pointer-events-none active:scale-[0.98] whitespace-nowrap shrink-0',
+  'group inline-flex items-center justify-center font-semibold transition-all duration-150 select-none cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] disabled:opacity-50 disabled:cursor-not-allowed disabled:pointer-events-none active:scale-[0.97] whitespace-nowrap shrink-0',
   {
     variants: {
       variant: {
         primary:
-          'bg-[var(--primary)] text-[var(--primary-foreground)] hover:bg-[var(--primary-hover)] shadow-xs border border-transparent',
+          'bg-[var(--primary)] text-[var(--primary-foreground)] hover:bg-[var(--primary-hover)] shadow-xs hover:shadow-[var(--glow-primary-sm)] border border-transparent',
         secondary:
           'bg-[var(--secondary)] text-[var(--secondary-foreground)] hover:bg-[var(--secondary-hover)] border border-transparent shadow-xs',
         outline:
@@ -30,22 +30,22 @@ export const buttonVariants = cva(
         ghost:
           'bg-transparent text-[var(--fg-muted)] hover:bg-[var(--surface-hover)] hover:text-[var(--fg)]',
         danger:
-          'bg-rose-600 text-white hover:bg-rose-700 active:bg-rose-800 shadow-xs border border-transparent',
+          'bg-rose-600 text-white hover:bg-rose-700 hover:shadow-[var(--glow-danger-sm)] active:bg-rose-800 shadow-xs border border-transparent',
         destructive:
-          'bg-rose-600 text-white hover:bg-rose-700 active:bg-rose-800 shadow-xs border border-transparent',
+          'bg-rose-600 text-white hover:bg-rose-700 hover:shadow-[var(--glow-danger-sm)] active:bg-rose-800 shadow-xs border border-transparent',
         success:
-          'bg-[var(--accent)] text-[var(--accent-foreground)] hover:bg-[var(--accent-hover)] shadow-xs border border-transparent',
+          'bg-[var(--accent)] text-[var(--accent-foreground)] hover:bg-[var(--accent-hover)] hover:shadow-[var(--glow-accent-sm)] shadow-xs border border-transparent',
         gold:
-          'bg-[var(--primary)] text-[var(--primary-foreground)] hover:bg-[var(--primary-hover)] font-bold shadow-xs border border-[var(--primary-soft-border)]',
+          'bg-[var(--primary)] text-[var(--primary-foreground)] hover:bg-[var(--primary-hover)] hover:shadow-[var(--glow-primary-sm)] font-bold shadow-xs border border-[var(--primary-soft-border)]',
         subtle:
           'bg-[var(--primary-soft)] text-[var(--fg)] hover:brightness-95 border border-[var(--primary-soft-border)]',
       },
       size: {
-        xs: 'text-[11px] px-2.5 py-1 rounded-full gap-1 min-h-[26px]',
-        sm: 'text-xs px-3 py-1 rounded-full gap-1.5 min-h-[30px]',
-        md: 'text-xs px-4 py-1.5 rounded-full gap-1.5 min-h-[36px]',
-        lg: 'text-sm px-5 py-2 rounded-full gap-2 min-h-[42px]',
-        icon: 'h-8 w-8 rounded-full',
+        xs: 'text-[11px] px-2.5 py-1 rounded-full gap-1.5 min-h-[28px]',
+        sm: 'text-xs px-3.5 py-1.5 rounded-full gap-1.5 min-h-[34px]',
+        md: 'text-[13px] px-4 py-2 rounded-full gap-2 min-h-[38px]',
+        lg: 'text-sm px-5 py-2.5 rounded-full gap-2 min-h-[44px]',
+        icon: 'h-9 w-9 rounded-full',
       },
     },
     defaultVariants: {
@@ -65,6 +65,7 @@ export interface ButtonProps
   rightIcon?: React.ReactNode;
   icon?: React.ReactNode;
   fullWidth?: boolean;
+  beam?: boolean;
 }
 
 export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
@@ -78,6 +79,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
       rightIcon,
       icon,
       fullWidth = false,
+      beam = false,
       disabled = false,
       className,
       type = 'button',
@@ -88,7 +90,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
     const effectiveLeftIcon = leftIcon || icon;
     const isDisabled = disabled || isLoading;
 
-    return (
+    const btn = (
       <button
         ref={ref}
         type={type}
@@ -101,21 +103,37 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
         {...props}
       >
         {isLoading ? (
-          <Loader2
+          <KineticLoader
+            variant="spinner"
             size={size === 'xs' || size === 'sm' ? 14 : 16}
-            className="animate-spin shrink-0"
+            colorClass="text-current"
           />
         ) : effectiveLeftIcon ? (
-          <span className="shrink-0 inline-flex items-center">{effectiveLeftIcon}</span>
+          <span className="shrink-0 inline-flex items-center transition-transform duration-150 group-hover:scale-105">
+            {effectiveLeftIcon}
+          </span>
         ) : null}
 
         {children && <span className="truncate leading-none">{children}</span>}
 
         {!isLoading && rightIcon ? (
-          <span className="shrink-0 inline-flex items-center">{rightIcon}</span>
+          <span className="shrink-0 inline-flex items-center kinetic-arrow-shift">
+            {rightIcon}
+          </span>
         ) : null}
       </button>
     );
+
+    if (beam && !isDisabled) {
+      return (
+        <span className={cn('mirado-beam-container rounded-full', fullWidth && 'w-full flex')}>
+          <span className="mirado-beam-border" aria-hidden="true" />
+          <span className="mirado-beam-inner inline-flex">{btn}</span>
+        </span>
+      );
+    }
+
+    return btn;
   }
 );
 

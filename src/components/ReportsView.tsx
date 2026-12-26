@@ -25,7 +25,7 @@ import {
   Tooltip,
   CartesianGrid,
 } from 'recharts';
-import { PageHeader, Card, StatCard, Button, Badge, EmptyState } from './ui';
+import { PageHeader, Card, StatCard, Button, Badge, EmptyState, AnimatedDownloadButton } from './ui';
 import { MotionReveal } from './ui/MotionPrimitives';
 import { getTodayLocalIso, toDateIsoPrefix, formatDateBR } from '../utils/date';
 import { getChartPalette } from '../utils/theme';
@@ -326,17 +326,15 @@ export const ReportsView: React.FC = () => {
                 </button>
               ))}
             </div>
-            <Button
-              variant="outline"
+            <AnimatedDownloadButton
+              label="Exportar CSV"
               size="sm"
-              leftIcon={<Download size={14} />}
               onClick={handleExportCurrent}
-            >
-              Exportar CSV
-            </Button>
+            />
             <Button
               variant="primary"
               size="sm"
+              beam
               leftIcon={<Printer size={14} />}
               onClick={() => window.print()}
             >
@@ -368,7 +366,7 @@ export const ReportsView: React.FC = () => {
         })}
       </div>
 
-      <MotionReveal delay={0.03} className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+      <MotionReveal blur delay={0.03} className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
         <StatCard
           title="Faturamento no Período"
           value={formatBRL(salesRevenue)}
@@ -469,7 +467,7 @@ export const ReportsView: React.FC = () => {
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-xs text-left">
-                <thead className="border-b border-[var(--border)] text-[10px] uppercase tracking-wider text-[var(--fg-muted)]">
+                <thead className="border-b border-[var(--border)] text-[11px] uppercase tracking-wider text-[var(--fg-muted)]">
                   <tr>
                     <th className="py-2.5 pr-3">Material</th>
                     <th className="py-2.5 px-3">Categoria</th>
@@ -513,7 +511,7 @@ export const ReportsView: React.FC = () => {
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-xs text-left">
-                <thead className="border-b border-[var(--border)] text-[10px] uppercase tracking-wider text-[var(--fg-muted)]">
+                <thead className="border-b border-[var(--border)] text-[11px] uppercase tracking-wider text-[var(--fg-muted)]">
                   <tr>
                     <th className="py-2.5 pr-3">Cliente</th>
                     <th className="py-2.5 px-3 text-right">Pedidos</th>
@@ -547,19 +545,19 @@ export const ReportsView: React.FC = () => {
           ) : (
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
               <div className="p-4 rounded-xl bg-[var(--surface-subtle)] border border-[var(--border-subtle)]">
-                <p className="text-[10px] font-bold uppercase text-[var(--fg-muted)]">Aguardando / Separação</p>
+                <p className="text-[11px] font-bold uppercase text-[var(--fg-muted)]">Aguardando / Separação</p>
                 <p className="text-2xl font-bold font-mono mt-1">{productionSummary.waiting}</p>
               </div>
               <div className="p-4 rounded-xl bg-[var(--surface-subtle)] border border-[var(--border-subtle)]">
-                <p className="text-[10px] font-bold uppercase text-[var(--fg-muted)]">Em Produção</p>
+                <p className="text-[11px] font-bold uppercase text-[var(--fg-muted)]">Em Produção</p>
                 <p className="text-2xl font-bold font-mono mt-1 text-[var(--primary)]">{productionSummary.inProgress}</p>
               </div>
               <div className="p-4 rounded-xl bg-[var(--surface-subtle)] border border-[var(--border-subtle)]">
-                <p className="text-[10px] font-bold uppercase text-[var(--fg-muted)]">Acabamento / Embalagem</p>
+                <p className="text-[11px] font-bold uppercase text-[var(--fg-muted)]">Acabamento / Embalagem</p>
                 <p className="text-2xl font-bold font-mono mt-1">{productionSummary.finishing}</p>
               </div>
               <div className="p-4 rounded-xl bg-[var(--surface-subtle)] border border-[var(--border-subtle)]">
-                <p className="text-[10px] font-bold uppercase text-[var(--fg-muted)]">Concluídas</p>
+                <p className="text-[11px] font-bold uppercase text-[var(--fg-muted)]">Concluídas</p>
                 <p className="text-2xl font-bold font-mono mt-1 text-emerald-600 dark:text-emerald-400">{productionSummary.done}</p>
               </div>
             </div>
@@ -577,7 +575,7 @@ export const ReportsView: React.FC = () => {
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-xs text-left">
-                <thead className="border-b border-[var(--border)] text-[10px] uppercase tracking-wider text-[var(--fg-muted)]">
+                <thead className="border-b border-[var(--border)] text-[11px] uppercase tracking-wider text-[var(--fg-muted)]">
                   <tr>
                     <th className="py-2.5 pr-3">Produto</th>
                     <th className="py-2.5 px-3 text-right">Custo</th>
@@ -617,7 +615,7 @@ export const ReportsView: React.FC = () => {
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-xs text-left">
-                <thead className="border-b border-[var(--border)] text-[10px] uppercase tracking-wider text-[var(--fg-muted)]">
+                <thead className="border-b border-[var(--border)] text-[11px] uppercase tracking-wider text-[var(--fg-muted)]">
                   <tr>
                     <th className="py-2.5 pr-3">Data</th>
                     <th className="py-2.5 px-3">Descrição</th>

@@ -2,7 +2,8 @@ import { authenticateRequest, checkRole, matchesTenant, saveDb, writeAuditLog } 
 import { roundCurrency } from '../../../../../../utils/finance';
 import { getTodayLocalIso } from '../../../../../../utils/date';
 
-export async function POST(request: Request, { params }: { params: { id: string } }) {
+export async function POST(request: Request, context: { params: Promise<{ id: string }> }) {
+  const params = await context.params;
   const { user, tenantId, db, errorResponse } = authenticateRequest(request);
   if (errorResponse) return errorResponse;
   const roleError = checkRole(user, ['VENDEDOR', 'ADMIN']);

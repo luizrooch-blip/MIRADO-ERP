@@ -225,10 +225,10 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
       {showModulesSheet && (
         <div className="fixed inset-0 z-50 lg:hidden flex flex-col justify-end print:hidden">
           <div
-            className="fixed inset-0 bg-[var(--overlay)] backdrop-blur-sm transition-opacity"
+            className="fixed inset-0 bg-[var(--overlay)] backdrop-blur-sm animate-fade-in"
             onClick={() => setShowModulesSheet(false)}
           />
-          <div className="relative z-10 bg-[var(--surface)] text-[var(--fg)] border-t border-[var(--border)] rounded-t-3xl shadow-[var(--shadow-elevated)] max-h-[86dvh] flex flex-col overflow-hidden animate-slide-in-up pb-safe">
+          <div className="relative z-10 bg-[var(--surface)] text-[var(--fg)] border-t border-[var(--border)] rounded-t-3xl shadow-[var(--shadow-elevated)] max-h-[86dvh] flex flex-col overflow-hidden animate-modal-enter pb-safe">
             <div className="pt-2.5 pb-1 flex justify-center shrink-0">
               <div className="w-10 h-1.5 rounded-full bg-[var(--border-strong)]" />
             </div>
@@ -254,7 +254,7 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
 
             <div className="p-4 overflow-y-auto space-y-5 flex-1">
               <div>
-                <span className="text-[10px] font-bold uppercase tracking-wider text-[var(--fg-subtle)] block mb-3 px-1">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-[var(--fg-subtle)] block mb-3 px-1">
                   Ações Rápidas
                 </span>
                 <div className="grid grid-cols-4 gap-2">
@@ -310,7 +310,7 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
               <div className="space-y-4">
                 {visibleGroups.map((group) => (
                   <div key={group.id}>
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-[var(--fg-subtle)] block mb-2 px-1">
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-[var(--fg-subtle)] block mb-2 px-1">
                       {group.title}
                     </span>
                     <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
@@ -335,7 +335,7 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
                               <p className="text-xs font-bold truncate text-[var(--fg)]">
                                 {mod.label}
                               </p>
-                              <p className="text-[10px] text-[var(--fg-muted)] truncate mt-0.5">
+                              <p className="text-[11px] text-[var(--fg-muted)] truncate mt-0.5">
                                 {mod.desc}
                               </p>
                             </div>
@@ -379,7 +379,7 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
                 >
                   <Icon size={18} strokeWidth={tab.isActive ? 2.4 : 2} />
                 </div>
-                <span className="text-[10px] leading-none tracking-tight">
+                <span className="text-[11px] leading-none tracking-tight">
                   {tab.label}
                 </span>
               </button>
@@ -430,7 +430,7 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
                 >
                   <Icon size={18} strokeWidth={tab.isActive ? 2.4 : 2} />
                 </div>
-                <span className="text-[10px] leading-none tracking-tight">
+                <span className="text-[11px] leading-none tracking-tight">
                   {tab.label}
                 </span>
               </button>

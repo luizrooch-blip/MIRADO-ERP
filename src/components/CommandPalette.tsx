@@ -332,9 +332,9 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="bg-[var(--surface)] text-[var(--fg)] border border-[var(--border)] w-full max-w-2xl rounded-2xl shadow-[var(--shadow-elevated)] overflow-hidden flex flex-col max-h-[82dvh] animate-slide-in-up"
+        className="bg-[var(--surface)] text-[var(--fg)] border border-[var(--border)] w-full max-w-2xl rounded-2xl shadow-[var(--shadow-elevated)] overflow-hidden flex flex-col max-h-[82dvh] animate-modal-enter"
       >
-        <div className="p-3.5 sm:p-5 border-b border-[var(--border-subtle)] flex items-center gap-2.5 sm:gap-3 bg-[var(--surface-subtle)]">
+        <div className="relative p-4 sm:p-5 border-b border-[var(--border-subtle)] flex items-center gap-3 bg-[var(--surface-subtle)]">
           <Search size={19} className="text-[var(--primary)] shrink-0" />
           <input
             ref={inputRef}
@@ -362,7 +362,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
           >
             Fechar
           </button>
-          <span className="hidden sm:inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[var(--surface)] border border-[var(--border)] text-[10px] font-mono font-bold text-[var(--fg-muted)] shrink-0">
+          <span className="hidden sm:inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[var(--surface)] border border-[var(--border)] text-[11px] font-mono font-bold text-[var(--fg-muted)] shrink-0">
             ESC para sair
           </span>
         </div>
@@ -406,11 +406,11 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
                     </div>
                     <div className="min-w-0">
                       <div className="flex items-center gap-2">
-                        <span className="text-[10px] font-bold uppercase tracking-wider text-[var(--fg-subtle)]">
+                        <span className="text-[11px] font-bold uppercase tracking-wider text-[var(--fg-subtle)]">
                           {item.category}
                         </span>
                         {item.badge && (
-                          <span className="text-[9px] font-mono font-bold px-1.5 py-0.2 rounded bg-[var(--surface-subtle)] text-[var(--fg-secondary)] border border-[var(--border-subtle)]">
+                          <span className="text-[11px] font-mono font-bold px-1.5 py-0.2 rounded bg-[var(--surface-subtle)] text-[var(--fg-secondary)] border border-[var(--border-subtle)]">
                             {item.badge}
                           </span>
                         )}
@@ -426,7 +426,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
 
                   <div className="shrink-0 flex items-center gap-1.5 text-[var(--fg-muted)]">
                     {isSelected && (
-                      <span className="text-[10px] font-semibold text-[var(--primary)] hidden sm:inline-flex items-center gap-1">
+                      <span className="text-[11px] font-semibold text-[var(--primary)] hidden sm:inline-flex items-center gap-1">
                         Acessar <CornerDownLeft size={11} />
                       </span>
                     )}
@@ -440,10 +440,10 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
 
         <div className="px-4 py-2.5 bg-[var(--surface-subtle)] border-t border-[var(--border-subtle)] flex items-center justify-between text-[11px] text-[var(--fg-muted)] font-medium">
           <div className="flex items-center gap-3">
-            <span className="hidden sm:inline">Use as setas <kbd className="font-mono bg-[var(--surface)] border border-[var(--border)] px-1 py-0.5 rounded text-[10px] text-[var(--fg-secondary)]">↑</kbd> <kbd className="font-mono bg-[var(--surface)] border border-[var(--border)] px-1 py-0.5 rounded text-[10px] text-[var(--fg-secondary)]">↓</kbd> para navegar</span>
-            <span>Pressione <kbd className="font-mono bg-[var(--surface)] border border-[var(--border)] px-1.5 py-0.5 rounded text-[10px] text-[var(--fg-secondary)]">ENTER</kbd> para abrir</span>
+            <span className="hidden sm:inline">Use as setas <kbd className="font-mono bg-[var(--surface)] border border-[var(--border)] px-1 py-0.5 rounded text-[11px] text-[var(--fg-secondary)]">↑</kbd> <kbd className="font-mono bg-[var(--surface)] border border-[var(--border)] px-1 py-0.5 rounded text-[11px] text-[var(--fg-secondary)]">↓</kbd> para navegar</span>
+            <span>Pressione <kbd className="font-mono bg-[var(--surface)] border border-[var(--border)] px-1.5 py-0.5 rounded text-[11px] text-[var(--fg-secondary)]">ENTER</kbd> para abrir</span>
           </div>
-          <span className="text-[var(--primary)] font-semibold font-mono text-[10px] truncate max-w-[200px]">
+          <span className="text-[var(--primary)] font-semibold font-mono text-[11px] truncate max-w-[200px]">
             {brandName} · {brandTagline}
           </span>
         </div>

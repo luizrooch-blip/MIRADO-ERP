@@ -202,7 +202,7 @@ export const InventoryDetailsScreen: React.FC<InventoryDetailsScreenProps> = ({
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         <Card padding="sm">
           <div className="flex items-center justify-between">
-            <span className="text-[10px] font-bold uppercase tracking-wider text-[var(--fg-muted)] block">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-[var(--fg-muted)] block">
               Estoque Físico Real
             </span>
             <Package size={14} className="text-[var(--fg-subtle)]" />
@@ -210,12 +210,12 @@ export const InventoryDetailsScreen: React.FC<InventoryDetailsScreenProps> = ({
           <span className="text-2xl font-bold font-mono tabular-nums text-[var(--fg)] mt-1 block">
             {physicalStock} <span className="text-sm font-sans font-normal text-[var(--fg-muted)]">{item.unit}</span>
           </span>
-          <span className="text-[10px] text-[var(--fg-subtle)] mt-0.5 block">Contado fisicamente na bancada</span>
+          <span className="text-[11px] text-[var(--fg-subtle)] mt-0.5 block">Contado fisicamente na bancada</span>
         </Card>
 
         <Card padding="sm" className="border-[var(--primary-soft-border)] bg-[var(--primary-soft)]">
           <div className="flex items-center justify-between">
-            <span className="text-[10px] font-bold uppercase tracking-wider text-[var(--primary)] block">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-[var(--primary)] block">
               Quantidade Reservada
             </span>
             <Clock size={14} className="text-[var(--primary)]" />
@@ -223,14 +223,14 @@ export const InventoryDetailsScreen: React.FC<InventoryDetailsScreenProps> = ({
           <span className="text-2xl font-bold font-mono tabular-nums text-[var(--fg)] mt-1 block">
             {reservedStock} <span className="text-sm font-sans font-normal text-[var(--primary)]">{item.unit}</span>
           </span>
-          <span className="text-[10px] text-[var(--fg-secondary)] mt-0.5 block font-medium">
+          <span className="text-[11px] text-[var(--fg-secondary)] mt-0.5 block font-medium">
             {quotesReserving.length} orçamentos ativos vinculados
           </span>
         </Card>
 
         <Card padding="sm" className="border-emerald-500/25 bg-emerald-500/8">
           <div className="flex items-center justify-between">
-            <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-400 block">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-400 block">
               Saldo Disponível
             </span>
             <CheckCircle2 size={14} className="text-emerald-600 dark:text-emerald-400" />
@@ -239,14 +239,14 @@ export const InventoryDetailsScreen: React.FC<InventoryDetailsScreenProps> = ({
             {availableStock}{' '}
             <span className="text-sm font-sans font-normal text-emerald-600 dark:text-emerald-400">{item.unit}</span>
           </span>
-          <span className="text-[10px] text-emerald-700 dark:text-emerald-400 mt-0.5 block font-medium">
+          <span className="text-[11px] text-emerald-700 dark:text-emerald-400 mt-0.5 block font-medium">
             Livre para novas vendas e propostas
           </span>
         </Card>
 
         <Card padding="sm">
           <div className="flex items-center justify-between">
-            <span className="text-[10px] font-bold uppercase tracking-wider text-[var(--fg-muted)] block">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-[var(--fg-muted)] block">
               Custo Médio Ponderado
             </span>
             <DollarSign size={14} className="text-[var(--fg-subtle)]" />
@@ -254,7 +254,7 @@ export const InventoryDetailsScreen: React.FC<InventoryDetailsScreenProps> = ({
           <span className="text-2xl font-bold font-mono tabular-nums text-[var(--fg)] mt-1 block">
             R$ {averageCost.toFixed(4)}
           </span>
-          <span className="text-[10px] text-[var(--fg-muted)] mt-0.5 block font-mono tabular-nums">
+          <span className="text-[11px] text-[var(--fg-muted)] mt-0.5 block font-mono tabular-nums">
             Patrimônio: R$ {(physicalStock * averageCost).toFixed(2)}
           </span>
         </Card>
@@ -331,7 +331,7 @@ export const InventoryDetailsScreen: React.FC<InventoryDetailsScreenProps> = ({
 
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                   <div className="bg-[var(--surface)] p-4 rounded-xl border border-[var(--border)] space-y-1">
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-[var(--fg-subtle)] block">
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-[var(--fg-subtle)] block">
                       1. Unidade de Compra
                     </span>
                     <span className="text-base font-bold text-[var(--fg)] font-mono block">
@@ -348,7 +348,7 @@ export const InventoryDetailsScreen: React.FC<InventoryDetailsScreenProps> = ({
                   </div>
 
                   <div className="bg-[var(--surface)] p-4 rounded-xl border border-[var(--border)] space-y-1">
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-[var(--fg-subtle)] block">
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-[var(--fg-subtle)] block">
                       2. Unidade de Estoque
                     </span>
                     <span className="text-base font-bold text-[var(--fg)] font-mono block">
@@ -363,7 +363,7 @@ export const InventoryDetailsScreen: React.FC<InventoryDetailsScreenProps> = ({
                   </div>
 
                   <div className="bg-[var(--surface)] p-4 rounded-xl border border-[var(--border)] space-y-1">
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-[var(--fg-subtle)] block">
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-[var(--fg-subtle)] block">
                       3. Unidade de Consumo
                     </span>
                     <span className="text-base font-bold text-[var(--fg)] font-mono block">
@@ -384,29 +384,29 @@ export const InventoryDetailsScreen: React.FC<InventoryDetailsScreenProps> = ({
                       <Sparkles size={14} />
                       Simulação Prática de Consumo (Fórmulas do ERP)
                     </span>
-                    <span className="text-[10px] font-mono text-[var(--fg-subtle)]">Exemplo com perda de 2%</span>
+                    <span className="text-[11px] font-mono text-[var(--fg-subtle)]">Exemplo com perda de 2%</span>
                   </div>
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
                     <div>
-                      <span className="text-[var(--fg-subtle)] block text-[10px]">Consumo Base (30 unid)</span>
+                      <span className="text-[var(--fg-subtle)] block text-[11px]">Consumo Base (30 unid)</span>
                       <strong className="text-[var(--fg)] font-mono tabular-nums">
                         R$ {simulationLoss.baseCost.toFixed(3)}
                       </strong>
                     </div>
                     <div>
-                      <span className="text-[var(--fg-subtle)] block text-[10px]">Perda Prevista (2%)</span>
+                      <span className="text-[var(--fg-subtle)] block text-[11px]">Perda Prevista (2%)</span>
                       <strong className="text-[var(--primary)] font-mono tabular-nums">
                         +R$ {(simulationLoss.costWithLoss - simulationLoss.baseCost).toFixed(3)}
                       </strong>
                     </div>
                     <div>
-                      <span className="text-[var(--fg-subtle)] block text-[10px]">Custo c/ Perda</span>
+                      <span className="text-[var(--fg-subtle)] block text-[11px]">Custo c/ Perda</span>
                       <strong className="text-emerald-700 dark:text-emerald-400 font-mono tabular-nums">
                         R$ {simulationLoss.costWithLoss.toFixed(3)}
                       </strong>
                     </div>
                     <div>
-                      <span className="text-[var(--fg-subtle)] block text-[10px]">Custo p/ Peça Estimada</span>
+                      <span className="text-[var(--fg-subtle)] block text-[11px]">Custo p/ Peça Estimada</span>
                       <strong className="text-[var(--fg)] font-mono tabular-nums">R$ {averageCost.toFixed(4)}</strong>
                     </div>
                   </div>
@@ -539,7 +539,7 @@ export const InventoryDetailsScreen: React.FC<InventoryDetailsScreenProps> = ({
                           <p className="text-[11px] text-[var(--fg-secondary)]">
                             Cliente: <strong className="text-[var(--fg)]">{q.clientName}</strong>
                           </p>
-                          <p className="text-[10px] text-[var(--fg-subtle)] italic">{q.productsLabel}</p>
+                          <p className="text-[11px] text-[var(--fg-subtle)] italic">{q.productsLabel}</p>
                           <div className="text-[9.5px] text-[var(--fg-subtle)] flex items-center justify-between pt-1 border-t border-[var(--border-subtle)]">
                             <span>Status: Em Proposta Comercial</span>
                             <span className="text-[var(--primary)] font-medium">Libera se cancelado/rejeitado</span>
@@ -581,7 +581,7 @@ export const InventoryDetailsScreen: React.FC<InventoryDetailsScreenProps> = ({
                           <p className="text-[11px] text-[var(--fg-secondary)]">
                             Cliente: <strong className="text-[var(--fg)]">{o.clientName}</strong>
                           </p>
-                          <p className="text-[10px] text-[var(--fg-subtle)] italic">{o.productsLabel}</p>
+                          <p className="text-[11px] text-[var(--fg-subtle)] italic">{o.productsLabel}</p>
                           <div className="text-[9.5px] text-[var(--fg-subtle)] flex items-center justify-between pt-1 border-t border-[var(--border-subtle)]">
                             <span>Data: {o.date}</span>
                             <span className="text-[var(--fg-secondary)] font-mono">Status: {o.status}</span>
@@ -623,7 +623,7 @@ export const InventoryDetailsScreen: React.FC<InventoryDetailsScreenProps> = ({
                               {unitQty} {item.unit}
                             </span>
                           </div>
-                          <div className="flex justify-between items-center text-[10px] text-emerald-700 dark:text-emerald-400 font-medium">
+                          <div className="flex justify-between items-center text-[11px] text-emerald-700 dark:text-emerald-400 font-medium">
                             <span>Capacidade com saldo disponível:</span>
                             <strong className="font-mono tabular-nums">{maxUnitsCanMake} peças</strong>
                           </div>
@@ -664,7 +664,7 @@ export const InventoryDetailsScreen: React.FC<InventoryDetailsScreenProps> = ({
               </div>
 
               <div className="border border-[var(--border)] rounded-2xl overflow-hidden divide-y divide-[var(--border-subtle)] text-xs">
-                <div className="hidden sm:flex justify-between items-center px-4 py-2.5 bg-[var(--table-header)] font-bold text-[var(--fg-muted)] uppercase text-[10px] tracking-wider">
+                <div className="hidden sm:flex justify-between items-center px-4 py-2.5 bg-[var(--table-header)] font-bold text-[var(--fg-muted)] uppercase text-[11px] tracking-wider">
                   <span className="w-1/4">Data & Operação</span>
                   <span className="w-1/3">Motivo / Origem</span>
                   <span className="w-1/6 text-right">Quantidade</span>
@@ -706,7 +706,7 @@ export const InventoryDetailsScreen: React.FC<InventoryDetailsScreenProps> = ({
                     <div className="hidden sm:flex justify-between items-center px-4 py-3 text-[var(--fg-secondary)] font-medium hover:bg-[var(--table-hover)] transition-colors">
                       <div className="w-1/4">
                         <span className="font-bold text-[var(--fg)] block capitalize">{m.type}</span>
-                        <span className="text-[10px] text-[var(--fg-subtle)] font-mono">
+                        <span className="text-[11px] text-[var(--fg-subtle)] font-mono">
                           {new Date(m.date).toLocaleString('pt-BR')}
                         </span>
                       </div>
@@ -714,7 +714,7 @@ export const InventoryDetailsScreen: React.FC<InventoryDetailsScreenProps> = ({
                         <span className="text-[var(--fg-secondary)] block truncate">
                           {m.reason || 'Movimentação operacional'}
                         </span>
-                        <span className="text-[10px] text-[var(--fg-subtle)] block font-mono">
+                        <span className="text-[11px] text-[var(--fg-subtle)] block font-mono">
                           Por: {m.user || 'Sistema'}
                         </span>
                       </div>
@@ -729,7 +729,7 @@ export const InventoryDetailsScreen: React.FC<InventoryDetailsScreenProps> = ({
                           {m.type === 'saida' || m.type === 'perda' ? '-' : '+'}{m.amount} {item.unit}
                         </span>
                         {m.unitValue ? (
-                          <span className="text-[10px] text-[var(--fg-subtle)] font-mono tabular-nums block">
+                          <span className="text-[11px] text-[var(--fg-subtle)] font-mono tabular-nums block">
                             R$ {m.unitValue.toFixed(4)}
                           </span>
                         ) : null}
@@ -738,7 +738,7 @@ export const InventoryDetailsScreen: React.FC<InventoryDetailsScreenProps> = ({
                         <span className="font-mono tabular-nums font-bold text-[var(--fg)] block">
                           {m.balanceAfter ?? physicalStock} {item.unit}
                         </span>
-                        <span className="text-[10px] text-[var(--fg-subtle)] block font-mono tabular-nums">
+                        <span className="text-[11px] text-[var(--fg-subtle)] block font-mono tabular-nums">
                           Antes: {m.balanceBefore ?? physicalStock} {item.unit}
                         </span>
                       </div>

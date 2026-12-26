@@ -22,6 +22,8 @@ export * from './PageHeader';
 export * from './FilterBar';
 export * from './VaultVisuals';
 export * from './MotionPrimitives';
+export * from './EffectsLibrary';
+export * from './AnimatedIcons';
 export * from './BrandMark';
 export * from '../Toast';
 export * from '../layout';

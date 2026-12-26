@@ -1,6 +1,6 @@
 -- =============================================================================
 -- MIRADO — ERP & Ateliê Católico (Setup Consolidado Idempotente)
--- Inclui: 001_initial_schema.sql + 002_rls_policies.sql + 003_mirado_upgrades.sql
+-- Inclui: 001 a 007 (schema inicial, RLS, upgrades, profiles, Studio 2D, RBAC e hardening)
 -- Seguro para rodar mesmo se alguma tabela já existir parcialmente no banco.
 -- =============================================================================
 
@@ -552,3 +552,329 @@ CREATE POLICY "mirado_storage_delete_tenant" ON storage.objects
 -- 6. Atualização de cor padrão para novos tenants MIRADO (Cobalt)
 ALTER TABLE public.tenants
   ALTER COLUMN primary_color SET DEFAULT '#2D5BE3';
+
+
+-- =============================================================================
+-- MIRADO — Patch 004: Ajustar tabela legada public.profiles
+-- Sua tabela profiles antiga possui active_workspace_id, mas faltam as colunas
+-- abaixo para o isolamento multi-tenant completo do MIRADO.
+-- =============================================================================
+
+ALTER TABLE public.profiles
+  ADD COLUMN IF NOT EXISTS tenant_id TEXT REFERENCES public.tenants(id) ON DELETE CASCADE,
+  ADD COLUMN IF NOT EXISTS atelier_id TEXT,
+  ADD COLUMN IF NOT EXISTS role TEXT NOT NULL DEFAULT 'admin',
+  ADD COLUMN IF NOT EXISTS role_label TEXT,
+  ADD COLUMN IF NOT EXISTS is_owner BOOLEAN NOT NULL DEFAULT false,
+  ADD COLUMN IF NOT EXISTS is_active BOOLEAN NOT NULL DEFAULT true,
+  ADD COLUMN IF NOT EXISTS language TEXT NOT NULL DEFAULT 'pt',
+  ADD COLUMN IF NOT EXISTS avatar_path TEXT;
+
+CREATE INDEX IF NOT EXISTS idx_profiles_tenant_id ON public.profiles(tenant_id);
+
+-- Garantir funções auxiliares e RLS de profiles
+CREATE OR REPLACE FUNCTION public.current_user_tenant_id()
+RETURNS TEXT LANGUAGE SQL STABLE SECURITY DEFINER SET search_path = public AS $$
+  SELECT tenant_id FROM public.profiles WHERE id = auth.uid() LIMIT 1;
+$$;
+
+CREATE OR REPLACE FUNCTION public.is_current_user_admin()
+RETURNS BOOLEAN LANGUAGE SQL STABLE SECURITY DEFINER SET search_path = public AS $$
+  SELECT EXISTS (
+    SELECT 1 FROM public.profiles
+    WHERE id = auth.uid() AND role = 'admin' AND is_active = true
+  );
+$$;
+
+CREATE OR REPLACE FUNCTION public.second_step_ok()
+RETURNS BOOLEAN LANGUAGE SQL STABLE SECURITY DEFINER SET search_path = public AS $$
+  SELECT COALESCE(auth.jwt()->>'aal', 'aal1') = 'aal2'
+    OR NOT EXISTS (
+      SELECT 1 FROM auth.mfa_factors
+      WHERE user_id = auth.uid() AND status = 'verified'
+    );
+$$;
+
+DROP POLICY IF EXISTS "profiles_select_tenant" ON public.profiles;
+CREATE POLICY "profiles_select_tenant" ON public.profiles
+  FOR SELECT USING (id = auth.uid() OR tenant_id = public.current_user_tenant_id());
+
+DROP POLICY IF EXISTS "profiles_update_self_or_admin" ON public.profiles;
+CREATE POLICY "profiles_update_self_or_admin" ON public.profiles
+  FOR UPDATE USING (
+    id = auth.uid()
+    OR (tenant_id = public.current_user_tenant_id() AND public.is_current_user_admin())
+  );
+
+
+-- =============================================================================
+-- MIRADO ERP - Migration 005: Studio Virtual Multi-Tenant & Composição Custom
+-- Aditiva e idempotente (não remove nem altera dados existentes)
+-- =============================================================================
+
+-- 1. Configurações do Studio por tenant (materiais calibrados, modelos e regras)
+CREATE TABLE IF NOT EXISTS public.studio_configs (
+  tenant_id TEXT PRIMARY KEY REFERENCES public.tenants(id) ON DELETE CASCADE,
+  materials JSONB NOT NULL DEFAULT '{}'::jsonb,
+  templates JSONB NOT NULL DEFAULT '[]'::jsonb,
+  rules JSONB NOT NULL DEFAULT '{}'::jsonb,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- 2. Clientes externos do Studio Virtual (isolados por tenant_id)
+CREATE TABLE IF NOT EXISTS public.studio_clients (
+  id TEXT PRIMARY KEY DEFAULT ('stc_' || replace(gen_random_uuid()::text, '-', '')),
+  tenant_id TEXT NOT NULL REFERENCES public.tenants(id) ON DELETE CASCADE,
+  erp_client_id UUID REFERENCES public.clients(id) ON DELETE SET NULL,
+  name TEXT NOT NULL,
+  email TEXT NOT NULL,
+  phone TEXT,
+  password_hash TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  last_login_at TIMESTAMPTZ,
+  UNIQUE (tenant_id, email)
+);
+
+CREATE INDEX IF NOT EXISTS idx_studio_clients_tenant_id ON public.studio_clients(tenant_id);
+
+-- 3. Criações personalizadas do Studio (versionamento, BOM, custo e vínculo)
+CREATE TABLE IF NOT EXISTS public.studio_creations (
+  id TEXT PRIMARY KEY DEFAULT ('stc_cr_' || replace(gen_random_uuid()::text, '-', '')),
+  tenant_id TEXT NOT NULL REFERENCES public.tenants(id) ON DELETE CASCADE,
+  share_slug TEXT NOT NULL UNIQUE,
+  studio_client_id TEXT REFERENCES public.studio_clients(id) ON DELETE SET NULL,
+  erp_client_id UUID REFERENCES public.clients(id) ON DELETE SET NULL,
+  client_name TEXT,
+  client_email TEXT,
+  name TEXT NOT NULL,
+  template_id TEXT NOT NULL,
+  template_name TEXT NOT NULL,
+  construction_mode TEXT NOT NULL DEFAULT 'chain' CHECK (construction_mode IN ('wired', 'chain', 'cord')),
+  metal_tier TEXT NOT NULL DEFAULT 'standard' CHECK (metal_tier IN ('standard', 'premium')),
+  slots JSONB NOT NULL DEFAULT '{}'::jsonb,
+  personalization JSONB NOT NULL DEFAULT '{}'::jsonb,
+  bom_summary JSONB NOT NULL DEFAULT '[]'::jsonb,
+  cost_breakdown JSONB,
+  estimated_price NUMERIC(12, 2),
+  estimated_weight_g NUMERIC(10, 2) NOT NULL DEFAULT 0,
+  composition_description TEXT,
+  preview_image_path TEXT,
+  version INTEGER NOT NULL DEFAULT 1,
+  status TEXT NOT NULL DEFAULT 'saved' CHECK (status IN ('saved', 'quote_requested', 'quoted', 'converted')),
+  quote_id UUID REFERENCES public.quotes(id) ON DELETE SET NULL,
+  order_id UUID REFERENCES public.orders(id) ON DELETE SET NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS idx_studio_creations_tenant_status ON public.studio_creations(tenant_id, status);
+CREATE INDEX IF NOT EXISTS idx_studio_creations_slug ON public.studio_creations(share_slug);
+
+-- 4. Campos opcionais para rastrear composições personalizadas em orçamentos/pedidos
+ALTER TABLE public.quotes
+  ADD COLUMN IF NOT EXISTS source TEXT,
+  ADD COLUMN IF NOT EXISTS studio_creation_id TEXT REFERENCES public.studio_creations(id) ON DELETE SET NULL,
+  ADD COLUMN IF NOT EXISTS studio_share_slug TEXT;
+
+ALTER TABLE public.orders
+  ADD COLUMN IF NOT EXISTS origin_quote_id UUID REFERENCES public.quotes(id) ON DELETE SET NULL;
+
+-- 5. RLS estrita por tenant_id (isolamento total entre ateliês)
+ALTER TABLE public.studio_configs ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.studio_clients ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.studio_creations ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS studio_configs_tenant_isolation ON public.studio_configs;
+CREATE POLICY studio_configs_tenant_isolation ON public.studio_configs
+  FOR ALL
+  USING (
+    tenant_id IN (
+      SELECT p.tenant_id FROM public.profiles p WHERE p.id = auth.uid()
+    )
+  )
+  WITH CHECK (
+    tenant_id IN (
+      SELECT p.tenant_id FROM public.profiles p WHERE p.id = auth.uid()
+    )
+  );
+
+DROP POLICY IF EXISTS studio_clients_tenant_isolation ON public.studio_clients;
+CREATE POLICY studio_clients_tenant_isolation ON public.studio_clients
+  FOR ALL
+  USING (
+    tenant_id IN (
+      SELECT p.tenant_id FROM public.profiles p WHERE p.id = auth.uid()
+    )
+  )
+  WITH CHECK (
+    tenant_id IN (
+      SELECT p.tenant_id FROM public.profiles p WHERE p.id = auth.uid()
+    )
+  );
+
+DROP POLICY IF EXISTS studio_creations_tenant_isolation ON public.studio_creations;
+CREATE POLICY studio_creations_tenant_isolation ON public.studio_creations
+  FOR ALL
+  USING (
+    tenant_id IN (
+      SELECT p.tenant_id FROM public.profiles p WHERE p.id = auth.uid()
+    )
+  )
+  WITH CHECK (
+    tenant_id IN (
+      SELECT p.tenant_id FROM public.profiles p WHERE p.id = auth.uid()
+    )
+  );
+
+
+-- =============================================================================
+-- MIRADA ERP - Migration 006: Evolução Mestre (Studio 2D, Solicitações, RBAC)
+-- Aditiva e idempotente — não remove nem altera dados existentes
+-- =============================================================================
+
+-- 1. Solicitações comerciais vindas do Studio 2D (sem preço público)
+CREATE TABLE IF NOT EXISTS public.studio_requests (
+  id TEXT PRIMARY KEY DEFAULT ('sol_' || replace(gen_random_uuid()::text, '-', '')),
+  code TEXT NOT NULL,
+  tenant_id TEXT NOT NULL REFERENCES public.tenants(id) ON DELETE CASCADE,
+  client_name TEXT NOT NULL,
+  client_whatsapp TEXT NOT NULL,
+  template_id TEXT NOT NULL,
+  template_name TEXT NOT NULL,
+  original_slots JSONB NOT NULL DEFAULT '{}'::jsonb,
+  original_bom JSONB NOT NULL DEFAULT '[]'::jsonb,
+  original_personalization JSONB NOT NULL DEFAULT '{}'::jsonb,
+  adjusted_slots JSONB,
+  adjusted_bom JSONB,
+  client_photo_original_path TEXT,
+  client_photo_processed_path TEXT,
+  preview_image_path TEXT,
+  composition_description TEXT,
+  status TEXT NOT NULL DEFAULT 'pendente_avaliacao' CHECK (status IN (
+    'pendente_avaliacao',
+    'em_analise',
+    'aguardando_informacoes',
+    'em_precificacao',
+    'aprovado_internamente',
+    'convertido_orcamento',
+    'orcamento_enviado',
+    'concluido',
+    'recusado',
+    'cancelado'
+  )),
+  assigned_to TEXT,
+  internal_notes TEXT,
+  cost_snapshot JSONB,
+  quote_id UUID REFERENCES public.quotes(id) ON DELETE SET NULL,
+  quote_number TEXT,
+  history JSONB NOT NULL DEFAULT '[]'::jsonb,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  UNIQUE (tenant_id, code)
+);
+
+CREATE INDEX IF NOT EXISTS idx_studio_requests_tenant_status ON public.studio_requests(tenant_id, status);
+CREATE INDEX IF NOT EXISTS idx_studio_requests_created_at ON public.studio_requests(created_at DESC);
+
+-- 2. Snapshot de custo congelado e origem em Orçamentos
+ALTER TABLE public.quotes
+  ADD COLUMN IF NOT EXISTS studio_request_id TEXT REFERENCES public.studio_requests(id) ON DELETE SET NULL,
+  ADD COLUMN IF NOT EXISTS studio_request_code TEXT,
+  ADD COLUMN IF NOT EXISTS cost_snapshot JSONB;
+
+-- 3. Matriz RBAC granular nos perfis de colaboradores (13 módulos x 5 ações)
+ALTER TABLE public.profiles
+  ADD COLUMN IF NOT EXISTS rbac_preset TEXT NOT NULL DEFAULT 'custom',
+  ADD COLUMN IF NOT EXISTS rbac_matrix JSONB NOT NULL DEFAULT '{}'::jsonb,
+  ADD COLUMN IF NOT EXISTS suspended_at TIMESTAMPTZ,
+  ADD COLUMN IF NOT EXISTS removed_at TIMESTAMPTZ;
+
+-- 4. RLS estrita por tenant_id em studio_requests
+ALTER TABLE public.studio_requests ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS studio_requests_tenant_isolation ON public.studio_requests;
+CREATE POLICY studio_requests_tenant_isolation ON public.studio_requests
+  FOR ALL
+  USING (
+    tenant_id IN (
+      SELECT p.tenant_id FROM public.profiles p WHERE p.id = auth.uid()
+    )
+  )
+  WITH CHECK (
+    tenant_id IN (
+      SELECT p.tenant_id FROM public.profiles p WHERE p.id = auth.uid()
+    )
+  );
+
+
+-- =============================================================================
+-- MIRADA ERP - Migration 007: Security Hardening (Supabase Advisors)
+-- Aditiva, idempotente e segura para RLS existente.
+-- =============================================================================
+
+-- 1. Fixar search_path em public.set_updated_at()
+DO $$
+BEGIN
+  IF EXISTS (
+    SELECT 1 FROM pg_proc p
+    JOIN pg_namespace n ON n.oid = p.pronamespace
+    WHERE n.nspname = 'public' AND p.proname = 'set_updated_at'
+  ) THEN
+    ALTER FUNCTION public.set_updated_at() SET search_path = public;
+  END IF;
+END $$;
+
+-- 2. Trigger functions: bloquear execução via RPC por anon e authenticated
+DO $$
+BEGIN
+  IF to_regprocedure('public.handle_new_auth_user()') IS NOT NULL THEN
+    REVOKE EXECUTE ON FUNCTION public.handle_new_auth_user() FROM PUBLIC, anon, authenticated;
+  END IF;
+  IF to_regprocedure('public.prevent_last_admin_removal()') IS NOT NULL THEN
+    REVOKE EXECUTE ON FUNCTION public.prevent_last_admin_removal() FROM PUBLIC, anon, authenticated;
+  END IF;
+  IF to_regprocedure('public.set_updated_at()') IS NOT NULL THEN
+    REVOKE EXECUTE ON FUNCTION public.set_updated_at() FROM PUBLIC, anon, authenticated;
+  END IF;
+END $$;
+
+-- 3. Funções de negócio / helpers de RLS: revogar de anon e PUBLIC (manter authenticated/service_role)
+DO $$
+BEGIN
+  IF to_regprocedure('public.accept_workspace_invite(text)') IS NOT NULL THEN
+    REVOKE EXECUTE ON FUNCTION public.accept_workspace_invite(text) FROM PUBLIC, anon;
+    GRANT EXECUTE ON FUNCTION public.accept_workspace_invite(text) TO authenticated, service_role;
+  END IF;
+  IF to_regprocedure('public.create_workspace_with_owner(text,text)') IS NOT NULL THEN
+    REVOKE EXECUTE ON FUNCTION public.create_workspace_with_owner(text, text) FROM PUBLIC, anon;
+    GRANT EXECUTE ON FUNCTION public.create_workspace_with_owner(text, text) TO authenticated, service_role;
+  END IF;
+  IF to_regprocedure('public.current_user_email()') IS NOT NULL THEN
+    REVOKE EXECUTE ON FUNCTION public.current_user_email() FROM PUBLIC, anon;
+    GRANT EXECUTE ON FUNCTION public.current_user_email() TO authenticated, service_role;
+  END IF;
+  IF to_regprocedure('public.current_user_tenant_id()') IS NOT NULL THEN
+    REVOKE EXECUTE ON FUNCTION public.current_user_tenant_id() FROM PUBLIC, anon;
+    GRANT EXECUTE ON FUNCTION public.current_user_tenant_id() TO authenticated, service_role;
+  END IF;
+  IF to_regprocedure('public.is_current_user_admin()') IS NOT NULL THEN
+    REVOKE EXECUTE ON FUNCTION public.is_current_user_admin() FROM PUBLIC, anon;
+    GRANT EXECUTE ON FUNCTION public.is_current_user_admin() TO authenticated, service_role;
+  END IF;
+  IF to_regprocedure('public.is_workspace_admin(uuid)') IS NOT NULL THEN
+    REVOKE EXECUTE ON FUNCTION public.is_workspace_admin(uuid) FROM PUBLIC, anon;
+    GRANT EXECUTE ON FUNCTION public.is_workspace_admin(uuid) TO authenticated, service_role;
+  END IF;
+  IF to_regprocedure('public.is_workspace_member(uuid)') IS NOT NULL THEN
+    REVOKE EXECUTE ON FUNCTION public.is_workspace_member(uuid) FROM PUBLIC, anon;
+    GRANT EXECUTE ON FUNCTION public.is_workspace_member(uuid) TO authenticated, service_role;
+  END IF;
+  IF to_regprocedure('public.second_step_ok()') IS NOT NULL THEN
+    REVOKE EXECUTE ON FUNCTION public.second_step_ok() FROM PUBLIC, anon;
+    GRANT EXECUTE ON FUNCTION public.second_step_ok() TO authenticated, service_role;
+  END IF;
+END $$;
+
+-- 4. Garantir índices perdidos na correção da 005
+CREATE INDEX IF NOT EXISTS idx_studio_creations_tenant_status ON public.studio_creations(tenant_id, status);
+CREATE INDEX IF NOT EXISTS idx_studio_creations_slug ON public.studio_creations(share_slug);

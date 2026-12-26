@@ -1,8 +1,10 @@
-import { authenticateRequest, checkRole, matchesTenant, saveDb, writeAuditLog } from '../../../lib/server/erp-backend';
+import { authenticateRequest, checkPermission, matchesTenant, saveDb, writeAuditLog } from '../../../lib/server/erp-backend';
 
 export async function GET(request: Request) {
-  const { tenantId, db, errorResponse } = authenticateRequest(request);
+  const { user, tenantId, db, errorResponse } = authenticateRequest(request);
   if (errorResponse) return errorResponse;
+  const permError = checkPermission(user, 'products', 'view', ['ADMIN', 'VENDEDOR', 'ESTOQUISTA', 'PRODUÇÃO']);
+  if (permError) return permError;
 
   const { searchParams } = new URL(request.url);
   const search = searchParams.get('search') || '';
@@ -21,7 +23,7 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   const { user, tenantId, db, errorResponse } = authenticateRequest(request);
   if (errorResponse) return errorResponse;
-  const roleError = checkRole(user, ['ADMIN']);
+  const roleError = checkPermission(user, 'products', 'create', ['ADMIN']);
   if (roleError) return roleError;
 
   const body = await request.json().catch(() => ({}));

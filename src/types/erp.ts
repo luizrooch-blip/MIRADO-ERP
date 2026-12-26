@@ -207,6 +207,9 @@ export interface QuoteItem {
  quantity: number;
  unitPrice: number;
  total: number;
+ notes?: string;
+ studioCreationId?: string;
+ previewImageUrl?: string;
  customComposition?: ProductMaterialComposition[];
 }
 
@@ -257,6 +260,10 @@ export interface OrderItem {
  quantity: number;
  price: number;
  total: number;
+ notes?: string;
+ studioCreationId?: string;
+ previewImageUrl?: string;
+ customComposition?: ProductMaterialComposition[];
 }
 
 export interface OrderTimelineEvent {

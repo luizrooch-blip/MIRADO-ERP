@@ -21,6 +21,7 @@ export interface BadgeProps extends React.HTMLAttributes<HTMLSpanElement> {
   variant?: BadgeVariant | string;
   size?: BadgeSize;
   dot?: boolean;
+  pulse?: boolean;
   icon?: React.ReactNode;
   pill?: boolean;
 }
@@ -43,8 +44,8 @@ export const badgeVariants = cva(
         purple: 'bg-purple-500/12 text-purple-700 dark:text-purple-300 border-purple-500/25',
       },
       size: {
-        xs: 'text-[10px] px-1.5 py-0.5 gap-1 leading-tight font-medium',
-        sm: 'text-[11px] px-2 py-0.5 gap-1.5 leading-tight font-medium',
+        xs: 'text-[11px] px-2 py-0.5 gap-1 leading-tight font-medium',
+        sm: 'text-[11px] px-2.5 py-0.5 gap-1.5 leading-tight font-medium',
         md: 'text-xs px-2.5 py-1 gap-1.5 leading-tight font-semibold',
       },
     },
@@ -74,6 +75,7 @@ export const Badge: React.FC<BadgeProps> = ({
   variant = 'neutral',
   size = 'sm',
   dot = false,
+  pulse = false,
   icon,
   pill = false,
   className,
@@ -90,8 +92,18 @@ export const Badge: React.FC<BadgeProps> = ({
       )}
       {...props}
     >
-      {dot && (
-        <span className={cn('w-1.5 h-1.5 rounded-full shrink-0', dotColors[safeVariant])} />
+      {(dot || pulse) && (
+        <span className="relative inline-flex w-1.5 h-1.5 shrink-0" aria-hidden="true">
+          {pulse && (
+            <span
+              className={cn(
+                'animate-ping absolute inline-flex h-full w-full rounded-full opacity-70',
+                dotColors[safeVariant]
+              )}
+            />
+          )}
+          <span className={cn('relative inline-flex w-1.5 h-1.5 rounded-full', dotColors[safeVariant])} />
+        </span>
       )}
       {icon && (
         <span className="shrink-0 inline-flex items-center text-current">{icon}</span>

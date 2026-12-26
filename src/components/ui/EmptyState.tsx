@@ -1,6 +1,7 @@
 import React from 'react';
 import { PackageOpen } from 'lucide-react';
 import { Button } from './Button';
+import { CornerBrackets } from './EffectsLibrary';
 
 export interface EmptyStateProps {
   icon?: React.ReactNode;
@@ -26,27 +27,29 @@ export const EmptyState: React.FC<EmptyStateProps> = ({
   className = '',
 }) => {
   return (
-    <div className={`py-12 px-4 text-center rounded-2xl border border-dashed border-[var(--border-strong)] bg-[var(--surface-subtle)] flex flex-col items-center justify-center max-w-lg mx-auto ${className}`}>
-      <div className="w-12 h-12 rounded-2xl bg-[var(--primary-soft)] border border-[var(--primary-soft-border)] flex items-center justify-center text-[var(--primary)] mb-3 shadow-2xs">
+    <div className={`group relative overflow-hidden py-12 px-5 text-center rounded-2xl border border-dashed border-[var(--border-strong)] bg-[var(--surface-subtle)] flex flex-col items-center justify-center max-w-lg mx-auto animate-fade-in ${className}`}>
+      <CornerBrackets size={12} />
+
+      <div className="relative z-10 w-12 h-12 rounded-2xl bg-[var(--primary-soft)] border border-[var(--primary-soft-border)] flex items-center justify-center text-[var(--primary)] mb-3 shadow-2xs mirado-float-subtle">
         {icon || <PackageOpen size={24} />}
       </div>
 
-      <h4 className="text-sm sm:text-base font-bold text-[var(--fg)] tracking-tight mb-1">
+      <h4 className="relative z-10 text-sm sm:text-base font-bold text-[var(--fg)] tracking-tight mb-1">
         {title}
       </h4>
 
       {description && (
-        <p className="text-xs sm:text-sm text-[var(--fg-muted)] max-w-sm mb-5 leading-relaxed">
+        <p className="relative z-10 text-xs sm:text-sm text-[var(--fg-muted)] max-w-sm mb-5 leading-relaxed">
           {description}
         </p>
       )}
 
       {action ? (
-        <div className="flex flex-wrap items-center justify-center gap-2.5">
+        <div className="relative z-10 flex flex-wrap items-center justify-center gap-2.5">
           {action}
         </div>
       ) : (actionLabel || secondaryActionLabel) ? (
-        <div className="flex flex-wrap items-center justify-center gap-2.5">
+        <div className="relative z-10 flex flex-wrap items-center justify-center gap-2.5">
           {actionLabel && onAction && (
             <Button variant="primary" size="sm" onClick={onAction}>
               {actionLabel}

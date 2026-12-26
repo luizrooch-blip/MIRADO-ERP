@@ -217,20 +217,21 @@ export const DashboardAgendaActivities: React.FC<DashboardAgendaActivitiesProps>
 
   return (
     <Card
-      padding="lg"
+      padding="md"
       hoverable
-      className="space-y-5"
+      flashlight
+      className="space-y-3.5"
       id="dashboard_agenda_activities_section"
     >
       <div className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-1 p-1 rounded-xl bg-[var(--surface-subtle)] border border-[var(--border)]">
+        <div className="flex items-center gap-0.5 p-0.5 rounded-full bg-[var(--surface-subtle)] border border-[var(--border)]">
           <button
             type="button"
             onClick={() => setPanelTab('agenda')}
-            className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer whitespace-nowrap ${
+            className={`px-3 py-1 rounded-full text-[11.5px] font-semibold transition-all cursor-pointer whitespace-nowrap ${
               panelTab === 'agenda'
-                ? 'bg-[var(--surface)] text-[var(--fg)] shadow-2xs border border-[var(--border-subtle)]'
-                : 'text-[var(--fg-muted)] hover:text-[var(--fg)]'
+                ? 'bg-[var(--surface)] text-[var(--fg)] shadow-[var(--shadow-xs)] border border-[var(--border)]'
+                : 'text-[var(--fg-muted)] hover:text-[var(--fg)] border border-transparent'
             }`}
           >
             Agenda ({counts.pending})
@@ -238,10 +239,10 @@ export const DashboardAgendaActivities: React.FC<DashboardAgendaActivitiesProps>
           <button
             type="button"
             onClick={() => setPanelTab('audit')}
-            className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer whitespace-nowrap ${
+            className={`px-3 py-1 rounded-full text-[11.5px] font-semibold transition-all cursor-pointer whitespace-nowrap ${
               panelTab === 'audit'
-                ? 'bg-[var(--surface)] text-[var(--fg)] shadow-2xs border border-[var(--border-subtle)]'
-                : 'text-[var(--fg-muted)] hover:text-[var(--fg)]'
+                ? 'bg-[var(--surface)] text-[var(--fg)] shadow-[var(--shadow-xs)] border border-[var(--border)]'
+                : 'text-[var(--fg-muted)] hover:text-[var(--fg)] border border-transparent'
             }`}
           >
             Histórico ({auditLogs.length})
@@ -252,41 +253,41 @@ export const DashboardAgendaActivities: React.FC<DashboardAgendaActivitiesProps>
           <button
             type="button"
             onClick={() => setShowAddForm((prev) => !prev)}
-            className="w-9 h-9 rounded-xl border border-[var(--border)] bg-[var(--surface-subtle)] hover:bg-[var(--primary)] hover:text-[var(--primary-foreground)] hover:border-transparent text-[var(--fg-secondary)] flex items-center justify-center transition-colors cursor-pointer shrink-0"
+            className="w-8 h-8 rounded-full border border-[var(--border)] bg-[var(--surface-subtle)] hover:bg-[var(--secondary)] hover:text-[var(--secondary-foreground)] hover:border-transparent text-[var(--fg-secondary)] flex items-center justify-center transition-colors cursor-pointer shrink-0"
             title="Agendar novo compromisso"
             aria-label="Agendar novo compromisso"
           >
-            <Plus size={15} />
+            <Plus size={14} />
           </button>
         )}
       </div>
 
       {panelTab === 'agenda' ? (
-        <div className="space-y-4" id="agenda_diaria_widget">
-          {/* Unified Featured Commitment Card aligned to global theme */}
-          <div className="relative overflow-hidden rounded-2xl bg-[var(--primary-soft)] border border-[var(--primary-soft-border)] text-[var(--fg)] p-4 sm:p-5 space-y-3.5">
+        <div className="space-y-3.5" id="agenda_diaria_widget">
+          {/* High-contrast Featured Commitment Card */}
+          <div className="relative overflow-hidden rounded-2xl bento-sky border text-[var(--bento-sky-ink)] p-4 space-y-3">
             {nextPendingActivity ? (
               <>
                 <div className="flex items-start justify-between gap-2">
-                  <div className="space-y-1 min-w-0">
-                    <span className="text-[11px] font-semibold text-[var(--primary)] block">
+                  <div className="space-y-0.5 min-w-0">
+                    <span className="text-[11px] font-semibold text-[var(--primary-ink)] block">
                       Próximo Compromisso · {getTypeLabel(nextPendingActivity.type)}
                     </span>
-                    <h4 className="font-bold text-sm sm:text-base text-[var(--fg)] leading-snug truncate">
+                    <h4 className="font-bold text-sm text-[var(--fg)] leading-snug truncate">
                       {nextPendingActivity.title}
                     </h4>
                   </div>
                 </div>
 
-                <div className="flex items-center gap-2 text-xs font-mono tabular-nums text-[var(--fg-secondary)]">
-                  <Clock size={13} className="text-[var(--primary)] shrink-0" />
+                <div className="flex items-center gap-1.5 text-xs font-sans tabular-nums text-[var(--fg-secondary)]">
+                  <Clock size={13} className="text-[var(--primary-ink)] shrink-0" />
                   <span>
                     {formatDateBR(nextPendingActivity.date)} · {nextPendingActivity.time}
                   </span>
                 </div>
 
                 <Button
-                  variant="primary"
+                  variant="secondary"
                   size="sm"
                   fullWidth
                   leftIcon={<Check size={14} />}
@@ -297,20 +298,20 @@ export const DashboardAgendaActivities: React.FC<DashboardAgendaActivitiesProps>
               </>
             ) : nextDueOrder ? (
               <>
-                <div className="space-y-1 min-w-0">
-                  <span className="text-[11px] font-semibold text-[var(--primary)] block">
+                <div className="space-y-0.5 min-w-0">
+                  <span className="text-[11px] font-semibold text-[var(--primary-ink)] block">
                     Próxima Entrega Prevista
                   </span>
-                  <h4 className="font-bold text-sm sm:text-base text-[var(--fg)] leading-snug truncate">
+                  <h4 className="font-bold text-sm text-[var(--fg)] leading-snug truncate">
                     {nextDueOrder.orderNumber} · {nextDueOrder.clientName}
                   </h4>
                 </div>
-                <div className="flex items-center gap-2 text-xs font-mono tabular-nums text-[var(--fg-secondary)]">
-                  <CalendarClock size={13} className="text-[var(--primary)] shrink-0" />
+                <div className="flex items-center gap-1.5 text-xs font-sans tabular-nums text-[var(--fg-secondary)]">
+                  <CalendarClock size={13} className="text-[var(--primary-ink)] shrink-0" />
                   <span>Entrega em {formatDateBR(nextDueOrder.dueDate)}</span>
                 </div>
                 <Button
-                  variant="primary"
+                  variant="secondary"
                   size="sm"
                   fullWidth
                   rightIcon={<ArrowRight size={13} />}
@@ -322,18 +323,18 @@ export const DashboardAgendaActivities: React.FC<DashboardAgendaActivitiesProps>
             ) : (
               <>
                 <div className="space-y-1">
-                  <span className="text-[11px] font-semibold text-[var(--primary)] block">
+                  <span className="text-[11px] font-semibold text-[var(--primary-ink)] block">
                     Agenda do Ateliê
                   </span>
-                  <h4 className="font-bold text-sm text-[var(--fg)]">
+                  <h4 className="font-bold text-sm text-[var(--fg)] leading-snug">
                     Nenhum compromisso pendente
                   </h4>
-                  <p className="text-xs text-[var(--fg-muted)]">
+                  <p className="text-[11.5px] text-[var(--fg-secondary)] leading-relaxed">
                     Organize reuniões, prazos de entrega e compras de insumos.
                   </p>
                 </div>
                 <Button
-                  variant="primary"
+                  variant="secondary"
                   size="sm"
                   fullWidth
                   leftIcon={<Plus size={14} />}

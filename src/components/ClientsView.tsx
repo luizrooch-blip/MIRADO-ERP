@@ -473,6 +473,7 @@ export const ClientsView: React.FC = () => {
             actions={
               <Button
                 variant="primary"
+                beam
                 onClick={handleOpenAdd}
                 disabled={isExpired}
                 icon={<Plus size={15} />}
@@ -483,7 +484,7 @@ export const ClientsView: React.FC = () => {
             }
           />
 
-          <MotionReveal delay={0.04} className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+          <MotionReveal blur delay={0.04} className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
             <StatCard
               title="Base de Clientes"
               value={clientKpis.totalCount}
@@ -540,7 +541,7 @@ export const ClientsView: React.FC = () => {
                         <Badge variant={client.type === 'PJ' ? 'info' : 'emerald'} size="sm">
                           {client.type === 'PJ' ? 'Pessoa Jurídica' : 'Pessoa Física'}
                         </Badge>
-                        <span className="text-[10px] font-mono text-[var(--fg-subtle)]">
+                        <span className="text-[11px] font-mono text-[var(--fg-subtle)]">
                           ID: {client.id.substring(7, 11)}
                         </span>
                       </div>
@@ -573,23 +574,23 @@ export const ClientsView: React.FC = () => {
 
                       <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 mt-4 pt-4 border-t border-[var(--border-subtle)]">
                         <div className="p-2 bg-[var(--surface-subtle)] rounded-xl text-center">
-                          <p className="text-[9px] font-bold text-[var(--fg-subtle)] uppercase tracking-wider">Pedidos</p>
+                          <p className="text-[11px] font-bold text-[var(--fg-subtle)] uppercase tracking-wider">Pedidos</p>
                           <p className="text-xs font-black text-[var(--fg)] mt-1 font-mono tabular-nums">{stats.ordersCount}</p>
                         </div>
                         <div className="p-2 bg-[var(--surface-subtle)] rounded-xl text-center">
-                          <p className="text-[9px] font-bold text-[var(--fg-subtle)] uppercase tracking-wider">Total Compras</p>
+                          <p className="text-[11px] font-bold text-[var(--fg-subtle)] uppercase tracking-wider">Total Compras</p>
                           <p className="text-xs font-black text-[var(--fg)] mt-1 font-mono tabular-nums">
                             R$ {stats.totalSpent.toFixed(0)}
                           </p>
                         </div>
                         <div className="p-2 bg-[var(--surface-subtle)] rounded-xl text-center">
-                          <p className="text-[9px] font-bold text-[var(--fg-subtle)] uppercase tracking-wider">Ticket Médio</p>
+                          <p className="text-[11px] font-bold text-[var(--fg-subtle)] uppercase tracking-wider">Ticket Médio</p>
                           <p className="text-xs font-black text-[var(--fg)] mt-1 font-mono tabular-nums">
                             R$ {stats.ticketMedio.toFixed(0)}
                           </p>
                         </div>
                         <div className="p-2 bg-[var(--surface-subtle)] rounded-xl text-center">
-                          <p className="text-[9px] font-bold text-[var(--fg-subtle)] uppercase tracking-wider">Em Aberto</p>
+                          <p className="text-[11px] font-bold text-[var(--fg-subtle)] uppercase tracking-wider">Em Aberto</p>
                           <p className="text-xs font-black text-rose-600 dark:text-rose-400 mt-1 font-mono tabular-nums">
                             R$ {stats.openValue.toFixed(0)}
                           </p>
@@ -721,7 +722,7 @@ export const ClientsView: React.FC = () => {
                 {formType === 'PF' ? (
                   <>
                     <div className="md:col-span-2">
-                      <label className="block text-[10px] font-bold text-[var(--fg-muted)] uppercase tracking-wide mb-1.5">Nome Completo *</label>
+                      <label className="block text-[11px] font-bold text-[var(--fg-muted)] uppercase tracking-wide mb-1.5">Nome Completo *</label>
                       <input
                         type="text"
                         required
@@ -732,7 +733,7 @@ export const ClientsView: React.FC = () => {
                       />
                     </div>
                     <div>
-                      <label className="block text-[10px] font-bold text-[var(--fg-muted)] uppercase tracking-wide mb-1.5">CPF</label>
+                      <label className="block text-[11px] font-bold text-[var(--fg-muted)] uppercase tracking-wide mb-1.5">CPF</label>
                       <input
                         type="text"
                         value={formData.cpf}
@@ -745,7 +746,7 @@ export const ClientsView: React.FC = () => {
                 ) : (
                   <>
                     <div className="md:col-span-2">
-                      <label className="block text-[10px] font-bold text-[var(--fg-muted)] uppercase tracking-wide mb-1.5">CNPJ</label>
+                      <label className="block text-[11px] font-bold text-[var(--fg-muted)] uppercase tracking-wide mb-1.5">CNPJ</label>
                       <div className="flex flex-col sm:flex-row gap-2">
                         <input
                           type="text"
@@ -764,11 +765,11 @@ export const ClientsView: React.FC = () => {
                           Buscar Receita
                         </Button>
                       </div>
-                      <p className="text-[10px] text-[var(--fg-muted)] mt-1">Busca automática na Receita Federal via BrasilAPI</p>
+                      <p className="text-[11px] text-[var(--fg-muted)] mt-1">Busca automática na Receita Federal via BrasilAPI</p>
                     </div>
 
                     <div className="md:col-span-2">
-                      <label className="block text-[10px] font-bold text-[var(--fg-muted)] uppercase tracking-wide mb-1.5">Razão Social (Nome Oficial) *</label>
+                      <label className="block text-[11px] font-bold text-[var(--fg-muted)] uppercase tracking-wide mb-1.5">Razão Social (Nome Oficial) *</label>
                       <input
                         type="text"
                         required
@@ -780,7 +781,7 @@ export const ClientsView: React.FC = () => {
                     </div>
 
                     <div>
-                      <label className="block text-[10px] font-bold text-[var(--fg-muted)] uppercase tracking-wide mb-1.5">Nome Fantasia</label>
+                      <label className="block text-[11px] font-bold text-[var(--fg-muted)] uppercase tracking-wide mb-1.5">Nome Fantasia</label>
                       <input
                         type="text"
                         value={formData.nomeFantasia}
@@ -791,7 +792,7 @@ export const ClientsView: React.FC = () => {
                     </div>
 
                     <div>
-                      <label className="block text-[10px] font-bold text-[var(--fg-muted)] uppercase tracking-wide mb-1.5">Representante Legal / Responsável</label>
+                      <label className="block text-[11px] font-bold text-[var(--fg-muted)] uppercase tracking-wide mb-1.5">Representante Legal / Responsável</label>
                       <input
                         type="text"
                         value={formData.responsavel}
@@ -804,7 +805,7 @@ export const ClientsView: React.FC = () => {
                 )}
 
                 <div>
-                  <label className="block text-[10px] font-bold text-[var(--fg-muted)] uppercase tracking-wide mb-1.5">Endereço de E-mail</label>
+                  <label className="block text-[11px] font-bold text-[var(--fg-muted)] uppercase tracking-wide mb-1.5">Endereço de E-mail</label>
                   <input
                     type="email"
                     value={formData.email}
@@ -816,7 +817,7 @@ export const ClientsView: React.FC = () => {
 
                 <div className="grid grid-cols-1 min-[420px]:grid-cols-2 gap-3">
                   <div>
-                    <label className="block text-[10px] font-bold text-[var(--fg-muted)] uppercase tracking-wide mb-1.5">Telefone Comercial</label>
+                    <label className="block text-[11px] font-bold text-[var(--fg-muted)] uppercase tracking-wide mb-1.5">Telefone Comercial</label>
                     <input
                       type="text"
                       value={formData.phone}
@@ -826,7 +827,7 @@ export const ClientsView: React.FC = () => {
                     />
                   </div>
                   <div>
-                    <label className="block text-[10px] font-bold text-[var(--fg-muted)] uppercase tracking-wide mb-1.5">WhatsApp Master</label>
+                    <label className="block text-[11px] font-bold text-[var(--fg-muted)] uppercase tracking-wide mb-1.5">WhatsApp Master</label>
                     <input
                       type="text"
                       value={formData.whatsapp}
@@ -932,7 +933,7 @@ export const ClientsView: React.FC = () => {
 
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   <div>
-                    <label className="block text-[10px] font-bold text-[var(--fg-muted)] uppercase tracking-wide mb-1">CEP para Busca *</label>
+                    <label className="block text-[11px] font-bold text-[var(--fg-muted)] uppercase tracking-wide mb-1">CEP para Busca *</label>
                     <div className="flex gap-1.5">
                       <input
                         type="text"
@@ -954,7 +955,7 @@ export const ClientsView: React.FC = () => {
                   </div>
 
                   <div>
-                    <label className="block text-[10px] font-bold text-[var(--fg-muted)] uppercase tracking-wide mb-1">Tipo de Endereço / Label</label>
+                    <label className="block text-[11px] font-bold text-[var(--fg-muted)] uppercase tracking-wide mb-1">Tipo de Endereço / Label</label>
                     <select
                       value={addressLabel}
                       onChange={(e) => setAddressLabel(e.target.value)}
@@ -981,7 +982,7 @@ export const ClientsView: React.FC = () => {
                   </div>
 
                   <div className="sm:col-span-2">
-                    <label className="block text-[10px] font-bold text-[var(--fg-muted)] uppercase tracking-wide mb-1">Logradouro (Rua, Avenida) *</label>
+                    <label className="block text-[11px] font-bold text-[var(--fg-muted)] uppercase tracking-wide mb-1">Logradouro (Rua, Avenida) *</label>
                     <input
                       type="text"
                       value={addressStreet}
@@ -992,7 +993,7 @@ export const ClientsView: React.FC = () => {
                   </div>
 
                   <div>
-                    <label className="block text-[10px] font-bold text-[var(--fg-muted)] uppercase tracking-wide mb-1">Número *</label>
+                    <label className="block text-[11px] font-bold text-[var(--fg-muted)] uppercase tracking-wide mb-1">Número *</label>
                     <input
                       type="text"
                       value={addressNumber}
@@ -1003,7 +1004,7 @@ export const ClientsView: React.FC = () => {
                   </div>
 
                   <div>
-                    <label className="block text-[10px] font-bold text-[var(--fg-muted)] uppercase tracking-wide mb-1">Complemento</label>
+                    <label className="block text-[11px] font-bold text-[var(--fg-muted)] uppercase tracking-wide mb-1">Complemento</label>
                     <input
                       type="text"
                       value={addressComplement}
@@ -1014,7 +1015,7 @@ export const ClientsView: React.FC = () => {
                   </div>
 
                   <div>
-                    <label className="block text-[10px] font-bold text-[var(--fg-muted)] uppercase tracking-wide mb-1">Bairro</label>
+                    <label className="block text-[11px] font-bold text-[var(--fg-muted)] uppercase tracking-wide mb-1">Bairro</label>
                     <input
                       type="text"
                       value={addressNeighborhood}
@@ -1025,7 +1026,7 @@ export const ClientsView: React.FC = () => {
                   </div>
 
                   <div>
-                    <label className="block text-[10px] font-bold text-[var(--fg-muted)] uppercase tracking-wide mb-1">Cidade *</label>
+                    <label className="block text-[11px] font-bold text-[var(--fg-muted)] uppercase tracking-wide mb-1">Cidade *</label>
                     <input
                       type="text"
                       value={addressCity}
@@ -1036,7 +1037,7 @@ export const ClientsView: React.FC = () => {
                   </div>
 
                   <div>
-                    <label className="block text-[10px] font-bold text-[var(--fg-muted)] uppercase tracking-wide mb-1">Estado (UF) *</label>
+                    <label className="block text-[11px] font-bold text-[var(--fg-muted)] uppercase tracking-wide mb-1">Estado (UF) *</label>
                     <input
                       type="text"
                       value={addressState}
@@ -1104,7 +1105,7 @@ export const ClientsView: React.FC = () => {
                 <Badge variant={selectedClient.type === 'PJ' ? 'info' : 'emerald'} size="xs">
                   {selectedClient.type === 'PJ' ? 'PESSOA JURÍDICA' : 'PESSOA FÍSICA'}
                 </Badge>
-                <span className="text-[10px] font-mono text-[var(--fg-muted)]">
+                <span className="text-[11px] font-mono text-[var(--fg-muted)]">
                   ID: {selectedClient.id.substring(7, 12)}
                 </span>
               </div>
@@ -1146,8 +1147,8 @@ export const ClientsView: React.FC = () => {
                       }`}
                     >
                       <div className="flex items-center justify-between">
-                        <span className="font-bold text-[9px] text-[var(--fg-muted)] uppercase">{addr.label || 'Entrega'}</span>
-                        {addr.isMain && <span className="text-[9px] font-black text-[var(--primary)]">PRINCIPAL</span>}
+                        <span className="font-bold text-[11px] text-[var(--fg-muted)] uppercase">{addr.label || 'Entrega'}</span>
+                        {addr.isMain && <span className="text-[11px] font-black text-[var(--primary)]">PRINCIPAL</span>}
                       </div>
                       <p className="font-medium text-[var(--fg)] mt-1">
                         {addr.street}, nº {addr.number} {addr.complement && `(${addr.complement})`}
@@ -1158,8 +1159,8 @@ export const ClientsView: React.FC = () => {
                 ) : selectedClient.street ? (
                   <div className="p-2.5 rounded-xl border border-[var(--primary-soft-border)] bg-[var(--primary-soft)] text-[11px]">
                     <div className="flex items-center justify-between">
-                      <span className="font-bold text-[9px] text-[var(--fg-muted)] uppercase">Entrega</span>
-                      <span className="text-[9px] font-black text-[var(--primary)]">PRINCIPAL</span>
+                      <span className="font-bold text-[11px] text-[var(--fg-muted)] uppercase">Entrega</span>
+                      <span className="text-[11px] font-black text-[var(--primary)]">PRINCIPAL</span>
                     </div>
                     <p className="font-medium text-[var(--fg)] mt-1">
                       {selectedClient.street}, nº {selectedClient.number} {selectedClient.complement && `(${selectedClient.complement})`}

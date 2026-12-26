@@ -620,7 +620,7 @@ export const FinancialView: React.FC<FinancialViewProps> = ({ initialFilter }) =
       {/* ABA 1: FLUXO DE CAIXA */}
       {activeTab === 'dashboard' && (
         <div className="space-y-6">
-          <MotionReveal delay={0.04} className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+          <MotionReveal blur delay={0.04} className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
             <StatCard
               title="Saldo Atual em Caixa"
               value={`R$ ${currentBalance.toFixed(2)}`}
@@ -841,7 +841,7 @@ export const FinancialView: React.FC<FinancialViewProps> = ({ initialFilter }) =
 
                   <div className="flex items-center justify-between pt-2 border-t border-[var(--border-subtle)]">
                     <div>
-                      <span className="text-[10px] text-[var(--fg-subtle)] block uppercase">Valor</span>
+                      <span className="text-[11px] text-[var(--fg-subtle)] block uppercase">Valor</span>
                       <span
                         className={`font-mono font-bold text-sm tabular-nums ${
                           tx.type === 'income'
@@ -854,7 +854,7 @@ export const FinancialView: React.FC<FinancialViewProps> = ({ initialFilter }) =
                     </div>
 
                     <div className="flex items-center gap-2">
-                      <span className="text-[10px] font-mono text-[var(--fg-muted)] uppercase bg-[var(--surface-subtle)] border border-[var(--border-subtle)] px-2 py-1 rounded-md">
+                      <span className="text-[11px] font-mono text-[var(--fg-muted)] uppercase bg-[var(--surface-subtle)] border border-[var(--border-subtle)] px-2 py-1 rounded-md">
                         {tx.paymentMethod}
                       </span>
                       <button

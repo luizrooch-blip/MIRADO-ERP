@@ -1,11 +1,11 @@
-import { authenticateRequest, checkRole, hashPassword, matchesTenant, saveDb, writeAuditLog } from '../../../lib/server/erp-backend';
+import { authenticateRequest, checkPermission, hashPassword, matchesTenant, saveDb, writeAuditLog } from '../../../lib/server/erp-backend';
 import { getPlanById } from '../../../domain/billing/plans';
 import { BillingService } from '../../../domain/billing/BillingService';
 
 export async function GET(request: Request) {
   const { user, tenantId, db, errorResponse } = authenticateRequest(request);
   if (errorResponse) return errorResponse;
-  const roleError = checkRole(user, ['ADMIN']);
+  const roleError = checkPermission(user, 'team', 'view', ['ADMIN']);
   if (roleError) return roleError;
 
   const safeUsers = db.users
@@ -18,7 +18,7 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   const { user, tenantId, db, errorResponse } = authenticateRequest(request);
   if (errorResponse) return errorResponse;
-  const roleError = checkRole(user, ['ADMIN']);
+  const roleError = checkPermission(user, 'team', 'create', ['ADMIN']);
   if (roleError) return roleError;
 
   const body = await request.json().catch(() => ({}));

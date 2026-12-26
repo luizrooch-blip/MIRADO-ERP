@@ -80,7 +80,7 @@ export const TableHead: React.FC<TableHeadProps> = ({
     <th
       onClick={sortable ? onSort : undefined}
       className={`
-        px-3.5 sm:px-4 py-3 font-semibold text-[11px] sm:text-xs text-[var(--fg-muted)] uppercase tracking-wider
+        px-4 py-3 font-semibold text-[11px] sm:text-xs text-[var(--fg-muted)] uppercase tracking-wider
         ${sortable ? 'cursor-pointer hover:bg-[var(--surface-hover)] select-none' : ''}
         ${alignClass}
         ${className}
@@ -146,7 +146,7 @@ export const TableCell: React.FC<TableCellProps> = ({
 
   return (
     <td
-      className={`px-3.5 sm:px-4 py-3 text-[var(--fg)] text-xs sm:text-sm ${alignClass} ${className}`}
+      className={`px-4 py-3.5 text-[var(--fg)] text-[13px] sm:text-sm ${alignClass} ${className}`}
       {...props}
     >
       {children}

@@ -495,6 +495,7 @@ export const OrdersView: React.FC<OrdersViewProps> = ({ initialFilter }) => {
             actions={
               <Button
                 variant="primary"
+                beam
                 onClick={handleOpenAdd}
                 disabled={isExpired}
                 icon={<Plus size={15} />}
@@ -505,7 +506,7 @@ export const OrdersView: React.FC<OrdersViewProps> = ({ initialFilter }) => {
             }
           />
 
-          <MotionReveal delay={0.04} className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+          <MotionReveal blur delay={0.04} className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
             <StatCard
               title="Total de Pedidos"
               value={kpiStats.totalCount}
@@ -601,7 +602,7 @@ export const OrdersView: React.FC<OrdersViewProps> = ({ initialFilter }) => {
                       </div>
 
                       <div className="pt-3 border-t border-[var(--border-subtle)]">
-                        <p className="text-[10px] text-[var(--fg-subtle)] uppercase tracking-wider font-bold">Cliente</p>
+                        <p className="text-[11px] text-[var(--fg-subtle)] uppercase tracking-wider font-bold">Cliente</p>
                         <p className="font-bold text-xs sm:text-sm text-[var(--fg)] mt-0.5 truncate">{order.clientName}</p>
 
                         <div className="flex items-center gap-1.5 text-[11px] text-[var(--fg-muted)] mt-2 font-medium">
@@ -614,7 +615,7 @@ export const OrdersView: React.FC<OrdersViewProps> = ({ initialFilter }) => {
                       </div>
 
                       <div>
-                        <div className="flex justify-between items-center text-[10px] font-bold text-[var(--fg-muted)] uppercase mb-1.5">
+                        <div className="flex justify-between items-center text-[11px] font-bold text-[var(--fg-muted)] uppercase mb-1.5">
                           <span>Estágio de Produção</span>
                           <span className="text-[var(--fg)] font-mono tabular-nums">{order.productionProgress}% Concluído</span>
                         </div>
@@ -633,7 +634,7 @@ export const OrdersView: React.FC<OrdersViewProps> = ({ initialFilter }) => {
                       </div>
 
                       <div className="pt-3 border-t border-[var(--border-subtle)]">
-                        <p className="text-[10px] text-[var(--fg-subtle)] uppercase tracking-wider font-bold mb-1.5">Produtos</p>
+                        <p className="text-[11px] text-[var(--fg-subtle)] uppercase tracking-wider font-bold mb-1.5">Produtos</p>
                         <div className="space-y-1">
                           {order.items?.map((item, idx) => (
                             <p key={idx} className="text-xs text-[var(--fg-secondary)] font-medium truncate">
@@ -702,14 +703,14 @@ export const OrdersView: React.FC<OrdersViewProps> = ({ initialFilter }) => {
                                   setCancelConfirmId(null);
                                   toast.success('Pedido Cancelado', `Pedido ${order.orderNumber} cancelado com estorno completo.`);
                                 }}
-                                className="min-h-[28px] px-2.5 py-0.5 bg-amber-600 text-white rounded-lg text-[10px] font-bold cursor-pointer"
+                                className="min-h-[28px] px-2.5 py-0.5 bg-amber-600 text-white rounded-lg text-[11px] font-bold cursor-pointer"
                               >
                                 Sim
                               </button>
                               <button
                                 type="button"
                                 onClick={() => setCancelConfirmId(null)}
-                                className="min-h-[28px] px-2.5 py-0.5 bg-[var(--surface-subtle)] text-[var(--fg-secondary)] rounded-lg text-[10px] font-bold cursor-pointer"
+                                className="min-h-[28px] px-2.5 py-0.5 bg-[var(--surface-subtle)] text-[var(--fg-secondary)] rounded-lg text-[11px] font-bold cursor-pointer"
                               >
                                 Não
                               </button>
@@ -732,14 +733,14 @@ export const OrdersView: React.FC<OrdersViewProps> = ({ initialFilter }) => {
                             <button
                               type="button"
                               onClick={() => handleConfirmDelete(order.id)}
-                              className="min-h-[28px] px-2.5 py-0.5 bg-rose-600 text-white rounded-lg text-[10px] font-bold cursor-pointer"
+                              className="min-h-[28px] px-2.5 py-0.5 bg-rose-600 text-white rounded-lg text-[11px] font-bold cursor-pointer"
                             >
                               Sim
                             </button>
                             <button
                               type="button"
                               onClick={() => setDeleteConfirmId(null)}
-                              className="min-h-[28px] px-2.5 py-0.5 bg-[var(--surface-subtle)] text-[var(--fg-secondary)] rounded-lg text-[10px] font-bold cursor-pointer"
+                              className="min-h-[28px] px-2.5 py-0.5 bg-[var(--surface-subtle)] text-[var(--fg-secondary)] rounded-lg text-[11px] font-bold cursor-pointer"
                             >
                               Não
                             </button>
@@ -814,7 +815,7 @@ export const OrdersView: React.FC<OrdersViewProps> = ({ initialFilter }) => {
           <form onSubmit={handleSaveAdd} className="space-y-5">
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
               <div>
-                <label className="block text-[10px] font-bold uppercase tracking-wider text-[var(--fg-muted)] mb-2">Cliente Comprador *</label>
+                <label className="block text-[11px] font-bold uppercase tracking-wider text-[var(--fg-muted)] mb-2">Cliente Comprador *</label>
                 <select
                   value={clientId}
                   onChange={(e) => setClientId(e.target.value)}
@@ -827,7 +828,7 @@ export const OrdersView: React.FC<OrdersViewProps> = ({ initialFilter }) => {
               </div>
 
               <div>
-                <label className="block text-[10px] font-bold uppercase tracking-wider text-[var(--fg-muted)] mb-2">Data Prevista de Entrega *</label>
+                <label className="block text-[11px] font-bold uppercase tracking-wider text-[var(--fg-muted)] mb-2">Data Prevista de Entrega *</label>
                 <input
                   type="date"
                   required
@@ -838,7 +839,7 @@ export const OrdersView: React.FC<OrdersViewProps> = ({ initialFilter }) => {
               </div>
 
               <div>
-                <label className="block text-[10px] font-bold uppercase tracking-wider text-[var(--fg-muted)] mb-2">Status Inicial</label>
+                <label className="block text-[11px] font-bold uppercase tracking-wider text-[var(--fg-muted)] mb-2">Status Inicial</label>
                 <select
                   value={status}
                   onChange={(e) => setStatus(e.target.value as OrderStatus)}
@@ -858,7 +859,7 @@ export const OrdersView: React.FC<OrdersViewProps> = ({ initialFilter }) => {
 
               <div className="bg-[var(--surface-subtle)] p-4 border border-[var(--border)] rounded-xl flex flex-col sm:flex-row items-stretch sm:items-end gap-3 mb-4">
                 <div className="flex-1">
-                  <label className="block text-[10px] font-bold text-[var(--fg-muted)] uppercase tracking-wider mb-1.5">Selecionar Produto</label>
+                  <label className="block text-[11px] font-bold text-[var(--fg-muted)] uppercase tracking-wider mb-1.5">Selecionar Produto</label>
                   <select
                     value={selectedProdId}
                     onChange={(e) => setSelectedProdId(e.target.value)}
@@ -871,7 +872,7 @@ export const OrdersView: React.FC<OrdersViewProps> = ({ initialFilter }) => {
                   </select>
                 </div>
                 <div className="w-full sm:w-24">
-                  <label className="block text-[10px] font-bold text-[var(--fg-muted)] uppercase tracking-wider mb-1.5">Quantidade</label>
+                  <label className="block text-[11px] font-bold text-[var(--fg-muted)] uppercase tracking-wider mb-1.5">Quantidade</label>
                   <input
                     type="number"
                     min="1"
@@ -961,7 +962,7 @@ export const OrdersView: React.FC<OrdersViewProps> = ({ initialFilter }) => {
           <form onSubmit={handleSaveEdit} className="space-y-5">
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
               <div>
-                <label className="block text-[10px] font-bold uppercase tracking-wider text-[var(--fg-muted)] mb-2">Cliente Comprador *</label>
+                <label className="block text-[11px] font-bold uppercase tracking-wider text-[var(--fg-muted)] mb-2">Cliente Comprador *</label>
                 <select
                   value={clientId}
                   onChange={(e) => setClientId(e.target.value)}
@@ -973,7 +974,7 @@ export const OrdersView: React.FC<OrdersViewProps> = ({ initialFilter }) => {
               </div>
 
               <div>
-                <label className="block text-[10px] font-bold uppercase tracking-wider text-[var(--fg-muted)] mb-2">Prazo de Entrega *</label>
+                <label className="block text-[11px] font-bold uppercase tracking-wider text-[var(--fg-muted)] mb-2">Prazo de Entrega *</label>
                 <input
                   type="date"
                   required
@@ -984,7 +985,7 @@ export const OrdersView: React.FC<OrdersViewProps> = ({ initialFilter }) => {
               </div>
 
               <div>
-                <label className="block text-[10px] font-bold uppercase tracking-wider text-[var(--fg-muted)] mb-2">Status do Pedido</label>
+                <label className="block text-[11px] font-bold uppercase tracking-wider text-[var(--fg-muted)] mb-2">Status do Pedido</label>
                 <select
                   value={status}
                   onChange={(e) => setStatus(e.target.value as OrderStatus)}
@@ -1008,7 +1009,7 @@ export const OrdersView: React.FC<OrdersViewProps> = ({ initialFilter }) => {
 
               <div className="bg-[var(--surface-subtle)] p-4 border border-[var(--border)] rounded-xl flex flex-col sm:flex-row items-stretch sm:items-end gap-3 mb-4">
                 <div className="flex-1">
-                  <label className="block text-[10px] font-bold text-[var(--fg-muted)] uppercase tracking-wider mb-1.5">Adicionar Novo Produto</label>
+                  <label className="block text-[11px] font-bold text-[var(--fg-muted)] uppercase tracking-wider mb-1.5">Adicionar Novo Produto</label>
                   <select
                     value={selectedProdId}
                     onChange={(e) => setSelectedProdId(e.target.value)}
@@ -1020,7 +1021,7 @@ export const OrdersView: React.FC<OrdersViewProps> = ({ initialFilter }) => {
                   </select>
                 </div>
                 <div className="w-full sm:w-24">
-                  <label className="block text-[10px] font-bold text-[var(--fg-muted)] uppercase tracking-wider mb-1.5">Quantidade</label>
+                  <label className="block text-[11px] font-bold text-[var(--fg-muted)] uppercase tracking-wider mb-1.5">Quantidade</label>
                   <input
                     type="number"
                     min="1"
@@ -1106,21 +1107,21 @@ export const OrdersView: React.FC<OrdersViewProps> = ({ initialFilter }) => {
 
           <div className="p-4 bg-[var(--surface-subtle)] rounded-2xl border border-[var(--border)] grid grid-cols-2 md:grid-cols-4 gap-4 text-xs font-medium">
             <div>
-              <p className="text-[10px] uppercase font-bold text-[var(--fg-subtle)]">Código</p>
+              <p className="text-[11px] uppercase font-bold text-[var(--fg-subtle)]">Código</p>
               <p className="font-extrabold text-[var(--fg)] mt-1 font-mono">{selectedOrder.orderNumber}</p>
             </div>
             <div>
-              <p className="text-[10px] uppercase font-bold text-[var(--fg-subtle)]">Faturamento Total</p>
+              <p className="text-[11px] uppercase font-bold text-[var(--fg-subtle)]">Faturamento Total</p>
               <p className="font-extrabold text-[var(--primary)] mt-1 font-mono tabular-nums">
                 R$ {selectedOrder.totalValue.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
               </p>
             </div>
             <div>
-              <p className="text-[10px] uppercase font-bold text-[var(--fg-subtle)]">Cliente</p>
+              <p className="text-[11px] uppercase font-bold text-[var(--fg-subtle)]">Cliente</p>
               <p className="font-bold text-[var(--fg)] mt-1 truncate">{selectedOrder.clientName}</p>
             </div>
             <div>
-              <p className="text-[10px] uppercase font-bold text-[var(--fg-subtle)]">Entrega Prevista</p>
+              <p className="text-[11px] uppercase font-bold text-[var(--fg-subtle)]">Entrega Prevista</p>
               <p className="font-bold text-[var(--fg-secondary)] mt-1 font-mono">{formatDateBR(selectedOrder.dueDate)}</p>
             </div>
           </div>
@@ -1158,7 +1159,7 @@ export const OrdersView: React.FC<OrdersViewProps> = ({ initialFilter }) => {
                   <span className="absolute -left-[33px] top-1 w-4 h-4 rounded-full bg-[var(--primary)] border-2 border-[var(--surface)] shadow-sm flex items-center justify-center" />
 
                   <div className="text-xs">
-                    <span className="font-bold font-mono text-[10px] text-[var(--fg-muted)] bg-[var(--surface-subtle)] px-2 py-0.5 rounded border border-[var(--border)]">
+                    <span className="font-bold font-mono text-[11px] text-[var(--fg-muted)] bg-[var(--surface-subtle)] px-2 py-0.5 rounded border border-[var(--border)]">
                       {new Date(evt.date).toLocaleString('pt-BR')}
                     </span>
                     <p className="text-[var(--fg)] mt-2 font-bold">{evt.description}</p>
@@ -1274,7 +1275,7 @@ export const OrdersView: React.FC<OrdersViewProps> = ({ initialFilter }) => {
                     style={{ borderLeftColor: previewBranding.theme.hex }}
                   >
                     <span
-                      className="block text-[10px] font-extrabold uppercase tracking-wider"
+                      className="block text-[11px] font-extrabold uppercase tracking-wider"
                       style={{ color: previewBranding.theme.hex }}
                     >
                       Recibo de Pedido
@@ -1282,10 +1283,10 @@ export const OrdersView: React.FC<OrdersViewProps> = ({ initialFilter }) => {
                     <span className="block text-base font-mono font-black text-slate-900 mt-0.5">
                       {selectedOrder.orderNumber}
                     </span>
-                    <p className="text-[10px] text-slate-500 mt-1 font-mono">
+                    <p className="text-[11px] text-slate-500 mt-1 font-mono">
                       Emissão: {formatDateBR(selectedOrder.date)}
                     </p>
-                    <p className="text-[10px] text-slate-500 font-mono">
+                    <p className="text-[11px] text-slate-500 font-mono">
                       Entrega: {formatDateBR(selectedOrder.dueDate)}
                     </p>
                   </div>
@@ -1293,7 +1294,7 @@ export const OrdersView: React.FC<OrdersViewProps> = ({ initialFilter }) => {
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 bg-slate-50 border border-slate-200 p-4 rounded-xl text-xs">
                   <div>
-                    <p className="text-[9px] uppercase font-bold tracking-wider" style={{ color: previewBranding.theme.hex }}>
+                    <p className="text-[11px] uppercase font-bold tracking-wider" style={{ color: previewBranding.theme.hex }}>
                       Cliente / Sacado
                     </p>
                     <p className="font-extrabold text-slate-900 text-sm mt-1">{selectedOrder.clientName}</p>
@@ -1303,10 +1304,10 @@ export const OrdersView: React.FC<OrdersViewProps> = ({ initialFilter }) => {
                     {printClient?.email && <p className="text-slate-600">{printClient.email}</p>}
                   </div>
                   <div className="sm:text-right">
-                    <p className="text-[9px] uppercase font-bold tracking-wider" style={{ color: previewBranding.theme.hex }}>
+                    <p className="text-[11px] uppercase font-bold tracking-wider" style={{ color: previewBranding.theme.hex }}>
                       Situação Operacional
                     </p>
-                    <span className="inline-block mt-1 text-[10px] font-black text-slate-800 bg-white px-2.5 py-0.5 rounded border border-slate-200">
+                    <span className="inline-block mt-1 text-[11px] font-black text-slate-800 bg-white px-2.5 py-0.5 rounded border border-slate-200">
                       {getStatusLabel(selectedOrder.status).toUpperCase()}
                     </span>
                     <p className="text-slate-500 mt-1 font-mono">
@@ -1317,7 +1318,7 @@ export const OrdersView: React.FC<OrdersViewProps> = ({ initialFilter }) => {
                 </div>
 
                 <div className="space-y-2 overflow-x-auto">
-                  <p className="text-[9px] uppercase font-bold text-slate-400 tracking-wider">Itens Faturados</p>
+                  <p className="text-[11px] uppercase font-bold text-slate-400 tracking-wider">Itens Faturados</p>
                   <table className="w-full min-w-[440px] text-xs text-left border-collapse">
                     <thead>
                       <tr className="text-white font-bold" style={{ backgroundColor: previewBranding.theme.secondaryHex }}>
@@ -1361,7 +1362,7 @@ export const OrdersView: React.FC<OrdersViewProps> = ({ initialFilter }) => {
 
                 {previewBranding.docNotes && (
                   <div className="bg-slate-50 border border-slate-200 p-4 rounded-xl text-xs space-y-1">
-                    <p className="text-[9px] uppercase font-bold tracking-wider" style={{ color: previewBranding.theme.hex }}>
+                    <p className="text-[11px] uppercase font-bold tracking-wider" style={{ color: previewBranding.theme.hex }}>
                       Observações do Documento
                     </p>
                     <p className="text-slate-600 leading-relaxed whitespace-pre-line">{previewBranding.docNotes}</p>
@@ -1376,12 +1377,12 @@ export const OrdersView: React.FC<OrdersViewProps> = ({ initialFilter }) => {
                   )}
 
                   <div className="w-52 h-[1px] bg-slate-300 mx-auto mt-6" />
-                  <p className="text-[9px] uppercase tracking-widest text-slate-500 font-extrabold">
+                  <p className="text-[11px] uppercase tracking-widest text-slate-500 font-extrabold">
                     {previewBranding.docSignature || 'Assinatura de Recebimento / Ateliê'}
                   </p>
 
                   {previewBranding.docFooter && (
-                    <p className="text-[10px] text-slate-400 pt-2 border-t border-slate-100 font-mono">{previewBranding.docFooter}</p>
+                    <p className="text-[11px] text-slate-400 pt-2 border-t border-slate-100 font-mono">{previewBranding.docFooter}</p>
                   )}
                 </div>
               </div>
@@ -1415,7 +1416,7 @@ export const OrdersView: React.FC<OrdersViewProps> = ({ initialFilter }) => {
 
           <div className="space-y-5">
             <div className="p-4 bg-[var(--surface-subtle)] border border-[var(--border)] rounded-2xl">
-              <span className="text-[10px] font-bold text-[var(--fg-muted)] uppercase tracking-wide block mb-3">Pré-visualização da mensagem</span>
+              <span className="text-[11px] font-bold text-[var(--fg-muted)] uppercase tracking-wide block mb-3">Pré-visualização da mensagem</span>
               <pre className="text-xs text-[var(--fg)] font-sans whitespace-pre-wrap leading-relaxed bg-[var(--surface)] p-4 border border-[var(--border)] rounded-xl max-h-[40vh] overflow-y-auto">
                 {getShareText(selectedOrder)}
               </pre>

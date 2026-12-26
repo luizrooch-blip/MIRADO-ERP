@@ -869,6 +869,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({ initialFilter }) =
             type="button"
             variant="primary"
             size="sm"
+            beam
             onClick={handleOpenAdd}
             leftIcon={<Plus size={14} />}
           >
@@ -910,7 +911,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({ initialFilter }) =
       />
 
       {/* 2. 4-CARD KPI STRIP */}
-      <MotionReveal>
+      <MotionReveal blur>
         <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
           <VaultKpiSparkCard
             id="inv-total"
@@ -1075,7 +1076,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({ initialFilter }) =
 
               {/* Compact High-Density Preview Table */}
               <div className="border border-[var(--border)] rounded-xl overflow-hidden divide-y divide-[var(--border-subtle)]">
-                <div className="hidden sm:grid grid-cols-12 px-3 py-2 bg-[var(--table-header)] text-[10px] font-semibold uppercase tracking-wider text-[var(--fg-muted)]">
+                <div className="hidden sm:grid grid-cols-12 px-3 py-2 bg-[var(--table-header)] text-[11px] font-semibold uppercase tracking-wider text-[var(--fg-muted)]">
                   <span className="col-span-5">Insumo / SKU</span>
                   <span className="col-span-2 text-right">Saldo</span>
                   <span className="col-span-2 text-right">{commercialMode ? "Status" : "Unit."}</span>
@@ -1159,7 +1160,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({ initialFilter }) =
                           </div>
                           <div className="min-w-0">
                             <p className="font-semibold text-[var(--fg)] truncate">{item.name}</p>
-                            <p className="text-[10px] font-mono text-[var(--fg-subtle)] truncate">
+                            <p className="text-[11px] font-mono text-[var(--fg-subtle)] truncate">
                               {item.code || "INS"}
                             </p>
                           </div>
@@ -1397,7 +1398,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({ initialFilter }) =
                         <span className="text-xs font-semibold text-[var(--fg-secondary)]">
                           Sem Foto Cadastrada
                         </span>
-                        <span className="text-[10px] text-[var(--fg-subtle)] mt-0.5">{item.category}</span>
+                        <span className="text-[11px] text-[var(--fg-subtle)] mt-0.5">{item.category}</span>
                       </div>
                     )}
 
@@ -1414,7 +1415,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({ initialFilter }) =
 
                     <div className="absolute top-2.5 right-2.5">
                       <span
-                        className={`px-2 py-0.5 rounded-md text-[10px] font-bold shadow-xs ${
+                        className={`px-2 py-0.5 rounded-md text-[11px] font-bold shadow-xs ${
                           isAvailable
                             ? "bg-emerald-600 text-white"
                             : "bg-amber-600 text-white"
@@ -1425,7 +1426,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({ initialFilter }) =
                     </div>
 
                     <div className="absolute top-2.5 left-2.5">
-                      <span className="px-2 py-0.5 rounded-md text-[10px] font-mono font-bold bg-[var(--surface)]/95 text-[var(--fg)] shadow-xs border border-[var(--border)]">
+                      <span className="px-2 py-0.5 rounded-md text-[11px] font-mono font-bold bg-[var(--surface)]/95 text-[var(--fg)] shadow-xs border border-[var(--border)]">
                         {item.code || "INS-000"}
                       </span>
                     </div>
@@ -1466,7 +1467,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({ initialFilter }) =
                         <span className="text-xs font-mono tabular-nums font-bold text-[var(--fg)] block">
                           R$ {item.unitValue.toFixed(4)}
                         </span>
-                        <span className="text-[10px] text-[var(--fg-muted)] block font-mono tabular-nums">
+                        <span className="text-[11px] text-[var(--fg-muted)] block font-mono tabular-nums">
                           Saldo: {item.quantity} {item.unit}
                         </span>
                       </div>
@@ -1697,10 +1698,10 @@ export const InventoryView: React.FC<InventoryViewProps> = ({ initialFilter }) =
                         </div>
                         <div className="min-w-0">
                           <div className="flex items-center gap-1.5 flex-wrap">
-                            <span className="text-[10px] font-mono font-bold text-[var(--fg-muted)]">
+                            <span className="text-[11px] font-mono font-bold text-[var(--fg-muted)]">
                               {item.code || "INS-000"}
                             </span>
-                            <span className="text-[10px] text-[var(--fg-subtle)] truncate">
+                            <span className="text-[11px] text-[var(--fg-subtle)] truncate">
                               · {item.category}
                             </span>
                           </div>

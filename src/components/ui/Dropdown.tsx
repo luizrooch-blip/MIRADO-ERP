@@ -81,7 +81,7 @@ export const Dropdown: React.FC<DropdownProps> = ({
           className={`
             absolute ${align === 'right' ? 'right-0' : 'left-0'} mt-2 ${width}
             bg-[var(--popover)] text-[var(--popover-foreground)] border border-[var(--border)] rounded-2xl shadow-[var(--shadow-elevated)] p-1.5 z-50
-            animate-slide-in-up
+            animate-dropdown-enter backdrop-blur-md
           `}
           onClick={() => setIsOpen(false)}
         >

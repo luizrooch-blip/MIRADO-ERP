@@ -106,8 +106,9 @@ export const QuotesView: React.FC = () => {
     const requiredMaterials: Record<string, number> = {};
     for (const item of quoteItems) {
       const prod = products.find(p => p.id === item.productId);
-      if (prod && prod.composition) {
-        for (const comp of prod.composition) {
+      const composition = item.customComposition || prod?.composition;
+      if (composition) {
+        for (const comp of composition) {
           if (!requiredMaterials[comp.materialId]) {
             requiredMaterials[comp.materialId] = 0;
           }
@@ -133,8 +134,9 @@ export const QuotesView: React.FC = () => {
         ) {
           existingQuote.items.forEach(qi => {
             const prod = products.find(p => p.id === qi.productId);
-            if (prod && prod.composition) {
-              prod.composition.forEach(comp => {
+            const composition = qi.customComposition || prod?.composition;
+            if (composition) {
+              composition.forEach(comp => {
                 if (comp.materialId === matId) {
                   currentlyReservedByThisQuote += comp.quantity * qi.quantity;
                 }
@@ -596,6 +598,7 @@ export const QuotesView: React.FC = () => {
             actions={
               <Button
                 variant="primary"
+                beam
                 onClick={handleOpenAdd}
                 disabled={isExpired}
                 icon={<Plus size={15} />}
@@ -606,7 +609,7 @@ export const QuotesView: React.FC = () => {
             }
           />
 
-          <MotionReveal delay={0.04} className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+          <MotionReveal blur delay={0.04} className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
             <StatCard
               title="Total de Orçamentos"
               value={quoteKpis.totalCount}
@@ -687,7 +690,7 @@ export const QuotesView: React.FC = () => {
                       </div>
 
                       <div className="flex items-baseline justify-between pt-1">
-                        <span className="text-[10px] uppercase font-bold text-[var(--fg-subtle)]">Total Proposta:</span>
+                        <span className="text-[11px] uppercase font-bold text-[var(--fg-subtle)]">Total Proposta:</span>
                         <span className="font-mono tabular-nums font-bold text-base text-[var(--fg)]">
                           R$ {q.total.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
                         </span>
@@ -779,13 +782,13 @@ export const QuotesView: React.FC = () => {
                 <table className="w-full min-w-[800px] text-left text-xs">
                   <thead>
                     <tr className="border-b border-[var(--border)] text-[var(--fg-muted)] font-bold uppercase tracking-wider bg-[var(--table-header)]">
-                      <th className="p-4 font-bold text-[10px]">Cód Ref</th>
-                      <th className="p-4 font-bold text-[10px]">Cliente</th>
-                      <th className="p-4 font-bold text-[10px]">Data de Emissão</th>
-                      <th className="p-4 font-bold text-[10px]">Qtd Itens</th>
-                      <th className="p-4 font-bold text-[10px]">Total Geral</th>
-                      <th className="p-4 font-bold text-[10px]">Status</th>
-                      <th className="p-4 font-bold text-[10px] text-right">Ações</th>
+                      <th className="p-4 font-bold text-[11px]">Cód Ref</th>
+                      <th className="p-4 font-bold text-[11px]">Cliente</th>
+                      <th className="p-4 font-bold text-[11px]">Data de Emissão</th>
+                      <th className="p-4 font-bold text-[11px]">Qtd Itens</th>
+                      <th className="p-4 font-bold text-[11px]">Total Geral</th>
+                      <th className="p-4 font-bold text-[11px]">Status</th>
+                      <th className="p-4 font-bold text-[11px] text-right">Ações</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[var(--border-subtle)]">
@@ -959,7 +962,7 @@ export const QuotesView: React.FC = () => {
             <form id="quote-form" onSubmit={activeScreen === 'add' ? handleSaveAdd : handleSaveEdit} className="space-y-6 text-xs">
               <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
                 <div>
-                  <label className="block text-[10px] font-bold text-[var(--fg-muted)] uppercase tracking-wide mb-1.5">Cliente Destinatário *</label>
+                  <label className="block text-[11px] font-bold text-[var(--fg-muted)] uppercase tracking-wide mb-1.5">Cliente Destinatário *</label>
                   <select
                     required
                     value={clientId}
@@ -974,7 +977,7 @@ export const QuotesView: React.FC = () => {
                 </div>
 
                 <div>
-                  <label className="block text-[10px] font-bold text-[var(--fg-muted)] uppercase tracking-wide mb-1.5">Status Proposta *</label>
+                  <label className="block text-[11px] font-bold text-[var(--fg-muted)] uppercase tracking-wide mb-1.5">Status Proposta *</label>
                   <select
                     required
                     value={status}
@@ -997,7 +1000,7 @@ export const QuotesView: React.FC = () => {
 
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
                   <div className="sm:col-span-2">
-                    <label className="block text-[10px] font-bold text-[var(--fg-muted)] uppercase tracking-wide mb-1.5">Produto Artesanal</label>
+                    <label className="block text-[11px] font-bold text-[var(--fg-muted)] uppercase tracking-wide mb-1.5">Produto Artesanal</label>
                     <select
                       value={selectedProdId}
                       onChange={(e) => setSelectedProdId(e.target.value)}
@@ -1012,7 +1015,7 @@ export const QuotesView: React.FC = () => {
 
                   <div className="flex gap-2 items-end">
                     <div className="w-20">
-                      <label className="block text-[10px] font-bold text-[var(--fg-muted)] uppercase tracking-wide mb-1.5">Qtd</label>
+                      <label className="block text-[11px] font-bold text-[var(--fg-muted)] uppercase tracking-wide mb-1.5">Qtd</label>
                       <input
                         type="number"
                         min="1"
@@ -1070,7 +1073,7 @@ export const QuotesView: React.FC = () => {
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-[10px] font-bold text-[var(--fg-muted)] uppercase tracking-wide mb-1.5">Desconto Especial (R$)</label>
+                  <label className="block text-[11px] font-bold text-[var(--fg-muted)] uppercase tracking-wide mb-1.5">Desconto Especial (R$)</label>
                   <input
                     type="number"
                     min="0"
@@ -1083,7 +1086,7 @@ export const QuotesView: React.FC = () => {
                 </div>
 
                 <div>
-                  <label className="block text-[10px] font-bold text-[var(--fg-muted)] uppercase tracking-wide mb-1.5">Frete / Custo Logístico (R$)</label>
+                  <label className="block text-[11px] font-bold text-[var(--fg-muted)] uppercase tracking-wide mb-1.5">Frete / Custo Logístico (R$)</label>
                   <input
                     type="number"
                     min="0"
@@ -1116,7 +1119,7 @@ export const QuotesView: React.FC = () => {
                             <div key={i} className="py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs first:pt-0 last:pb-0">
                               <div className="min-w-0 flex-1">
                                 <span className="font-bold text-[var(--fg)] block truncate">{mat.name}</span>
-                                <span className="text-[10px] text-[var(--fg-muted)] font-mono">Unidade: {mat.unit}</span>
+                                <span className="text-[11px] text-[var(--fg-muted)] font-mono">Unidade: {mat.unit}</span>
                               </div>
                               <div className="sm:text-right flex items-center justify-between sm:justify-end gap-3 sm:gap-4 flex-wrap">
                                 <div className="text-[11px]">
@@ -1128,7 +1131,7 @@ export const QuotesView: React.FC = () => {
                                   <span className="font-semibold text-[var(--fg)] font-mono tabular-nums">{mat.available}</span>
                                 </div>
                                 <div className="text-[11px] bg-rose-500/12 px-2.5 py-1 rounded-md text-rose-700 dark:text-rose-300 font-bold border border-rose-500/25">
-                                  <span className="text-[9px] block leading-none font-medium font-sans">Falta</span>
+                                  <span className="text-[11px] block leading-none font-medium font-sans">Falta</span>
                                   <span className="leading-normal font-mono tabular-nums">{missingQty}</span>
                                 </div>
                               </div>
@@ -1150,7 +1153,7 @@ export const QuotesView: React.FC = () => {
 
               <div className="p-4 bg-[var(--surface-subtle)] rounded-2xl border border-[var(--border)] flex flex-col sm:flex-row justify-between sm:items-center gap-3">
                 <div className="space-y-0.5">
-                  <span className="text-[10px] font-bold text-[var(--fg-muted)] block uppercase tracking-wider">Total Calculado</span>
+                  <span className="text-[11px] font-bold text-[var(--fg-muted)] block uppercase tracking-wider">Total Calculado</span>
                   <p className="text-xs text-[var(--fg-secondary)] font-medium font-mono tabular-nums">
                     Subtotal: R$ {subtotal.toFixed(2)} | Desconto: - R$ {discount.toFixed(2)} | Frete: + R$ {shipping.toFixed(2)}
                   </p>
@@ -1202,7 +1205,7 @@ export const QuotesView: React.FC = () => {
             </div>
             <div>
               <h3 className="font-bold tracking-tight text-base text-[var(--fg)] leading-tight">Insumos Insuficientes</h3>
-              <span className="text-[10px] text-amber-700 dark:text-amber-300 font-semibold tracking-wider uppercase font-mono">
+              <span className="text-[11px] text-amber-700 dark:text-amber-300 font-semibold tracking-wider uppercase font-mono">
                 Bloqueio de Segurança — Estoque Inteligente
               </span>
             </div>
@@ -1214,7 +1217,7 @@ export const QuotesView: React.FC = () => {
             </p>
 
             <div className="bg-[var(--surface-subtle)] border border-[var(--border)] rounded-xl p-4 space-y-3">
-              <span className="text-[10px] text-[var(--fg-muted)] font-bold uppercase tracking-wider block font-mono">
+              <span className="text-[11px] text-[var(--fg-muted)] font-bold uppercase tracking-wider block font-mono">
                 Materiais Faltantes Calculados:
               </span>
 
@@ -1225,7 +1228,7 @@ export const QuotesView: React.FC = () => {
                     <div key={i} className="py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs first:pt-0 last:pb-0">
                       <div className="min-w-0 flex-1">
                         <span className="font-bold text-[var(--fg)] block truncate">{mat.name}</span>
-                        <span className="text-[10px] text-[var(--fg-muted)] font-mono">Unidade: {mat.unit}</span>
+                        <span className="text-[11px] text-[var(--fg-muted)] font-mono">Unidade: {mat.unit}</span>
                       </div>
                       <div className="sm:text-right flex items-center justify-between sm:justify-end gap-3 sm:gap-4 flex-wrap">
                         <div className="text-[11px]">
@@ -1237,7 +1240,7 @@ export const QuotesView: React.FC = () => {
                           <span className="font-semibold text-[var(--fg)] font-mono tabular-nums">{mat.available}</span>
                         </div>
                         <div className="text-[11px] bg-amber-500/12 px-2.5 py-1 rounded-md text-amber-800 dark:text-amber-300 font-bold border border-amber-500/25">
-                          <span className="text-[9px] block leading-none font-medium">Faltam</span>
+                          <span className="text-[11px] block leading-none font-medium">Faltam</span>
                           <span className="leading-normal font-mono tabular-nums">{missingQty}</span>
                         </div>
                       </div>

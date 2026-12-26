@@ -1,1 +1,8 @@
-"use strict";(()=>{var e={};e.id=8333,e.ids=[8333],e.modules={20399:e=>{e.exports=require("next/dist/compiled/next-server/app-page.runtime.prod.js")},30517:e=>{e.exports=require("next/dist/compiled/next-server/app-route.runtime.prod.js")},84770:e=>{e.exports=require("crypto")},92048:e=>{e.exports=require("fs")},55315:e=>{e.exports=require("path")},63290:(e,r,t)=>{t.r(r),t.d(r,{originalPathname:()=>g,patchFetch:()=>x,requestAsyncStorage:()=>d,routeModule:()=>u,serverHooks:()=>c,staticGenerationAsyncStorage:()=>l});var o={};t.r(o),t.d(o,{GET:()=>n});var s=t(49303),a=t(88716),i=t(60670),p=t(77776);async function n(e){let{user:r,tenantId:t,db:o,errorResponse:s}=(0,p.Ym)(e);return s?s:(0,p.Zd)(r,["ADMIN"])||Response.json(o.auditLogs.filter(e=>(0,p.IG)(e,t)))}let u=new s.AppRouteRouteModule({definition:{kind:a.x.APP_ROUTE,page:"/api/logs/route",pathname:"/api/logs",filename:"route",bundlePath:"app/api/logs/route"},resolvedPagePath:"C:\\Users\\aline\\Downloads\\remix-ateli\xea-sagrado-erp\\src\\app\\api\\logs\\route.ts",nextConfigOutput:"",userland:o}),{requestAsyncStorage:d,staticGenerationAsyncStorage:l,serverHooks:c}=u,g="/api/logs/route";function x(){return(0,i.patchFetch)({serverHooks:c,staticGenerationAsyncStorage:l})}}};var r=require("../../../webpack-runtime.js");r.C(e);var t=e=>r(r.s=e),o=r.X(0,[8948,6029],()=>t(63290));module.exports=o})();
+var R=require("../../../chunks/[turbopack]_runtime.js")("server/app/api/logs/route.js")
+R.c("server/chunks/[externals]__0dm6lb7f93m_v._.js")
+R.c("server/chunks/_17qc2gvulm9z6._.js")
+R.c("server/chunks/[root-of-the-server]__0_1r9dcz6349w._.js")
+R.c("server/chunks/[root-of-the-server]__0lr5m59zqs2ov._.js")
+R.c("server/chunks/_next-internal_server_app_api_logs_route_actions_mjs_1sdjrs3lwed29._.js")
+R.m(77917)
+module.exports=R.m(77917).exports

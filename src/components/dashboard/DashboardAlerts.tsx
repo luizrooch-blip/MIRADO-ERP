@@ -2,7 +2,7 @@ import React from 'react';
 import { AlertTriangle, Hammer, Package, FileText, ArrowRight, CheckCircle2 } from 'lucide-react';
 import { Order, InventoryItem, Quote, ProductionTask } from '../../types/erp';
 import { getTodayLocalIso, isDateOverdue } from '../../utils/date';
-import { Card } from '../ui';
+import { Card, LiveStatusDot } from '../ui';
 
 interface DashboardAlertsProps {
   onViewChange: (view: string, params?: Record<string, any>) => void;
@@ -160,21 +160,21 @@ export const DashboardAlerts: React.FC<DashboardAlertsProps> = ({
       title: 'Orçamentos Retendo Materiais',
       message: `${quotesWithReservations.length} orçamento(s) em aberto com reserva de estoque.`,
       priority: 'Baixa',
-      icon: <FileText className="text-[var(--primary)]" size={14} />,
-      accentText: 'text-[var(--primary)]',
+      icon: <FileText className="text-[var(--primary-ink)]" size={14} />,
+      accentText: 'text-[var(--primary-ink)]',
       actionText: 'Orçamentos',
       targetView: 'quotes',
     });
   }
 
   return (
-    <Card padding="lg" hoverable className="space-y-4 no-print">
-      <div className="flex items-center justify-between gap-2 border-b border-[var(--border-subtle)] pb-3">
+    <Card padding="md" hoverable className="space-y-3.5 no-print">
+      <div className="flex items-center justify-between gap-2 border-b border-[var(--border-subtle)] pb-2.5">
         <div>
-          <h3 className="font-bold text-base text-[var(--fg)]">
+          <h3 className="font-bold text-sm sm:text-[15px] tracking-[-0.015em] text-[var(--fg)]">
             Resumo Operacional & Alertas
           </h3>
-          <p className="text-xs text-[var(--fg-muted)]">
+          <p className="text-[11.5px] text-[var(--fg-muted)] mt-0.5">
             Pontos de atenção identificados automaticamente no ERP
           </p>
         </div>
@@ -193,9 +193,16 @@ export const DashboardAlerts: React.FC<DashboardAlertsProps> = ({
           {alertsList.map((alert) => (
             <div
               key={alert.id}
-              className="p-4 rounded-xl border border-[var(--border)] bg-[var(--surface-subtle)] flex flex-col justify-between gap-3 text-xs erp-card-hover"
+              className={`flashlight-card group p-4 rounded-xl border border-l-4 ${
+                alert.priority === 'Alta'
+                  ? 'border-l-rose-500'
+                  : alert.priority === 'Média'
+                  ? 'border-l-amber-500'
+                  : 'border-l-[var(--primary)]'
+              } border-[var(--border)] bg-[var(--surface-subtle)] flex flex-col justify-between gap-3 text-xs erp-card-hover`}
             >
-              <div className="space-y-1.5">
+              <div className="flashlight-border" />
+              <div className="space-y-1.5 relative z-10">
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2 min-w-0">
                     {alert.icon}
@@ -203,7 +210,8 @@ export const DashboardAlerts: React.FC<DashboardAlertsProps> = ({
                       {alert.title}
                     </span>
                   </div>
-                  <span className={`text-[11px] font-semibold shrink-0 ${alert.accentText}`}>
+                  <span className={`inline-flex items-center gap-1.5 text-[11px] font-semibold shrink-0 ${alert.accentText}`}>
+                    {alert.priority === 'Alta' && <LiveStatusDot tone="danger" size="sm" />}
                     {alert.priority}
                   </span>
                 </div>
@@ -215,10 +223,10 @@ export const DashboardAlerts: React.FC<DashboardAlertsProps> = ({
               <button
                 type="button"
                 onClick={() => onViewChange(alert.targetView, alert.targetParams)}
-                className="inline-flex items-center gap-1 min-h-[34px] text-xs font-semibold text-[var(--fg-secondary)] hover:text-[var(--primary)] transition-colors cursor-pointer self-start group"
+                className="relative z-10 inline-flex items-center gap-1 min-h-[34px] text-xs font-semibold text-[var(--fg-secondary)] hover:text-[var(--primary)] transition-colors cursor-pointer self-start group/btn"
               >
                 <span>{alert.actionText}</span>
-                <ArrowRight size={12} className="transition-transform group-hover:translate-x-0.5" />
+                <ArrowRight size={12} className="kinetic-arrow-shift" />
               </button>
             </div>
           ))}

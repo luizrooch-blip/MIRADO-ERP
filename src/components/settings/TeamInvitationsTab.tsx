@@ -6,6 +6,7 @@ import { Users, MailPlus, Trash2, Copy, Clock, CheckCircle2, RefreshCw } from 'l
 import { Button, Badge, Card, EmptyState } from '../ui';
 import { toast } from '../Toast';
 import { formatDateBR } from '../../utils/date';
+import { safeStorage } from '../../utils/storage';
 
 interface InvitationRecord {
   id: string;
@@ -42,13 +43,23 @@ export const TeamInvitationsTab: React.FC = () => {
   const [sending, setSending] = useState(false);
   const [lastInviteLink, setLastInviteLink] = useState<string | null>(null);
 
+  const getAuthHeaders = useCallback((): Record<string, string> => {
+    const token = safeStorage.getItem('as_jwt') || safeStorage.getItem('as_access_token');
+    return {
+      'Content-Type': 'application/json',
+      'x-tenant-id': currentTenant?.id || 'tenant_atelie_sagrado',
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    };
+  }, [currentTenant?.id]);
+
   const loadInvitations = useCallback(async () => {
     if (!currentTenant?.id) return;
     setLoading(true);
     try {
-      const res = await fetch(
-        `/api/invitations?tenantId=${encodeURIComponent(currentTenant.id)}`
-      );
+      const res = await fetch('/api/invitations', {
+        headers: getAuthHeaders(),
+        cache: 'no-store',
+      });
       const data = await res.json();
       if (res.ok) {
         setInvitations(data.invitations || []);
@@ -61,7 +72,7 @@ export const TeamInvitationsTab: React.FC = () => {
     } finally {
       setLoading(false);
     }
-  }, [currentTenant?.id]);
+  }, [currentTenant?.id, getAuthHeaders]);
 
   useEffect(() => {
     loadInvitations();
@@ -75,9 +86,8 @@ export const TeamInvitationsTab: React.FC = () => {
     try {
       const res = await fetch('/api/invitations', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: getAuthHeaders(),
         body: JSON.stringify({
-          tenantId: currentTenant.id,
           atelierId: inviteAtelierId || null,
           email: inviteEmail.trim(),
           role: inviteRole,
@@ -104,6 +114,7 @@ export const TeamInvitationsTab: React.FC = () => {
     try {
       const res = await fetch(`/api/invitations?id=${encodeURIComponent(id)}`, {
         method: 'DELETE',
+        headers: getAuthHeaders(),
       });
       if (!res.ok) {
         toast.error('Erro', 'Não foi possível revogar o convite.');

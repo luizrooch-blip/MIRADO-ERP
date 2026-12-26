@@ -1,0 +1,3 @@
+{
+  "/api/billing/simulate-status/route": "app/api/billing/simulate-status/route.js"
+}

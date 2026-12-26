@@ -11,7 +11,7 @@ import {
 import { useDb } from '../../context/DbContext';
 import { Order, Quote } from '../../types/erp';
 import { getTodayLocalIso, toDateIsoPrefix } from '../../utils/date';
-import { BrandMark, Button } from '../ui';
+import { BrandMark, Button, LiveStatusDot } from '../ui';
 
 interface DashboardHeaderProps {
   onQuickAction: (actionType: 'order' | 'client' | 'product' | 'quote') => void;
@@ -160,7 +160,7 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({
   return (
     <div className="space-y-4 no-print">
       <div
-        className="relative overflow-hidden rounded-[24px] border border-[var(--border)] bg-[var(--surface)] px-4 py-4 sm:px-7 sm:py-6 transition-colors shadow-[var(--shadow-card)]"
+        className="relative overflow-hidden rounded-[22px] border border-[var(--border)] bg-[var(--surface)] px-4 py-3.5 sm:px-6 sm:py-5 transition-colors shadow-[var(--shadow-card)]"
         style={
           bannerConfig.showBanner && bannerConfig.bgImage
             ? {
@@ -180,22 +180,23 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({
 
         {!bannerConfig.bgImage && (
           <div
-            className="pointer-events-none inset-0 architectural-grid opacity-55 [mask-image:linear-gradient(to_left,black,transparent_65%)] absolute"
             aria-hidden="true"
+            className="pointer-events-none absolute -top-20 -right-16 w-64 h-64 rounded-full bg-[var(--primary)]/6 blur-3xl"
           />
         )}
 
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 sm:gap-5 relative z-10">
-          <div className="space-y-2 min-w-0">
-            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] sm:text-xs text-[var(--fg-muted)]">
-              <span className="font-semibold text-[var(--primary)]">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3.5 sm:gap-4 relative z-10">
+          <div className="space-y-1.5 min-w-0">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-[var(--fg-muted)]">
+              <span className="font-semibold text-[var(--primary-ink)]">
                 {getGreeting()}
               </span>
               <span aria-hidden="true">·</span>
               <span>{capitalizedDate}</span>
               <span className="hidden min-[420px]:inline" aria-hidden="true">·</span>
-              <span className="tabular-nums font-mono text-[11px] text-[var(--fg-muted)]">
-                {inProductionCount} em produção / {deliveriesTodayCount} para hoje
+              <span className="inline-flex items-center gap-1.5 tabular-nums font-sans font-medium text-[11px] text-[var(--fg-muted)]">
+                {inProductionCount > 0 && <LiveStatusDot tone="success" size="sm" />}
+                <span>{inProductionCount} em produção / {deliveriesTodayCount} para hoje</span>
               </span>
             </div>
 
@@ -233,10 +234,10 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({
               ) : (
                 <div className="flex items-center gap-2 min-w-0">
                   <div className="min-w-0">
-                    <h1 className="text-xl sm:text-[28px] font-bold tracking-[-0.025em] text-[var(--fg)] leading-tight truncate">
+                    <h1 className="text-lg sm:text-[23px] font-bold tracking-[-0.025em] text-[var(--fg)] leading-tight truncate">
                       {firstName ? `Bem-vindo de volta, ${firstName}` : brandName}
                     </h1>
-                    <span className="text-[10px] font-bold uppercase tracking-[0.14em] text-[var(--fg-subtle)] block">
+                    <span className="text-[11px] font-semibold uppercase tracking-[0.11em] text-[var(--fg-subtle)] block">
                       {brandName} · {brandTagline}
                     </span>
                   </div>
@@ -306,6 +307,7 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({
                   <Button
                     variant="primary"
                     size="sm"
+                    beam
                     onClick={() => handleAction(bannerConfig.btn1Icon)}
                     leftIcon={<Plus size={14} />}
                     rightIcon={<ArrowUpRight size={13} className="opacity-75" />}

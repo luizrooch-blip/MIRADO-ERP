@@ -1,17 +1,32 @@
 import React from 'react';
 import { cn } from '../../lib/utils';
 import { AnimatedMetric } from './MotionPrimitives';
+import { CornerBrackets, StatusRibbon } from './EffectsLibrary';
 
 export interface CardProps extends React.HTMLAttributes<HTMLDivElement> {
   hoverable?: boolean;
   flashlight?: boolean;
+  corners?: boolean;
+  pattern?: 'none' | 'dots' | 'grid' | 'hatch' | 'hex' | 'circuit' | 'mesh';
+  ribbon?: string;
+  glow?: boolean;
   padding?: 'none' | 'sm' | 'md' | 'lg';
   tone?: 'default' | 'lavender' | 'lime' | 'sky' | 'obsidian' | 'amber' | 'rose' | 'glass';
 }
 
+const patternClasses: Record<NonNullable<CardProps['pattern']>, string> = {
+  none: '',
+  dots: 'pattern-dots',
+  grid: 'pattern-grid-onyx',
+  hatch: 'pattern-hatch',
+  hex: 'pattern-hex',
+  circuit: 'pattern-circuit',
+  mesh: 'pattern-mesh',
+};
+
 const paddingStyles = {
   none: '',
-  sm: 'p-3.5 sm:p-4',
+  sm: 'p-3.5',
   md: 'p-4 sm:p-5',
   lg: 'p-5 sm:p-6',
 };
@@ -31,6 +46,10 @@ export const Card = React.forwardRef<HTMLDivElement, CardProps>(({
   children,
   hoverable = false,
   flashlight = false,
+  corners = false,
+  pattern = 'none',
+  ribbon,
+  glow = false,
   padding = 'md',
   tone = 'default',
   className = '',
@@ -42,15 +61,33 @@ export const Card = React.forwardRef<HTMLDivElement, CardProps>(({
       className={cn(
         'rounded-[22px] border shadow-[var(--shadow-card)] relative transition-colors',
         cardToneStyles[tone],
-        flashlight && 'flashlight-card group',
-        hoverable && !flashlight && 'erp-card-hover',
+        (flashlight || corners || ribbon || pattern !== 'none' || glow) && 'group overflow-hidden',
+        flashlight && 'flashlight-card',
+        hoverable && 'erp-card-hover',
+        glow && 'hover:shadow-[var(--glow-primary-md)]',
         paddingStyles[padding],
         className
       )}
       {...props}
     >
+      {pattern !== 'none' && (
+        <div
+          aria-hidden="true"
+          className={cn('pointer-events-none absolute inset-0 opacity-60', patternClasses[pattern])}
+        />
+      )}
+      {glow && (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -top-16 -right-16 w-36 h-36 rounded-full bg-[var(--primary)]/10 blur-2xl opacity-0 group-hover:opacity-100 transition-opacity duration-500"
+        />
+      )}
       {flashlight && <div className="flashlight-border" />}
-      {children}
+      {corners && <CornerBrackets />}
+      {ribbon && <StatusRibbon label={ribbon} />}
+      <div className={pattern !== 'none' || glow ? 'relative z-10' : 'contents'}>
+        {children}
+      </div>
     </div>
   );
 });
@@ -72,7 +109,7 @@ export const CardTitle: React.FC<React.HTMLAttributes<HTMLHeadingElement>> = ({
   className = '',
   ...props
 }) => (
-  <h3 className={`text-sm sm:text-base font-bold tracking-tight flex items-center gap-2 ${className}`} {...props}>
+  <h3 className={`text-[15px] sm:text-base font-bold tracking-tight flex items-center gap-2 ${className}`} {...props}>
     {children}
   </h3>
 );
@@ -82,7 +119,7 @@ export const CardDescription: React.FC<React.HTMLAttributes<HTMLParagraphElement
   className = '',
   ...props
 }) => (
-  <p className={`text-xs text-[var(--fg-muted)] mt-0.5 ${className}`} {...props}>
+  <p className={`text-[13px] text-[var(--fg-muted)] mt-0.5 leading-relaxed ${className}`} {...props}>
     {children}
   </p>
 );
@@ -173,25 +210,26 @@ export const StatCard: React.FC<StatCardProps> = ({
     <div
       onClick={onClick}
       className={cn(
-        'rounded-[22px] border p-4 sm:p-5 shadow-[var(--shadow-card)] relative overflow-hidden flex flex-col justify-between transition-all duration-180',
+        'flashlight-card group rounded-[22px] border p-4 sm:p-5 shadow-[var(--shadow-card)] relative overflow-hidden flex flex-col justify-between transition-all duration-180',
         onClick ? 'cursor-pointer erp-card-hover' : '',
         statVariantStyles[variant] || statVariantStyles.default,
         className
       )}
     >
-      <div className="flex items-center justify-between gap-2 mb-3">
+      <div className="flashlight-border" />
+      <div className="flex items-center justify-between gap-2 mb-3 relative z-10">
         <p className={cn('text-xs font-semibold truncate', isObsidian ? 'text-[var(--bento-obsidian-muted)]' : 'opacity-75')}>
           {title}
         </p>
         {icon && (
-          <div className={cn('w-9 h-9 rounded-full flex items-center justify-center shrink-0', statIconStyles[variant] || statIconStyles.default)}>
+          <div className={cn('w-9 h-9 rounded-full flex items-center justify-center shrink-0 transition-transform duration-200 group-hover:scale-105', statIconStyles[variant] || statIconStyles.default)}>
             {icon}
           </div>
         )}
       </div>
 
       <div className="min-w-0">
-        <div className={cn('text-xl sm:text-2xl font-bold tracking-tight font-mono tabular-nums truncate', isObsidian ? 'text-white' : '')}>
+        <div className={cn('text-lg sm:text-[22px] font-bold tracking-[-0.025em] font-sans tabular-nums truncate', isObsidian ? 'text-white' : '')}>
           {renderedValue}
         </div>
         {effectiveSubtitle && (

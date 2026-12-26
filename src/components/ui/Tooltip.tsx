@@ -60,13 +60,19 @@ export const Tooltip: React.FC<TooltipProps> = ({
           role="tooltip"
           className={`
             absolute z-50 pointer-events-none whitespace-nowrap
-            px-2.5 py-1 bg-[var(--secondary)] text-[var(--secondary-foreground)] border border-[var(--border)] text-[11px] font-medium rounded-lg shadow-[var(--shadow-card)]
-            animate-fade-in transition-opacity duration-150
+            px-2.5 py-1.5 bg-[var(--secondary)] text-[var(--secondary-foreground)] border border-[var(--border-strong)] text-[11px] font-semibold rounded-lg shadow-[var(--shadow-elevated)]
+            tooltip-elastic
             ${positionClasses[position]}
             ${className}
           `}
         >
           {content}
+          {position === 'top' && (
+            <span aria-hidden="true" className="absolute top-full left-1/2 -translate-x-1/2 w-0 h-0 border-l-[5px] border-l-transparent border-r-[5px] border-r-transparent border-t-[5px] border-t-[var(--secondary)]" />
+          )}
+          {position === 'bottom' && (
+            <span aria-hidden="true" className="absolute bottom-full left-1/2 -translate-x-1/2 w-0 h-0 border-l-[5px] border-l-transparent border-r-[5px] border-r-transparent border-b-[5px] border-b-[var(--secondary)]" />
+          )}
         </div>
       )}
     </div>

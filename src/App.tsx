@@ -8,16 +8,22 @@ import { AppShell } from './components/layout/AppShell';
 import { ModernAuthView } from './components/auth/ModernAuthView';
 import { motion, AnimatePresence, MotionConfig } from 'motion/react';
 import { ToastContainer, toast } from './components/Toast';
+import { KineticLoader, MorphingBlob, KpiGridSkeleton, TableSkeleton } from './components/ui';
 
 import { useAuth } from './hooks/useAuth';
 import { useSubscription } from './hooks/useSubscription';
 
 const ViewFallback = () => (
-  <div className="flex min-h-[45vh] items-center justify-center py-16">
-    <div className="flex flex-col items-center gap-3">
-      <div className="h-8 w-8 animate-spin rounded-full border-[3px] border-[var(--primary)] border-t-transparent" />
-      <p className="text-xs font-medium text-[var(--fg-muted)]">Carregando módulo...</p>
+  <div className="space-y-5 py-2 animate-fade-in">
+    <div className="flex items-center justify-between border-b border-[var(--border)] pb-3.5">
+      <div className="space-y-2">
+        <div className="h-6 w-48 rounded-lg skeleton-shimmer bg-[var(--surface-hover)]" />
+        <div className="h-3 w-72 rounded skeleton-shimmer bg-[var(--surface-subtle)]" />
+      </div>
+      <div className="h-9 w-28 rounded-full skeleton-shimmer bg-[var(--surface-hover)]" />
     </div>
+    <KpiGridSkeleton count={4} />
+    <TableSkeleton rows={5} cols={5} />
   </div>
 );
 
@@ -150,10 +156,13 @@ export const AppContent: React.FC = () => {
   if (authLoading) {
     const brandName = settings?.nomeFantasia || settings?.companyName || 'Ateliê Sagrado';
     return (
-      <div className="flex min-h-screen items-center justify-center bg-[var(--bg-canvas)] text-[var(--fg)]">
-        <div className="flex flex-col items-center gap-3">
-          <div className="h-10 w-10 animate-spin rounded-full border-4 border-[var(--primary)] border-t-transparent" />
-          <p className="text-sm font-medium text-[var(--fg-muted)]">Carregando {brandName}...</p>
+      <div className="relative overflow-hidden flex min-h-screen items-center justify-center bg-[var(--bg-canvas)] text-[var(--fg)]">
+        <MorphingBlob tone="primary" className="w-80 h-80 -top-16 -left-16" />
+        <MorphingBlob tone="accent" className="w-72 h-72 -bottom-16 -right-16" />
+        <div className="relative z-10 flex flex-col items-center gap-4">
+          <KineticLoader variant="radar" size={52} />
+          <p className="text-sm font-semibold tracking-tight text-[var(--fg)]">Carregando {brandName}...</p>
+          <KineticLoader variant="dots" size={28} />
         </div>
       </div>
     );

@@ -62,3 +62,24 @@ export const TableSkeleton: React.FC<{ rows?: number; cols?: number }> = ({
     </div>
   );
 };
+
+export const KpiGridSkeleton: React.FC<{ count?: number }> = ({ count = 4 }) => (
+  <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3.5 sm:gap-4">
+    {Array.from({ length: count }).map((_, idx) => (
+      <div
+        key={idx}
+        className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5 space-y-3 min-h-[140px]"
+      >
+        <div className="flex items-center justify-between">
+          <div className="w-9 h-9 rounded-xl skeleton-shimmer bg-[var(--surface-hover)]" />
+          <div className="w-7 h-7 rounded-full skeleton-shimmer bg-[var(--surface-subtle)]" />
+        </div>
+        <div className="space-y-2 pt-2">
+          <div className="h-3 w-24 rounded skeleton-shimmer bg-[var(--surface-subtle)]" />
+          <div className="h-6 w-32 rounded skeleton-shimmer bg-[var(--surface-hover)]" />
+          <div className="h-2.5 w-20 rounded skeleton-shimmer bg-[var(--surface-subtle)]" />
+        </div>
+      </div>
+    ))}
+  </div>
+);

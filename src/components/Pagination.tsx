@@ -58,21 +58,21 @@ export const Pagination: React.FC<PaginationProps> = ({
   };
 
   return (
-    <div className="flex flex-col sm:flex-row items-center justify-between gap-3 py-3 px-3.5 sm:px-4 bg-[var(--surface)] border border-[var(--border)] rounded-2xl shadow-[var(--shadow-card)] text-xs font-medium text-[var(--fg-muted)] select-none transition-all">
-      <div className="flex flex-wrap items-center justify-between sm:justify-start w-full sm:w-auto gap-2 sm:gap-3">
-        <span className="text-[var(--fg-muted)] text-[11px] sm:text-xs font-mono tabular-nums">
+    <div className="flex flex-col sm:flex-row items-center justify-between gap-2.5 py-2.5 px-3 sm:px-3.5 bg-[var(--surface)] border border-[var(--border)] rounded-2xl shadow-[var(--shadow-card)] text-[11.5px] font-medium text-[var(--fg-muted)] select-none transition-all">
+      <div className="flex flex-wrap items-center justify-between sm:justify-start w-full sm:w-auto gap-2 sm:gap-2.5">
+        <span className="text-[var(--fg-muted)] text-[11px] font-sans tabular-nums whitespace-nowrap">
           <strong className="font-bold text-[var(--fg)]">{startItem}–{endItem}</strong> de{' '}
           <strong className="font-bold text-[var(--fg)]">{totalItems}</strong>{' '}
-          <span className="font-sans">{totalItems === 1 ? labelSingular : labelPlural}</span>
+          <span>{totalItems === 1 ? labelSingular : labelPlural}</span>
         </span>
 
         {onItemsPerPageChange && (
-          <div className="flex items-center gap-1.5 sm:pl-3 sm:border-l border-[var(--border)]">
+          <div className="flex items-center gap-1.5 sm:pl-2.5 sm:border-l border-[var(--border)]">
             <span className="text-[11px] text-[var(--fg-subtle)] hidden sm:inline">Exibir:</span>
             <select
               value={itemsPerPage}
               onChange={(e) => onItemsPerPageChange(Number(e.target.value))}
-              className="bg-[var(--input-bg)] border border-[var(--input-border)] text-[var(--fg)] rounded-lg text-[11px] sm:text-xs font-bold py-1.5 sm:py-1 px-2 focus:outline-none focus:ring-1 focus:ring-[var(--ring)] cursor-pointer"
+              className="bg-[var(--input-bg)] border border-[var(--input-border)] text-[var(--fg)] rounded-lg text-[11px] font-semibold py-1 px-2 focus:outline-none focus:ring-1 focus:ring-[var(--ring)] cursor-pointer"
             >
               {itemsPerPageOptions.map((opt) => (
                 <option key={opt} value={opt}>
@@ -89,22 +89,22 @@ export const Pagination: React.FC<PaginationProps> = ({
           type="button"
           onClick={() => onPageChange(1)}
           disabled={safeCurrentPage === 1}
-          className="w-9 h-9 sm:w-7 sm:h-7 flex items-center justify-center rounded-lg border border-[var(--border)] hover:bg-[var(--surface-hover)] disabled:opacity-30 disabled:hover:bg-transparent text-[var(--fg-secondary)] cursor-pointer disabled:cursor-not-allowed transition-all active:scale-95"
+          className="w-8 h-8 sm:w-7 sm:h-7 flex items-center justify-center rounded-lg border border-[var(--border)] hover:bg-[var(--surface-hover)] disabled:opacity-30 disabled:hover:bg-transparent text-[var(--fg-secondary)] cursor-pointer disabled:cursor-not-allowed transition-all active:scale-95"
           title="Primeira Página"
           aria-label="Primeira página"
         >
-          <ChevronsLeft size={15} />
+          <ChevronsLeft size={14} />
         </button>
 
         <button
           type="button"
           onClick={() => onPageChange(safeCurrentPage - 1)}
           disabled={safeCurrentPage === 1}
-          className="w-9 h-9 sm:w-7 sm:h-7 flex items-center justify-center rounded-lg border border-[var(--border)] hover:bg-[var(--surface-hover)] disabled:opacity-30 disabled:hover:bg-transparent text-[var(--fg-secondary)] cursor-pointer disabled:cursor-not-allowed transition-all mr-0.5 active:scale-95"
+          className="w-8 h-8 sm:w-7 sm:h-7 flex items-center justify-center rounded-lg border border-[var(--border)] hover:bg-[var(--surface-hover)] disabled:opacity-30 disabled:hover:bg-transparent text-[var(--fg-secondary)] cursor-pointer disabled:cursor-not-allowed transition-all active:scale-95"
           title="Página Anterior"
           aria-label="Página anterior"
         >
-          <ChevronLeft size={15} />
+          <ChevronLeft size={14} />
         </button>
 
         <div className="flex items-center gap-1">
@@ -123,9 +123,9 @@ export const Pagination: React.FC<PaginationProps> = ({
                 key={pageNum}
                 type="button"
                 onClick={() => onPageChange(pageNum)}
-                className={`min-w-[36px] h-[36px] sm:min-w-[30px] sm:h-[30px] px-2 rounded-lg text-xs font-bold font-mono tabular-nums transition-all cursor-pointer active:scale-95 ${
+                className={`min-w-[30px] h-[30px] sm:min-w-[28px] sm:h-[28px] px-2 rounded-lg text-[11.5px] font-bold font-sans tabular-nums transition-all cursor-pointer active:scale-95 ${
                   isActive
-                    ? 'bg-[var(--primary)] text-[var(--primary-foreground)] shadow-xs'
+                    ? 'bg-[var(--secondary)] text-[var(--secondary-foreground)] shadow-[var(--shadow-xs)]'
                     : 'border border-[var(--border)] text-[var(--fg-secondary)] hover:bg-[var(--surface-hover)]'
                 }`}
               >
@@ -139,22 +139,22 @@ export const Pagination: React.FC<PaginationProps> = ({
           type="button"
           onClick={() => onPageChange(safeCurrentPage + 1)}
           disabled={safeCurrentPage === validTotalPages}
-          className="w-9 h-9 sm:w-7 sm:h-7 flex items-center justify-center rounded-lg border border-[var(--border)] hover:bg-[var(--surface-hover)] disabled:opacity-30 disabled:hover:bg-transparent text-[var(--fg-secondary)] cursor-pointer disabled:cursor-not-allowed transition-all ml-0.5 active:scale-95"
+          className="w-8 h-8 sm:w-7 sm:h-7 flex items-center justify-center rounded-lg border border-[var(--border)] hover:bg-[var(--surface-hover)] disabled:opacity-30 disabled:hover:bg-transparent text-[var(--fg-secondary)] cursor-pointer disabled:cursor-not-allowed transition-all active:scale-95"
           title="Próxima Página"
           aria-label="Próxima página"
         >
-          <ChevronRight size={15} />
+          <ChevronRight size={14} />
         </button>
 
         <button
           type="button"
           onClick={() => onPageChange(validTotalPages)}
           disabled={safeCurrentPage === validTotalPages}
-          className="w-9 h-9 sm:w-7 sm:h-7 flex items-center justify-center rounded-lg border border-[var(--border)] hover:bg-[var(--surface-hover)] disabled:opacity-30 disabled:hover:bg-transparent text-[var(--fg-secondary)] cursor-pointer disabled:cursor-not-allowed transition-all active:scale-95"
+          className="w-8 h-8 sm:w-7 sm:h-7 flex items-center justify-center rounded-lg border border-[var(--border)] hover:bg-[var(--surface-hover)] disabled:opacity-30 disabled:hover:bg-transparent text-[var(--fg-secondary)] cursor-pointer disabled:cursor-not-allowed transition-all active:scale-95"
           title="Última Página"
           aria-label="Última página"
         >
-          <ChevronsRight size={15} />
+          <ChevronsRight size={14} />
         </button>
       </div>
     </div>

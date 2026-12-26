@@ -1,9 +1,9 @@
-import { authenticateRequest, checkRole, decryptField, encryptField, matchesTenant, saveDb, writeAuditLog } from '../../../lib/server/erp-backend';
+import { authenticateRequest, checkPermission, decryptField, encryptField, matchesTenant, saveDb, writeAuditLog } from '../../../lib/server/erp-backend';
 
 export async function GET(request: Request) {
   const { user, tenantId, db, errorResponse } = authenticateRequest(request);
   if (errorResponse) return errorResponse;
-  const roleError = checkRole(user, ['VENDEDOR', 'ADMIN']);
+  const roleError = checkPermission(user, 'clients', 'view', ['VENDEDOR', 'ADMIN']);
   if (roleError) return roleError;
 
   const { searchParams } = new URL(request.url);
@@ -51,7 +51,7 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   const { user, tenantId, db, errorResponse } = authenticateRequest(request);
   if (errorResponse) return errorResponse;
-  const roleError = checkRole(user, ['VENDEDOR', 'ADMIN']);
+  const roleError = checkPermission(user, 'clients', 'create', ['VENDEDOR', 'ADMIN']);
   if (roleError) return roleError;
 
   const body = await request.json().catch(() => ({}));
@@ -84,7 +84,7 @@ export async function POST(request: Request) {
 
   db.clients.push(newClient);
   saveDb(db);
-  writeAuditLog(db, user.email, 'Cliente cadastrado', `Adicionado cliente ${name} na unidade ${tenantId}`);
+  writeAuditLog(db, user.email, 'Cliente cadastrado', `Adicionado cliente ${name} na unidade ${tenantId}`, tenantId);
 
   return Response.json({ ...newClient, cpf: cpf || '', cnpj: cnpj || '', phone: phone || '' }, { status: 201 });
 }

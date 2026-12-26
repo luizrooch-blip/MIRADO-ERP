@@ -1,1 +1,8 @@
-"use strict";(()=>{var e={};e.id=2,e.ids=[2],e.modules={20399:e=>{e.exports=require("next/dist/compiled/next-server/app-page.runtime.prod.js")},30517:e=>{e.exports=require("next/dist/compiled/next-server/app-route.runtime.prod.js")},84770:e=>{e.exports=require("crypto")},92048:e=>{e.exports=require("fs")},55315:e=>{e.exports=require("path")},43142:(e,r,t)=>{t.r(r),t.d(r,{originalPathname:()=>x,patchFetch:()=>m,requestAsyncStorage:()=>d,routeModule:()=>u,serverHooks:()=>l,staticGenerationAsyncStorage:()=>c});var o={};t.r(o),t.d(o,{GET:()=>s});var i=t(49303),p=t(88716),a=t(60670),n=t(77776);async function s(e){let{tenantId:r,db:t,errorResponse:o}=(0,n.Ym)(e);return o||Response.json(t.productionTasks.filter(e=>(0,n.IG)(e,r)))}let u=new i.AppRouteRouteModule({definition:{kind:p.x.APP_ROUTE,page:"/api/production/route",pathname:"/api/production",filename:"route",bundlePath:"app/api/production/route"},resolvedPagePath:"C:\\Users\\aline\\Downloads\\remix-ateli\xea-sagrado-erp\\src\\app\\api\\production\\route.ts",nextConfigOutput:"",userland:o}),{requestAsyncStorage:d,staticGenerationAsyncStorage:c,serverHooks:l}=u,x="/api/production/route";function m(){return(0,a.patchFetch)({serverHooks:l,staticGenerationAsyncStorage:c})}}};var r=require("../../../webpack-runtime.js");r.C(e);var t=e=>r(r.s=e),o=r.X(0,[8948,6029],()=>t(43142));module.exports=o})();
+var R=require("../../../chunks/[turbopack]_runtime.js")("server/app/api/production/route.js")
+R.c("server/chunks/[externals]__0dm6lb7f93m_v._.js")
+R.c("server/chunks/_0b2u6gxwv6_5q._.js")
+R.c("server/chunks/[root-of-the-server]__0_1r9dcz6349w._.js")
+R.c("server/chunks/[root-of-the-server]__0lr5m59zqs2ov._.js")
+R.c("server/chunks/_next-internal_server_app_api_production_route_actions_mjs_0uxygpgiti6se._.js")
+R.m(56199)
+module.exports=R.m(56199).exports

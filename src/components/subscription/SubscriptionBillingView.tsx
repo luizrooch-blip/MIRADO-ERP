@@ -212,7 +212,7 @@ export const SubscriptionBillingView: React.FC<SubscriptionBillingViewProps> = (
   return (
     <div className="space-y-6 pb-12 font-sans select-none">
       {/* Top Header & Tab Navigation Bar */}
-      <MotionReveal>
+      <MotionReveal blur>
         <Card padding="md" className="space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
@@ -709,7 +709,7 @@ export const SubscriptionBillingView: React.FC<SubscriptionBillingViewProps> = (
                     </div>
                     <div className="flex items-center justify-between pt-2 border-t border-[var(--border-subtle)]">
                       <div>
-                        <span className="text-[10px] text-[var(--fg-subtle)] block font-mono">
+                        <span className="text-[11px] text-[var(--fg-subtle)] block font-mono">
                           {formatDateBR(inv.date)}
                         </span>
                         <span className="font-mono font-bold text-sm text-[var(--fg)] tabular-nums">
@@ -729,7 +729,7 @@ export const SubscriptionBillingView: React.FC<SubscriptionBillingViewProps> = (
             <div className="hidden md:block overflow-x-auto rounded-2xl border border-[var(--border)]">
               <table className="w-full text-left border-collapse text-xs">
                 <thead>
-                  <tr className="bg-[var(--table-header)] border-b border-[var(--border)] text-[var(--fg-muted)] font-bold uppercase tracking-wider text-[10px]">
+                  <tr className="bg-[var(--table-header)] border-b border-[var(--border)] text-[var(--fg-muted)] font-bold uppercase tracking-wider text-[11px]">
                     <th className="py-3 px-4">Fatura / Recibo</th>
                     <th className="py-3 px-4">Data</th>
                     <th className="py-3 px-4">Plano & Ciclo</th>
@@ -904,23 +904,23 @@ export const SubscriptionBillingView: React.FC<SubscriptionBillingViewProps> = (
             <div className="space-y-4 text-xs">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3.5 bg-[var(--surface-subtle)] rounded-2xl border border-[var(--border)]">
                 <div>
-                  <span className="text-[10px] text-[var(--fg-subtle)] uppercase font-bold">Número da Fatura:</span>
+                  <span className="text-[11px] text-[var(--fg-subtle)] uppercase font-bold">Número da Fatura:</span>
                   <p className="font-mono font-bold text-[var(--fg)] mt-0.5">{selectedInvoice.number}</p>
                 </div>
                 <div>
-                  <span className="text-[10px] text-[var(--fg-subtle)] uppercase font-bold">Data de Emissão:</span>
+                  <span className="text-[11px] text-[var(--fg-subtle)] uppercase font-bold">Data de Emissão:</span>
                   <p className="font-mono font-medium text-[var(--fg-secondary)] mt-0.5">
                     {formatDateBR(selectedInvoice.date)}
                   </p>
                 </div>
                 <div>
-                  <span className="text-[10px] text-[var(--fg-subtle)] uppercase font-bold">
+                  <span className="text-[11px] text-[var(--fg-subtle)] uppercase font-bold">
                     Status do Pagamento:
                   </span>
                   <p className="text-emerald-600 dark:text-emerald-400 font-bold mt-0.5">Confirmado / Pago</p>
                 </div>
                 <div>
-                  <span className="text-[10px] text-[var(--fg-subtle)] uppercase font-bold">Valor Total:</span>
+                  <span className="text-[11px] text-[var(--fg-subtle)] uppercase font-bold">Valor Total:</span>
                   <p className="font-mono font-bold text-[var(--fg)] text-sm tabular-nums mt-0.5">
                     R$ {selectedInvoice.amount.toFixed(2).replace('.', ',')}
                   </p>
@@ -928,7 +928,7 @@ export const SubscriptionBillingView: React.FC<SubscriptionBillingViewProps> = (
               </div>
 
               <div className="p-3.5 bg-[var(--surface-subtle)] rounded-2xl border border-[var(--border)] space-y-1">
-                <span className="text-[10px] text-[var(--fg-subtle)] uppercase font-bold">
+                <span className="text-[11px] text-[var(--fg-subtle)] uppercase font-bold">
                   Discriminação do Serviço:
                 </span>
                 <p className="text-[var(--fg)] font-medium">

@@ -537,6 +537,7 @@ export const PricingView: React.FC<PricingViewProps> = ({ onNavigate }) => {
             type="button"
             variant="primary"
             size="sm"
+            beam
             onClick={handleApplyToProduct}
             disabled={selectedInsumos.length === 0}
             leftIcon={<Check size={14} />}
@@ -547,7 +548,7 @@ export const PricingView: React.FC<PricingViewProps> = ({ onNavigate }) => {
       />
 
       {/* 2. 4-CARD KPI STRIP */}
-      <MotionReveal>
+      <MotionReveal blur>
         <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
           <VaultKpiSparkCard
             id="pricing-base"
@@ -674,7 +675,7 @@ export const PricingView: React.FC<PricingViewProps> = ({ onNavigate }) => {
 
               {insightTab === 'channels' ? (
                 <div className="border border-[var(--border)] rounded-xl overflow-hidden divide-y divide-[var(--border-subtle)]">
-                  <div className="hidden sm:grid grid-cols-12 px-3 py-2 bg-[var(--table-header)] text-[10px] font-semibold uppercase tracking-wider text-[var(--fg-muted)]">
+                  <div className="hidden sm:grid grid-cols-12 px-3 py-2 bg-[var(--table-header)] text-[11px] font-semibold uppercase tracking-wider text-[var(--fg-muted)]">
                     <span className="col-span-4">Canal</span>
                     <span className="col-span-2 text-center">Taxa</span>
                     <span className="col-span-3 text-right">Preço</span>

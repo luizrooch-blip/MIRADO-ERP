@@ -18,7 +18,7 @@ import { Order, OrderStatus, ProductionTask } from '../../types/erp';
 import { useDb } from '../../context/DbContext';
 import { formatDateBR, getTodayLocalIso, addDaysLocal, toDateIsoPrefix } from '../../utils/date';
 import { toast } from '../Toast';
-import { AnimatedMetric, Button, Card } from '../ui';
+import { AnimatedMetric, Button, Card, LiveStatusDot } from '../ui';
 
 interface DashboardProductionProps {
   onViewChange: (view: string) => void;
@@ -264,13 +264,13 @@ export const DashboardProduction: React.FC<DashboardProductionProps> = ({
 
   return (
     <div className="space-y-5 sm:space-y-6 select-none">
-      <Card padding="lg" hoverable className="space-y-5">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <Card padding="md" hoverable flashlight className="space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
           <div>
-            <h3 className="font-bold text-base text-[var(--fg)]">
+            <h3 className="font-bold text-sm sm:text-[15px] tracking-[-0.015em] text-[var(--fg)]">
               Estatísticas de Produção
             </h3>
-            <p className="text-xs text-[var(--fg-muted)]">
+            <p className="text-[11.5px] text-[var(--fg-muted)] mt-0.5">
               Progresso consolidado das 7 etapas do chão de fábrica
             </p>
           </div>
@@ -318,7 +318,7 @@ export const DashboardProduction: React.FC<DashboardProductionProps> = ({
             <div className="flex items-baseline gap-2.5">
               <AnimatedMetric
                 value={totalOrdersCount}
-                className="text-2xl sm:text-3xl font-bold font-mono tabular-nums text-[var(--fg)]"
+                className="text-xl sm:text-2xl font-bold font-sans tabular-nums tracking-[-0.03em] text-[var(--fg)]"
               />
               <span className="text-xs font-medium text-[var(--fg-muted)]">
                 pedidos no fluxo ({inProgressTotal} ativos)
@@ -350,7 +350,13 @@ export const DashboardProduction: React.FC<DashboardProductionProps> = ({
               let barClass = 'bg-[var(--border-subtle)]';
               if (idx < doneTicks) barClass = 'bg-emerald-500';
               else if (idx < doneTicks + prodTicks) barClass = 'bg-[var(--primary)]';
-              return <div key={idx} className={`rounded-[2px] sm:rounded-sm transition-colors ${barClass}`} />;
+              return (
+                <div
+                  key={idx}
+                  className={`rounded-[2px] sm:rounded-sm transition-colors kinetic-grow-bar ${barClass}`}
+                  style={{ animationDelay: `${idx * 18}ms` }}
+                />
+              );
             })}
           </div>
 
@@ -358,7 +364,7 @@ export const DashboardProduction: React.FC<DashboardProductionProps> = ({
             <div className="p-3.5 rounded-xl bg-[var(--surface-subtle)] border border-[var(--border)] space-y-2">
               <div className="flex items-center justify-between text-xs">
                 <span className="font-semibold text-[var(--fg-secondary)] flex items-center gap-1.5">
-                  <Hammer size={13} className="text-[var(--primary)]" />
+                  <LiveStatusDot tone="primary" size="sm" />
                   Em Montagem & Acabamento
                 </span>
                 <span className="font-mono tabular-nums font-bold text-[var(--fg)]">
@@ -394,7 +400,7 @@ export const DashboardProduction: React.FC<DashboardProductionProps> = ({
         </div>
       </Card>
 
-      <Card padding="lg" hoverable className="space-y-4">
+      <Card padding="md" hoverable flashlight className="space-y-3.5">
         {subView === 'timeline' ? (
           <div className="space-y-4">
             <div className="flex items-center justify-between">
@@ -451,7 +457,7 @@ export const DashboardProduction: React.FC<DashboardProductionProps> = ({
                           </div>
 
                           <div className="flex items-center gap-2 shrink-0">
-                            <div className="w-7 h-7 rounded-full bg-[var(--primary-soft)] text-[var(--primary)] border border-[var(--primary-soft-border)] text-[10px] font-bold flex items-center justify-center">
+                            <div className="w-7 h-7 rounded-full bg-[var(--primary-soft)] text-[var(--primary)] border border-[var(--primary-soft-border)] text-[11px] font-bold flex items-center justify-center">
                               {(order.responsible || order.clientName || 'AT')
                                 .substring(0, 2)
                                 .toUpperCase()}
@@ -528,7 +534,7 @@ export const DashboardProduction: React.FC<DashboardProductionProps> = ({
                               </div>
 
                               <div className="flex items-center gap-2 shrink-0">
-                                <div className="w-8 h-8 rounded-full bg-[var(--primary-soft)] text-[var(--primary)] border border-[var(--primary-soft-border)] text-[10px] font-bold flex items-center justify-center">
+                                <div className="w-8 h-8 rounded-full bg-[var(--primary-soft)] text-[var(--primary)] border border-[var(--primary-soft-border)] text-[11px] font-bold flex items-center justify-center">
                                   {(order.responsible || order.clientName || 'AT')
                                     .substring(0, 2)
                                     .toUpperCase()}

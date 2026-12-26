@@ -1,0 +1,3 @@
+{
+  "/api/billing/renew/route": "app/api/billing/renew/route.js"
+}

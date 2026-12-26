@@ -1,6 +1,6 @@
 import {
   authenticateRequest,
-  checkRole,
+  checkPermission,
   computeTenantInventoryAvailability,
   matchesTenant,
   nextOrderNumber,
@@ -13,15 +13,17 @@ import { getCurrentMonthLocalIso, getTodayLocalIso } from '../../../utils/date';
 import { roundCurrency } from '../../../utils/finance';
 
 export async function GET(request: Request) {
-  const { tenantId, db, errorResponse } = authenticateRequest(request);
+  const { user, tenantId, db, errorResponse } = authenticateRequest(request);
   if (errorResponse) return errorResponse;
+  const permError = checkPermission(user, 'orders', 'view', ['ADMIN', 'VENDEDOR', 'PRODUÇÃO', 'ESTOQUISTA']);
+  if (permError) return permError;
   return Response.json(db.orders.filter((o) => matchesTenant(o, tenantId)));
 }
 
 export async function POST(request: Request) {
   const { user, tenantId, db, errorResponse } = authenticateRequest(request);
   if (errorResponse) return errorResponse;
-  const roleError = checkRole(user, ['VENDEDOR', 'ADMIN']);
+  const roleError = checkPermission(user, 'orders', 'create', ['VENDEDOR', 'ADMIN']);
   if (roleError) return roleError;
 
   const orgSub = db.subscriptions.find((s) => s.organizationId === tenantId);

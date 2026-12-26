@@ -65,7 +65,7 @@ export const Modal: React.FC<ModalProps> = ({
   return (
     <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 overflow-y-auto">
       <div
-        className="fixed inset-0 bg-[var(--overlay)] backdrop-blur-sm transition-opacity duration-200"
+        className="fixed inset-0 bg-[var(--overlay)] backdrop-blur-sm animate-fade-in"
         onClick={onClose}
       />
 
@@ -75,7 +75,7 @@ export const Modal: React.FC<ModalProps> = ({
         className={`
           relative w-full ${sizeClasses[size]} bg-[var(--surface)] text-[var(--fg)] rounded-t-3xl sm:rounded-3xl shadow-[var(--shadow-elevated)]
           border border-[var(--border)] overflow-hidden flex flex-col max-h-[92dvh] sm:max-h-[90vh] z-10
-          animate-slide-in-up pb-safe ${className}
+          animate-modal-enter pb-safe ${className}
         `}
       >
         <div className="pt-2.5 pb-0.5 flex justify-center sm:hidden shrink-0">

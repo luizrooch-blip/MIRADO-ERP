@@ -1,0 +1,3 @@
+{
+  "/api/billing/downgrade/route": "app/api/billing/downgrade/route.js"
+}

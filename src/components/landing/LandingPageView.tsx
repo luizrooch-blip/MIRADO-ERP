@@ -7,22 +7,21 @@ import {
   Check,
   ChevronDown,
   Compass,
-  DollarSign,
   FileText,
   Hammer,
   Layers,
-  LayoutDashboard,
   Menu,
   Package,
   Plus,
   Search,
   ShieldCheck,
-  ShoppingCart,
+  Sparkles,
   TrendingUp,
   Users,
   Wand2,
   X,
 } from 'lucide-react';
+import { LiveStatusDot, TiltCard3D } from '../ui/EffectsLibrary';
 
 export interface LandingPageViewProps {
   onLogin: () => void;
@@ -130,8 +129,8 @@ const FAQ_ITEMS = [
     a: 'Sim. Ao emitir uma proposta, o sistema separa o saldo reservado do físico disponível, evitando prometer peças sem material na bancada. Quando o cliente aprova, o orçamento vira pedido sem redigitar nada.',
   },
   {
-    q: 'O Studio Virtual 3D está incluído na assinatura?',
-    a: 'Sim. O configurador 3D utiliza os materiais reais ativos no seu estoque para que seus clientes visualizem e solicitem orçamentos de terços personalizados.',
+    q: 'O Studio Virtual está incluído na assinatura?',
+    a: 'Sim. O configurador utiliza os materiais reais ativos no seu estoque para que seus clientes visualizem e solicitem orçamentos de terços personalizados.',
   },
   {
     q: 'Existe limite de produtos, clientes ou pedidos no plano?',
@@ -259,23 +258,21 @@ export const LandingPageView: React.FC<LandingPageViewProps> = ({
   const navLinks = [
     { href: '#recursos', label: 'Recursos' },
     { href: '#simulador', label: 'Simulador' },
-    { href: '#studio', label: 'Studio 3D' },
+    { href: '#studio', label: 'Studio Virtual' },
     { href: '#plano', label: 'Plano' },
     { href: '#faq', label: 'FAQ' },
   ];
 
   return (
-    <div className="min-h-screen bg-[#F4F5F8] text-[#111318] font-sans antialiased">
-      <header className="sticky top-0 z-40 h-16 bg-white/90 backdrop-blur-md border-b border-[#111318]/[0.07]">
+    <div className="min-h-screen bg-[#F5F7FC] text-[#111522] font-sans antialiased overflow-x-clip">
+      {/* Minimal Glass Sticky Navbar — Nexora style */}
+      <header className="sticky top-0 z-40 h-15 bg-white/82 backdrop-blur-xl border-b border-[#111522]/[0.06]">
         <div className="max-w-7xl mx-auto h-full px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-4">
-          <a
-            href="#topo"
-            className="flex items-center gap-2.5 shrink-0 whitespace-nowrap"
-          >
-            <span className="w-8 h-8 rounded-xl bg-[#2D5BE3] text-white flex items-center justify-center shrink-0">
-              <Compass size={17} />
+          <a href="#topo" className="flex items-center gap-2.5 shrink-0 whitespace-nowrap">
+            <span className="w-8 h-8 rounded-xl bg-[#2D5BE3] text-white flex items-center justify-center shadow-[0_6px_16px_-6px_rgba(45,91,227,0.6)]">
+              <Compass size={16} />
             </span>
-            <span className="text-[15px] font-bold tracking-[-0.02em] text-[#111318] whitespace-nowrap">
+            <span className="text-[14.5px] font-bold tracking-[-0.02em] text-[#111522]">
               MIRADO
             </span>
           </a>
@@ -285,35 +282,35 @@ export const LandingPageView: React.FC<LandingPageViewProps> = ({
               <a
                 key={link.href}
                 href={link.href}
-                className="text-sm font-medium text-[#4B5563] hover:text-[#111318] transition-colors whitespace-nowrap shrink-0"
+                className="text-[13px] font-medium text-[#4A5568] hover:text-[#111522] transition-colors whitespace-nowrap shrink-0"
               >
                 {link.label}
               </a>
             ))}
           </nav>
 
-          <div className="hidden md:flex items-center gap-4 shrink-0">
+          <div className="hidden md:flex items-center gap-3 shrink-0">
             <button
               type="button"
               onClick={isAuthenticated ? onOpenApp : onLogin}
-              className="text-sm font-semibold text-[#374151] hover:text-[#111318] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              className="text-[13px] font-semibold text-[#334155] hover:text-[#111522] px-3 py-1.5 transition-colors whitespace-nowrap cursor-pointer"
             >
               {isAuthenticated ? (userName ? `Olá, ${userName.split(' ')[0]}` : 'Meu painel') : 'Entrar'}
             </button>
             <button
               type="button"
               onClick={primaryAction}
-              className="px-4 py-2 rounded-xl bg-[#2D5BE3] hover:bg-[#2349BD] text-white text-sm font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer inline-flex items-center gap-1.5"
+              className="px-4 py-2 rounded-full bg-[#2D5BE3] hover:bg-[#2349BD] text-white text-[13px] font-semibold transition-all shadow-[0_8px_20px_-8px_rgba(45,91,227,0.55)] whitespace-nowrap cursor-pointer inline-flex items-center gap-1.5"
             >
               <span>{isAuthenticated ? 'Abrir painel' : 'Começar agora'}</span>
-              <ArrowRight size={15} />
+              <ArrowRight size={14} />
             </button>
           </div>
 
           <button
             type="button"
             onClick={() => setMobileMenuOpen((prev) => !prev)}
-            className="md:hidden w-10 h-10 rounded-xl border border-[#111318]/10 bg-white flex items-center justify-center text-[#111318] cursor-pointer shrink-0"
+            className="md:hidden w-10 h-10 rounded-full border border-[#111522]/10 bg-white flex items-center justify-center text-[#111522] cursor-pointer shrink-0"
             aria-label={mobileMenuOpen ? 'Fechar menu' : 'Abrir menu'}
           >
             {mobileMenuOpen ? <X size={18} /> : <Menu size={18} />}
@@ -321,20 +318,20 @@ export const LandingPageView: React.FC<LandingPageViewProps> = ({
         </div>
 
         {mobileMenuOpen && (
-          <div className="md:hidden bg-white border-b border-[#111318]/10 px-4 py-4 space-y-3 shadow-lg">
-            <div className="flex flex-col space-y-2">
+          <div className="md:hidden bg-white/98 backdrop-blur-xl border-b border-[#111522]/10 px-4 py-4 space-y-3 shadow-xl">
+            <div className="flex flex-col space-y-1">
               {navLinks.map((link) => (
                 <a
                   key={link.href}
                   href={link.href}
                   onClick={() => setMobileMenuOpen(false)}
-                  className="py-2 text-sm font-medium text-[#374151] hover:text-[#111318]"
+                  className="py-2.5 px-2 text-sm font-medium text-[#334155] hover:text-[#111522] rounded-xl hover:bg-[#F5F7FC]"
                 >
                   {link.label}
                 </a>
               ))}
             </div>
-            <div className="pt-3 border-t border-[#111318]/8 flex flex-col gap-2">
+            <div className="pt-3 border-t border-[#111522]/8 flex flex-col gap-2">
               <button
                 type="button"
                 onClick={() => {
@@ -342,7 +339,7 @@ export const LandingPageView: React.FC<LandingPageViewProps> = ({
                   if (isAuthenticated) onOpenApp();
                   else onLogin();
                 }}
-                className="w-full py-2.5 rounded-xl border border-[#111318]/12 text-sm font-semibold text-[#111318] cursor-pointer"
+                className="w-full py-2.5 rounded-full border border-[#111522]/12 text-sm font-semibold text-[#111522] cursor-pointer"
               >
                 {isAuthenticated ? 'Abrir painel' : 'Entrar'}
               </button>
@@ -352,7 +349,7 @@ export const LandingPageView: React.FC<LandingPageViewProps> = ({
                   setMobileMenuOpen(false);
                   primaryAction();
                 }}
-                className="w-full py-2.5 rounded-xl bg-[#2D5BE3] text-white text-sm font-semibold cursor-pointer"
+                className="w-full py-2.5 rounded-full bg-[#2D5BE3] text-white text-sm font-semibold cursor-pointer"
               >
                 {isAuthenticated ? 'Ir para o ERP' : 'Começar agora'}
               </button>
@@ -362,367 +359,162 @@ export const LandingPageView: React.FC<LandingPageViewProps> = ({
       </header>
 
       <main id="topo">
-        <section className="relative overflow-hidden architectural-grid pt-14 sm:pt-20 pb-16 sm:pb-24">
+        {/* HERO — Nexora #2 Split Editorial Layout with 3D Frosted Glass Panels */}
+        <section className="relative overflow-hidden bg-gradient-to-b from-[#FFFFFF] via-[#F4F7FE] to-[#EEF3FC] pt-10 sm:pt-14 lg:pt-16 pb-14 sm:pb-20">
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute -top-28 right-1/4 w-[520px] h-[360px] rounded-full bg-[#2D5BE3]/[0.07] blur-[100px]"
+            className="pointer-events-none absolute -top-24 right-0 w-[560px] h-[460px] rounded-full bg-[#2D5BE3]/[0.09] blur-[110px]"
           />
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute top-20 left-8 w-[340px] h-[280px] rounded-full bg-[#7C6FF0]/[0.07] blur-[100px]"
+            className="pointer-events-none absolute top-32 -left-24 w-[380px] h-[340px] rounded-full bg-[#7C6FF0]/[0.08] blur-[100px]"
           />
 
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
-            <div className="max-w-3xl mx-auto text-center space-y-6">
-              <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[#2D5BE3]">
-                ERP especializado em arte sacra e ateliês
-              </p>
-              <h1 className="text-4xl sm:text-5xl lg:text-[62px] font-bold tracking-[-0.035em] leading-[1.06] text-[#111318]">
-                A precisão do ERP para quem produz com{' '}
-                <span className="text-[#2D5BE3]">excelência artesanal</span>.
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10 grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-8 items-center">
+            {/* Left Copy Column */}
+            <div className="lg:col-span-6 space-y-6 text-center lg:text-left">
+              <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white/90 border border-[#2D5BE3]/18 shadow-[0_4px_14px_-6px_rgba(45,91,227,0.25)] text-[11px] font-semibold text-[#1E3A8A]">
+                <LiveStatusDot tone="primary" size="sm" />
+                <span>Plataforma ERP + Studio Virtual para Ateliês</span>
+              </div>
+
+              <h1 className="text-3xl sm:text-5xl lg:text-[54px] font-bold tracking-[-0.035em] leading-[1.06] text-[#0F172A]">
+                Ferramentas precisas para{' '}
+                <span className="text-[#2D5BE3]">gestão sagrada</span>.
               </h1>
-              <p className="text-base sm:text-lg text-[#4B5563] leading-relaxed max-w-2xl mx-auto">
-                Controle saldo físico e reservado em três unidades de medida, calcule preços com perdas reais e acompanhe cada encomenda da proposta à entrega.
+
+              <p className="text-sm sm:text-base text-[#475569] leading-relaxed max-w-xl mx-auto lg:mx-0">
+                Controle saldo físico e reservado em três unidades de medida, calcule preços com perdas reais e acompanhe cada terço da proposta à entrega final.
               </p>
 
-              <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-2">
+              <div className="flex flex-col sm:flex-row items-center justify-center lg:justify-start gap-3 pt-1">
                 <button
                   type="button"
                   onClick={primaryAction}
-                  className="w-full sm:w-auto px-6 py-3.5 rounded-2xl bg-[#2D5BE3] hover:bg-[#2349BD] text-white text-sm font-semibold transition-colors inline-flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap shadow-[0_12px_28px_-10px_rgba(45,91,227,0.45)]"
+                  className="w-full sm:w-auto h-11 px-6 rounded-full bg-[#2D5BE3] hover:bg-[#2349BD] text-white text-[13.5px] font-semibold transition-all inline-flex items-center justify-center gap-2 cursor-pointer shadow-[0_14px_28px_-10px_rgba(45,91,227,0.55)] whitespace-nowrap"
                 >
-                  <span>{isAuthenticated ? 'Abrir o ERP' : 'Acessar o ERP'}</span>
-                  <ArrowRight size={16} />
+                  <span>{isAuthenticated ? 'Abrir o ERP' : 'Começar agora'}</span>
+                  <ArrowRight size={15} />
                 </button>
                 <a
                   href="#simulador"
-                  className="w-full sm:w-auto px-6 py-3.5 rounded-2xl bg-white hover:bg-[#F7F8FB] border border-[#111318]/12 text-[#111318] text-sm font-semibold transition-colors inline-flex items-center justify-center gap-2 whitespace-nowrap"
+                  className="w-full sm:w-auto h-11 px-6 rounded-full bg-white hover:bg-[#F8FAFC] border border-[#111522]/12 text-[#111522] text-[13.5px] font-semibold transition-all inline-flex items-center justify-center gap-2 shadow-[var(--shadow-xs)] whitespace-nowrap"
                 >
-                  <span>Explorar simulador</span>
+                  <span>Ver simulador</span>
                 </a>
-                <a
-                  href="/studio"
-                  className="text-sm font-semibold text-[#374151] hover:text-[#2D5BE3] transition-colors inline-flex items-center gap-1 px-3 py-2 whitespace-nowrap"
-                >
-                  <span>Studio 3D</span>
-                  <ArrowUpRight size={15} />
-                </a>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-center lg:justify-start gap-x-5 gap-y-2 pt-2 text-[12px] text-[#475569]">
+                <span className="inline-flex items-center gap-1.5">
+                  <Check size={14} className="text-[#2D5BE3]" />
+                  Sem limite de peças
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <Check size={14} className="text-[#2D5BE3]" />
+                  CMP automático
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <Check size={14} className="text-[#2D5BE3]" />
+                  Studio incluso
+                </span>
               </div>
             </div>
 
-            <div className="mt-12 sm:mt-16 rounded-[28px] bg-white border border-[#111318]/[0.08] shadow-[0_32px_70px_-24px_rgba(17,19,24,0.16)] overflow-hidden">
-              <div className="h-12 bg-[#F7F8FB] border-b border-[#111318]/[0.06] px-4 sm:px-6 flex items-center justify-between gap-4">
-                <div className="flex items-center gap-2">
-                  <span className="w-2.5 h-2.5 rounded-full bg-[#E5E7EB]" />
-                  <span className="w-2.5 h-2.5 rounded-full bg-[#E5E7EB]" />
-                  <span className="w-2.5 h-2.5 rounded-full bg-[#E5E7EB]" />
-                  <span className="ml-2 text-xs font-medium text-[#647084] hidden sm:inline">
-                    app.ateliesagrado.com.br / dashboard
-                  </span>
-                </div>
-                <span className="text-[11px] font-mono font-semibold text-[#647084]">
-                  Outubro · Visão consolidada
-                </span>
-              </div>
-
-              <div className="grid grid-cols-1 lg:grid-cols-12 min-h-[420px]">
-                <div className="hidden lg:flex lg:col-span-3 xl:col-span-2 bg-white border-r border-[#111318]/[0.06] p-4 flex-col justify-between">
-                  <div className="space-y-1">
-                    {[
-                      { label: 'Dashboard', icon: LayoutDashboard, active: true },
-                      { label: 'Pedidos', icon: ShoppingCart },
-                      { label: 'Produção', icon: Hammer },
-                      { label: 'Orçamentos', icon: FileText },
-                      { label: 'Estoque', icon: Package },
-                      { label: 'Precificação', icon: DollarSign },
-                      { label: 'Financeiro', icon: TrendingUp },
-                    ].map((item) => {
-                      const Icon = item.icon;
-                      return (
-                        <div
-                          key={item.label}
-                          className={`flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs ${
-                            item.active
-                              ? 'bg-[#EAE6FD] text-[#1C1642] font-semibold'
-                              : 'text-[#647084] font-medium'
-                          }`}
-                        >
-                          <Icon size={15} />
-                          <span>{item.label}</span>
-                        </div>
-                      );
-                    })}
+            {/* Right 3D Glass Visual Column */}
+            <div className="lg:col-span-6 relative">
+              <TiltCard3D intensity={4}>
+                <div className="relative mx-auto max-w-[540px]">
+                  <div className="rounded-[28px] overflow-hidden border border-white/80 bg-white/60 shadow-[0_32px_70px_-24px_rgba(30,58,138,0.22),inset_0_1px_0_rgba(255,255,255,0.95)] backdrop-blur-md">
+                    <img
+                      src="/images/mirado-hero-glass.jpg"
+                      alt="Painéis translúcidos de vidro e pérolas representando o sistema MIRADO"
+                      className="w-full h-auto block object-cover aspect-[4/3]"
+                    />
                   </div>
-                  <div className="flex items-center gap-2.5 pt-4 border-t border-[#111318]/[0.06]">
-                    <span className="w-8 h-8 rounded-full bg-[#EAE6FD] text-[#1C1642] text-[11px] font-bold flex items-center justify-center shrink-0">
-                      MC
+
+                  {/* Floating glass chip 1 — top-left */}
+                  <div className="hidden sm:flex items-center gap-2.5 absolute -left-4 top-8 px-3.5 py-2.5 rounded-2xl bg-white/88 backdrop-blur-xl border border-white shadow-[0_14px_30px_-14px_rgba(15,23,42,0.22)] mirado-float-subtle">
+                    <span className="w-8 h-8 rounded-xl bg-[#EFEBFF] text-[#4F46E5] flex items-center justify-center shrink-0">
+                      <TrendingUp size={15} />
                     </span>
-                    <div className="min-w-0">
-                      <p className="text-xs font-semibold text-[#111318] truncate">Irmã Clara</p>
-                      <p className="text-[11px] text-[#647084] truncate">Gestora</p>
+                    <div className="leading-tight">
+                      <p className="text-[10.5px] font-medium text-[#64748B]">Margem líquida</p>
+                      <p className="text-[13px] font-bold text-[#0F172A] tabular-nums">64,9% real</p>
+                    </div>
+                  </div>
+
+                  {/* Floating glass chip 2 — bottom-right */}
+                  <div
+                    className="hidden sm:flex items-center gap-2.5 absolute -right-3 bottom-8 px-3.5 py-2.5 rounded-2xl bg-[#111522]/92 text-white backdrop-blur-xl border border-white/15 shadow-[0_18px_36px_-14px_rgba(15,23,42,0.48)] mirado-float-subtle"
+                    style={{ animationDelay: '1.6s' }}
+                  >
+                    <span className="w-8 h-8 rounded-xl bg-[#2D5BE3] text-white flex items-center justify-center shrink-0">
+                      <Boxes size={15} />
+                    </span>
+                    <div className="leading-tight">
+                      <p className="text-[10.5px] text-slate-300">Reserva automática</p>
+                      <p className="text-[13px] font-bold text-[#BEF264] tabular-nums">CMP · 3 unid.</p>
                     </div>
                   </div>
                 </div>
-
-                <div className="lg:col-span-9 xl:col-span-10 bg-[#F4F5F8] p-4 sm:p-6 space-y-5">
-                  <div className="flex flex-wrap items-center justify-between gap-3">
-                    <div>
-                      <p className="text-xs font-medium text-[#647084]">Ateliê Mater Dei</p>
-                      <h2 className="text-lg sm:text-xl font-bold tracking-[-0.02em] text-[#111318]">
-                        Painel executivo da produção
-                      </h2>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <span className="hidden sm:inline-flex items-center gap-2 px-3 py-2 rounded-xl bg-white border border-[#111318]/[0.08] text-xs text-[#647084]">
-                        <Search size={13} />
-                        <span>Buscar pedidos...</span>
-                        <span className="font-mono text-[10px] text-[#94A0B2]">⌘K</span>
-                      </span>
-                      <button
-                        type="button"
-                        onClick={primaryAction}
-                        className="px-3.5 py-2 rounded-xl bg-[#111318] text-white text-xs font-semibold cursor-pointer whitespace-nowrap"
-                      >
-                        + Novo pedido
-                      </button>
-                    </div>
-                  </div>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3.5">
-                    <div className="rounded-[20px] bg-[#EAE6FD] border border-[#6D5BE3]/15 p-4 space-y-3 text-[#1C1642]">
-                      <div className="flex items-center justify-between">
-                        <span className="text-xs font-semibold opacity-75">Faturamento mensal</span>
-                        <ArrowUpRight size={14} className="opacity-60" />
-                      </div>
-                      <p className="text-2xl font-bold font-mono tabular-nums tracking-[-0.02em]">
-                        R$ 14.850
-                      </p>
-                      <p className="text-[11px] font-semibold text-emerald-800">+24,5% vs mês anterior</p>
-                    </div>
-
-                    <div className="rounded-[20px] bg-white border border-[#111318]/[0.07] p-4 space-y-3">
-                      <div className="flex items-center justify-between">
-                        <span className="text-xs font-semibold text-[#647084]">Pedidos contratados</span>
-                        <ArrowUpRight size={14} className="text-[#94A0B2]" />
-                      </div>
-                      <p className="text-2xl font-bold font-mono tabular-nums tracking-[-0.02em] text-[#111318]">
-                        54 peças
-                      </p>
-                      <p className="text-[11px] font-medium text-[#647084]">18 ordens ativas no mês</p>
-                    </div>
-
-                    <div className="rounded-[20px] bg-[#E6F5C8] border border-[#5E9422]/15 p-4 space-y-3 text-[#1B2C0A]">
-                      <div className="flex items-center justify-between">
-                        <span className="text-xs font-semibold opacity-75">Lucro líquido</span>
-                        <ArrowUpRight size={14} className="opacity-60" />
-                      </div>
-                      <p className="text-2xl font-bold font-mono tabular-nums tracking-[-0.02em]">
-                        R$ 9.640
-                      </p>
-                      <p className="text-[11px] font-semibold text-emerald-900">64,9% de margem real</p>
-                    </div>
-
-                    <div className="rounded-[20px] bg-[#111318] border border-white/10 p-4 space-y-3 text-white">
-                      <div className="flex items-center justify-between">
-                        <span className="text-xs font-semibold text-[#A1A9B8]">Em produção</span>
-                        <ArrowUpRight size={14} className="text-[#A1A9B8]" />
-                      </div>
-                      <p className="text-2xl font-bold font-mono tabular-nums tracking-[-0.02em]">
-                        12 ordens
-                      </p>
-                      <p className="text-[11px] font-semibold text-[#BEF264]">4 entregas previstas hoje</p>
-                    </div>
-                  </div>
-
-                  <div className="grid grid-cols-1 xl:grid-cols-12 gap-4">
-                    <div className="xl:col-span-8 rounded-[20px] bg-white border border-[#111318]/[0.07] overflow-hidden">
-                      <div className="px-4 py-3 border-b border-[#111318]/[0.06] flex items-center justify-between">
-                        <h3 className="text-xs font-bold text-[#111318]">Ordens recentes na bancada</h3>
-                        <span className="text-[11px] text-[#647084] font-medium">Atualizado hoje</span>
-                      </div>
-                      <div className="overflow-x-auto">
-                        <table className="w-full text-left text-xs">
-                          <thead className="bg-[#F7F8FB] text-[#647084] border-b border-[#111318]/[0.06]">
-                            <tr>
-                              <th className="py-2.5 px-4 font-semibold">Ordem</th>
-                              <th className="py-2.5 px-4 font-semibold">Cliente</th>
-                              <th className="py-2.5 px-4 font-semibold">Peça</th>
-                              <th className="py-2.5 px-4 font-semibold text-right">Valor</th>
-                              <th className="py-2.5 px-4 font-semibold text-right">Etapa</th>
-                            </tr>
-                          </thead>
-                          <tbody className="divide-y divide-[#111318]/[0.05]">
-                            <tr className="hover:bg-[#F7F8FB]">
-                              <td className="py-3 px-4 font-mono font-semibold text-[#2D5BE3] whitespace-nowrap">#PED-104</td>
-                              <td className="py-3 px-4 font-medium text-[#111318] whitespace-nowrap">Maria Eduarda</td>
-                              <td className="py-3 px-4 text-[#4B5563]">Terço Noiva Cristal 10mm</td>
-                              <td className="py-3 px-4 font-mono tabular-nums text-right text-[#111318] whitespace-nowrap">R$ 380,00</td>
-                              <td className="py-3 px-4 text-right font-semibold text-[#2D5BE3] whitespace-nowrap">Montagem</td>
-                            </tr>
-                            <tr className="hover:bg-[#F7F8FB]">
-                              <td className="py-3 px-4 font-mono font-semibold text-[#2D5BE3] whitespace-nowrap">#PED-105</td>
-                              <td className="py-3 px-4 font-medium text-[#111318] whitespace-nowrap">Paróquia do Carmo</td>
-                              <td className="py-3 px-4 text-[#4B5563]">25 Dezenas Crisma Imbuia</td>
-                              <td className="py-3 px-4 font-mono tabular-nums text-right text-[#111318] whitespace-nowrap">R$ 625,00</td>
-                              <td className="py-3 px-4 text-right font-semibold text-amber-700 whitespace-nowrap">Separação</td>
-                            </tr>
-                            <tr className="hover:bg-[#F7F8FB]">
-                              <td className="py-3 px-4 font-mono font-semibold text-[#2D5BE3] whitespace-nowrap">#PED-106</td>
-                              <td className="py-3 px-4 font-medium text-[#111318] whitespace-nowrap">Pe. Gabriel Rezende</td>
-                              <td className="py-3 px-4 text-[#4B5563]">Terço Hematita Cruz Prata</td>
-                              <td className="py-3 px-4 font-mono tabular-nums text-right text-[#111318] whitespace-nowrap">R$ 290,00</td>
-                              <td className="py-3 px-4 text-right font-semibold text-emerald-700 whitespace-nowrap">Finalizado</td>
-                            </tr>
-                          </tbody>
-                        </table>
-                      </div>
-                    </div>
-
-                    <div className="xl:col-span-4 rounded-[20px] bg-white border border-[#111318]/[0.07] p-4 space-y-3">
-                      <div className="flex items-center justify-between">
-                        <h3 className="text-xs font-bold text-[#111318]">Disponibilidade de estoque</h3>
-                        <span className="text-[11px] font-mono text-[#647084]">3 alertas</span>
-                      </div>
-                      <div className="space-y-2.5 text-xs">
-                        <div className="p-3 rounded-xl bg-rose-50/70 border border-rose-200/70 flex items-center justify-between gap-2">
-                          <div className="min-w-0">
-                            <p className="font-semibold text-[#111318] truncate">Cristal Checo 8mm</p>
-                            <p className="text-[11px] text-[#647084] font-mono tabular-nums">Fís. 240 · Res. 180</p>
-                          </div>
-                          <span className="font-mono font-bold text-rose-700 whitespace-nowrap">60 un</span>
-                        </div>
-                        <div className="p-3 rounded-xl bg-amber-50/70 border border-amber-200/70 flex items-center justify-between gap-2">
-                          <div className="min-w-0">
-                            <p className="font-semibold text-[#111318] truncate">Fio Cordone 210</p>
-                            <p className="text-[11px] text-[#647084] font-mono tabular-nums">Fís. 120 · Res. 45</p>
-                          </div>
-                          <span className="font-mono font-bold text-amber-800 whitespace-nowrap">75 m</span>
-                        </div>
-                        <div className="p-3 rounded-xl bg-emerald-50/70 border border-emerald-200/70 flex items-center justify-between gap-2">
-                          <div className="min-w-0">
-                            <p className="font-semibold text-[#111318] truncate">Crucifixo Barroco 18k</p>
-                            <p className="text-[11px] text-[#647084] font-mono tabular-nums">Fís. 32 · Res. 8</p>
-                          </div>
-                          <span className="font-mono font-bold text-emerald-800 whitespace-nowrap">24 un</span>
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              </div>
+              </TiltCard3D>
             </div>
           </div>
         </section>
 
-        <section className="bg-white border-y border-[#111318]/[0.07]">
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 lg:divide-x divide-[#111318]/[0.07]">
+        {/* Crisp Metrics Strip — Nexora #2 */}
+        <section className="bg-white border-y border-[#111522]/[0.07]">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 lg:divide-x divide-[#111522]/[0.06]">
             {[
-              { value: '+28.400', label: 'Peças organizadas em fichas técnicas' },
-              { value: '100%', label: 'Cálculo com custo médio ponderado' },
-              { value: 'R$ 1,8M+', label: 'Em pedidos acompanhados com margem' },
-              { value: '15 seg', label: 'Para emitir proposta com reserva' },
+              { value: '+28.400', label: 'Peças em fichas técnicas' },
+              { value: '100%', label: 'Custo médio ponderado' },
+              { value: 'R$ 1,8M+', label: 'Em pedidos monitorados' },
+              { value: '15 seg', label: 'Para emitir proposta PDF' },
             ].map((metric) => (
-              <div key={metric.label} className="py-8 sm:py-10 px-4 sm:px-6 text-center space-y-1.5">
-                <p className="text-3xl sm:text-4xl font-bold font-mono tabular-nums tracking-[-0.03em] text-[#111318]">
+              <div key={metric.label} className="py-7 sm:py-9 px-4 text-center space-y-1">
+                <p className="text-2xl sm:text-3xl font-bold font-sans tabular-nums tracking-[-0.03em] text-[#0F172A]">
                   {metric.value}
                 </p>
-                <p className="text-xs sm:text-sm text-[#647084]">{metric.label}</p>
+                <p className="text-xs text-[#5B6679]">{metric.label}</p>
               </div>
             ))}
           </div>
         </section>
 
-        <section id="recursos" className="py-20 sm:py-24 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-12">
-          <div className="max-w-2xl space-y-3">
-            <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[#2D5BE3]">
-              Arquitetura operacional
-            </p>
-            <h2 className="text-3xl sm:text-4xl font-bold tracking-[-0.03em] leading-[1.12] text-[#111318]">
-              Tudo o que o seu ateliê precisa conectado em um só fluxo.
-            </h2>
-          </div>
+        {/* INTERACTIVE SIMULATOR BAND — AirLume Deep Fluted Indigo Stage */}
+        <section
+          id="simulador"
+          className="relative overflow-hidden bg-[#0A122C] text-white py-16 sm:py-22"
+        >
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0"
+            style={{
+              backgroundImage:
+                'repeating-linear-gradient(90deg, rgba(255,255,255,0.035) 0px, rgba(255,255,255,0.035) 1px, transparent 1px, transparent 44px)',
+            }}
+          />
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute -top-28 left-1/4 w-[520px] h-[360px] rounded-full bg-[#2D5BE3]/32 blur-[120px]"
+          />
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute bottom-0 right-10 w-[380px] h-[300px] rounded-full bg-[#6D5BE3]/25 blur-[110px]"
+          />
 
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-            <div className="lg:col-span-5 rounded-[26px] bg-[#2D5BE3] text-white p-8 flex flex-col justify-between min-h-[340px] shadow-[0_24px_48px_-20px_rgba(45,91,227,0.55)]">
-              <div className="space-y-4">
-                <span className="w-11 h-11 rounded-2xl bg-white/15 flex items-center justify-center">
-                  <Boxes size={22} />
-                </span>
-                <h3 className="text-2xl sm:text-[26px] font-bold tracking-[-0.02em] leading-tight">
-                  Estoque inteligente com 3 unidades de medida
-                </h3>
-                <p className="text-sm text-blue-100 leading-relaxed">
-                  Compre em fios, rolos ou pacotes. O sistema converte automaticamente para a unidade de consumo da receita e separa o saldo reservado de orçamentos ativos.
-                </p>
-              </div>
-              <div className="pt-8 border-t border-white/15 flex items-center justify-between text-xs font-semibold">
-                <span>Custo Médio Ponderado automático</span>
-                <ArrowUpRight size={16} />
-              </div>
-            </div>
-
-            <div className="lg:col-span-7 grid grid-cols-1 sm:grid-cols-2 gap-5">
-              {[
-                {
-                  icon: Calculator,
-                  title: 'Motor de Precificação',
-                  desc: 'Some insumos, perdas técnicas, mão de obra, taxas de cartão e margem líquida desejada em segundos.',
-                  tone: 'bg-white',
-                },
-                {
-                  icon: Hammer,
-                  title: 'Chão de Fábrica Kanban',
-                  desc: 'Acompanhe cada ordem por etapas — Separação, Montagem, Acabamento e Envio — sem perder prazos.',
-                  tone: 'bg-[#EAE6FD]/75 border-[#6D5BE3]/15',
-                },
-                {
-                  icon: FileText,
-                  title: 'Orçamentos em PDF',
-                  desc: 'Gere propostas profissionais e converta em pedido de venda com um clique mantendo as reservas.',
-                  tone: 'bg-[#E6F5C8]/75 border-[#5E9422]/15',
-                },
-                {
-                  icon: TrendingUp,
-                  title: 'Financeiro & DRE',
-                  desc: 'Fluxo de caixa, contas a pagar e a receber e visão clara da rentabilidade real do período.',
-                  tone: 'bg-white',
-                },
-              ].map((card) => {
-                const Icon = card.icon;
-                return (
-                  <div
-                    key={card.title}
-                    className={`rounded-[24px] border border-[#111318]/[0.08] p-6 space-y-4 flex flex-col justify-between ${card.tone}`}
-                  >
-                    <span className="w-10 h-10 rounded-full bg-white border border-[#111318]/[0.08] text-[#111318] flex items-center justify-center">
-                      <Icon size={18} />
-                    </span>
-                    <div className="space-y-1.5">
-                      <h3 className="text-base font-bold tracking-[-0.015em] text-[#111318]">
-                        {card.title}
-                      </h3>
-                      <p className="text-sm text-[#4B5563] leading-relaxed">{card.desc}</p>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-        </section>
-
-        <section id="simulador" className="py-20 sm:py-24 bg-white border-y border-[#111318]/[0.07]">
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-8">
-            <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10 space-y-8">
+            <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-5">
               <div className="space-y-2 max-w-2xl">
-                <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[#2D5BE3]">
+                <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#93B4FF]">
                   Demonstração interativa
                 </p>
-                <h2 className="text-3xl sm:text-4xl font-bold tracking-[-0.03em] text-[#111318]">
-                  Teste os módulos principais agora mesmo.
+                <h2 className="text-2xl sm:text-4xl font-bold tracking-[-0.03em] leading-[1.12]">
+                  Experimente o MIRADO antes de entrar.
                 </h2>
               </div>
 
-              <div className="flex items-center gap-1 p-1 rounded-2xl bg-[#F4F5F8] border border-[#111318]/[0.08] overflow-x-auto no-scrollbar max-w-full">
+              <div className="flex items-center gap-1 p-1 rounded-full bg-white/[0.08] border border-white/15 backdrop-blur-md overflow-x-auto no-scrollbar max-w-full">
                 {(
                   [
                     { id: 'resumo', label: 'Resumo' },
@@ -738,10 +530,10 @@ export const LandingPageView: React.FC<LandingPageViewProps> = ({
                       key={tab.id}
                       type="button"
                       onClick={() => setActiveTab(tab.id)}
-                      className={`px-4 py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer whitespace-nowrap shrink-0 ${
+                      className={`px-3.5 py-1.5 rounded-full text-xs font-semibold transition-all cursor-pointer whitespace-nowrap shrink-0 ${
                         active
-                          ? 'bg-[#111318] text-white shadow-xs'
-                          : 'text-[#4B5563] hover:text-[#111318]'
+                          ? 'bg-white text-[#0F172A] shadow-sm'
+                          : 'text-slate-200 hover:text-white'
                       }`}
                     >
                       {tab.label}
@@ -751,36 +543,66 @@ export const LandingPageView: React.FC<LandingPageViewProps> = ({
               </div>
             </div>
 
-            <div className="rounded-[26px] bg-[#F4F5F8] border border-[#111318]/[0.08] p-5 sm:p-7">
+            {/* White Glass Floating App Frame */}
+            <div className="rounded-[26px] bg-white text-[#111522] p-4 sm:p-6 shadow-[0_32px_70px_-20px_rgba(0,0,0,0.55)] border border-white/25">
               {activeTab === 'resumo' && (
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                  <div className="rounded-[22px] bg-[#EAE6FD] border border-[#6D5BE3]/15 p-6 space-y-2 text-[#1C1642]">
-                    <span className="text-xs font-semibold opacity-75">Insumos monitorados</span>
-                    <p className="text-3xl font-bold font-mono tabular-nums">{stockItems.length}</p>
-                    <p className="text-xs opacity-75">
-                      {stockItems.filter((i) => i.status === 'critical').length} com saldo crítico aguardando reposição.
-                    </p>
+                <div className="space-y-4">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+                    <div className="rounded-[20px] bg-[#EFEBFF] border border-[#6352E8]/20 p-4 space-y-2 text-[#1E1947]">
+                      <span className="text-[11.5px] font-semibold opacity-75">Faturamento mensal</span>
+                      <p className="text-2xl font-bold font-sans tabular-nums tracking-[-0.03em]">
+                        R$ 14.850
+                      </p>
+                      <p className="text-[11px] font-semibold text-emerald-800">+24,5% vs mês anterior</p>
+                    </div>
+                    <div className="rounded-[20px] bg-[#F5F7FC] border border-[#111522]/[0.07] p-4 space-y-2">
+                      <span className="text-[11.5px] font-semibold text-[#5B6679]">Insumos monitorados</span>
+                      <p className="text-2xl font-bold font-sans tabular-nums tracking-[-0.03em] text-[#0F172A]">
+                        {stockItems.length} itens
+                      </p>
+                      <p className="text-[11px] text-[#5B6679]">
+                        {stockItems.filter((i) => i.status === 'critical').length} em alerta crítico
+                      </p>
+                    </div>
+                    <div className="rounded-[20px] bg-[#ECF8E2] border border-[#4D7C0F]/18 p-4 space-y-2 text-[#1A3309]">
+                      <span className="text-[11.5px] font-semibold opacity-75">Preço sugerido atual</span>
+                      <p className="text-2xl font-bold font-sans tabular-nums tracking-[-0.03em]">
+                        {formatBRL(pricingResult.suggestedPrice)}
+                      </p>
+                      <p className="text-[11px] font-semibold text-emerald-900">
+                        Lucro: {formatBRL(pricingResult.netProfit)}
+                      </p>
+                    </div>
+                    <div className="rounded-[20px] bg-gradient-to-br from-[#1E2436] to-[#10141F] border border-white/10 p-4 space-y-2 text-white">
+                      <span className="text-[11.5px] font-semibold text-slate-300">Em produção ativa</span>
+                      <p className="text-2xl font-bold font-sans tabular-nums tracking-[-0.03em]">
+                        {kanbanItems.length} ordens
+                      </p>
+                      <p className="text-[11px] font-semibold text-[#BEF264]">
+                        {formatBRL(kanbanItems.reduce((sum, i) => sum + i.price, 0))} na fila
+                      </p>
+                    </div>
                   </div>
-                  <div className="rounded-[22px] bg-white border border-[#111318]/[0.08] p-6 space-y-2">
-                    <span className="text-xs font-semibold text-[#647084]">Ordens no Kanban</span>
-                    <p className="text-3xl font-bold font-mono tabular-nums text-[#111318]">
-                      {kanbanItems.length}
-                    </p>
-                    <p className="text-xs text-[#647084]">
-                      Valor total em fila:{' '}
-                      <strong className="font-mono text-[#111318]">
-                        {formatBRL(kanbanItems.reduce((sum, i) => sum + i.price, 0))}
-                      </strong>
-                    </p>
-                  </div>
-                  <div className="rounded-[22px] bg-[#E6F5C8] border border-[#5E9422]/15 p-6 space-y-2 text-[#1B2C0A]">
-                    <span className="text-xs font-semibold opacity-75">Preço sugerido atual</span>
-                    <p className="text-3xl font-bold font-mono tabular-nums">
-                      {formatBRL(pricingResult.suggestedPrice)}
-                    </p>
-                    <p className="text-xs opacity-75">
-                      Lucro líquido estimado de {formatBRL(pricingResult.netProfit)} por peça.
-                    </p>
+
+                  <div className="rounded-[18px] border border-[#111522]/[0.07] overflow-hidden">
+                    <div className="px-4 py-2.5 bg-[#F5F7FC] border-b border-[#111522]/[0.06] flex items-center justify-between text-xs">
+                      <span className="font-bold text-[#0F172A]">Ordens recentes na bancada</span>
+                      <span className="text-[11px] text-[#5B6679]">Clique nas abas acima para testar</span>
+                    </div>
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-left text-xs">
+                        <tbody className="divide-y divide-[#111522]/[0.05]">
+                          {kanbanItems.slice(0, 3).map((order) => (
+                            <tr key={order.id} className="hover:bg-[#F5F7FC]">
+                              <td className="py-2.5 px-4 font-mono font-semibold text-[#2349BD] whitespace-nowrap">{order.code}</td>
+                              <td className="py-2.5 px-4 font-semibold text-[#0F172A] whitespace-nowrap">{order.client}</td>
+                              <td className="py-2.5 px-4 text-[#475569]">{order.title}</td>
+                              <td className="py-2.5 px-4 font-sans tabular-nums font-semibold text-right whitespace-nowrap">{formatBRL(order.price)}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
                   </div>
                 </div>
               )}
@@ -789,19 +611,19 @@ export const LandingPageView: React.FC<LandingPageViewProps> = ({
                 <div className="space-y-4">
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                     <div className="relative flex-1 max-w-md">
-                      <Search size={14} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#647084]" />
+                      <Search size={14} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#64748B]" />
                       <input
                         type="text"
                         value={stockSearch}
                         onChange={(e) => setStockSearch(e.target.value)}
                         placeholder="Filtrar por nome, código ou categoria..."
-                        className="w-full pl-9 pr-4 py-2.5 rounded-xl border border-[#111318]/12 bg-white text-sm text-[#111318]"
+                        className="w-full pl-9 pr-4 py-2 rounded-full border border-[#111522]/12 bg-[#F8FAFC] text-xs text-[#111522]"
                       />
                     </div>
                     <button
                       type="button"
                       onClick={() => setShowAddSupply((prev) => !prev)}
-                      className="px-4 py-2.5 rounded-xl bg-[#2D5BE3] hover:bg-[#2349BD] text-white text-xs font-semibold cursor-pointer inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0"
+                      className="px-4 py-2 rounded-full bg-[#2D5BE3] hover:bg-[#2349BD] text-white text-xs font-semibold cursor-pointer inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0"
                     >
                       <Plus size={14} />
                       <span>Adicionar insumo</span>
@@ -811,7 +633,7 @@ export const LandingPageView: React.FC<LandingPageViewProps> = ({
                   {showAddSupply && (
                     <form
                       onSubmit={handleAddSupply}
-                      className="grid grid-cols-1 sm:grid-cols-4 gap-3 p-4 rounded-2xl bg-white border border-[#111318]/[0.08]"
+                      className="grid grid-cols-1 sm:grid-cols-4 gap-2.5 p-3.5 rounded-2xl bg-[#F5F7FC] border border-[#111522]/[0.08]"
                     >
                       <input
                         type="text"
@@ -819,7 +641,7 @@ export const LandingPageView: React.FC<LandingPageViewProps> = ({
                         onChange={(e) => setNewSupplyName(e.target.value)}
                         placeholder="Nome do insumo"
                         required
-                        className="sm:col-span-2 px-3 py-2 rounded-xl border border-[#111318]/12 text-xs"
+                        className="sm:col-span-2 px-3 py-2 rounded-xl border border-[#111522]/12 bg-white text-xs"
                       />
                       <input
                         type="number"
@@ -827,7 +649,7 @@ export const LandingPageView: React.FC<LandingPageViewProps> = ({
                         onChange={(e) => setNewSupplyQty(e.target.value)}
                         placeholder="Qtd"
                         min={1}
-                        className="px-3 py-2 rounded-xl border border-[#111318]/12 text-xs font-mono"
+                        className="px-3 py-2 rounded-xl border border-[#111522]/12 bg-white text-xs tabular-nums"
                       />
                       <div className="flex gap-2">
                         <input
@@ -837,11 +659,11 @@ export const LandingPageView: React.FC<LandingPageViewProps> = ({
                           onChange={(e) => setNewSupplyCost(e.target.value)}
                           placeholder="Custo"
                           min={0.01}
-                          className="w-full px-3 py-2 rounded-xl border border-[#111318]/12 text-xs font-mono"
+                          className="w-full px-3 py-2 rounded-xl border border-[#111522]/12 bg-white text-xs tabular-nums"
                         />
                         <button
                           type="submit"
-                          className="px-4 py-2 rounded-xl bg-[#111318] text-white text-xs font-semibold cursor-pointer shrink-0"
+                          className="px-4 py-2 rounded-xl bg-[#111522] text-white text-xs font-semibold cursor-pointer shrink-0"
                         >
                           Salvar
                         </button>
@@ -849,36 +671,36 @@ export const LandingPageView: React.FC<LandingPageViewProps> = ({
                     </form>
                   )}
 
-                  <div className="rounded-[20px] bg-white border border-[#111318]/[0.07] overflow-hidden">
+                  <div className="rounded-[18px] border border-[#111522]/[0.07] overflow-hidden">
                     <div className="overflow-x-auto">
-                      <table className="w-full text-left text-xs sm:text-sm">
-                        <thead className="bg-[#F7F8FB] text-[#647084] border-b border-[#111318]/[0.07]">
+                      <table className="w-full text-left text-xs">
+                        <thead className="bg-[#F5F7FC] text-[#5B6679] border-b border-[#111522]/[0.07]">
                           <tr>
-                            <th className="py-3 px-4 font-semibold">Código</th>
-                            <th className="py-3 px-4 font-semibold">Insumo</th>
-                            <th className="py-3 px-4 font-semibold">Unidades</th>
-                            <th className="py-3 px-4 font-semibold text-right">Físico</th>
-                            <th className="py-3 px-4 font-semibold text-right">Reservado</th>
-                            <th className="py-3 px-4 font-semibold text-right">Disponível</th>
-                            <th className="py-3 px-4 font-semibold text-right">CMP</th>
+                            <th className="py-2.5 px-4 font-semibold">Código</th>
+                            <th className="py-2.5 px-4 font-semibold">Insumo</th>
+                            <th className="py-2.5 px-4 font-semibold">Unidades</th>
+                            <th className="py-2.5 px-4 font-semibold text-right">Físico</th>
+                            <th className="py-2.5 px-4 font-semibold text-right">Reservado</th>
+                            <th className="py-2.5 px-4 font-semibold text-right">Disponível</th>
+                            <th className="py-2.5 px-4 font-semibold text-right">CMP</th>
                           </tr>
                         </thead>
-                        <tbody className="divide-y divide-[#111318]/[0.05]">
+                        <tbody className="divide-y divide-[#111522]/[0.05]">
                           {filteredStock.map((item) => (
-                            <tr key={item.code} className="hover:bg-[#F7F8FB]">
-                              <td className="py-3 px-4 font-mono text-xs font-semibold text-[#2D5BE3] whitespace-nowrap">
+                            <tr key={item.code} className="hover:bg-[#F5F7FC]">
+                              <td className="py-2.5 px-4 font-mono font-semibold text-[#2349BD] whitespace-nowrap">
                                 {item.code}
                               </td>
-                              <td className="py-3 px-4 font-medium text-[#111318]">{item.name}</td>
-                              <td className="py-3 px-4 text-xs text-[#647084] whitespace-nowrap">
+                              <td className="py-2.5 px-4 font-medium text-[#0F172A]">{item.name}</td>
+                              <td className="py-2.5 px-4 text-[#5B6679] whitespace-nowrap">
                                 {item.unitBuy} → {item.unitConsume}
                               </td>
-                              <td className="py-3 px-4 text-right font-mono tabular-nums">{item.physicalQty}</td>
-                              <td className="py-3 px-4 text-right font-mono tabular-nums text-[#647084]">
+                              <td className="py-2.5 px-4 text-right tabular-nums">{item.physicalQty}</td>
+                              <td className="py-2.5 px-4 text-right tabular-nums text-[#5B6679]">
                                 {item.reservedQty}
                               </td>
                               <td
-                                className={`py-3 px-4 text-right font-mono tabular-nums font-bold ${
+                                className={`py-2.5 px-4 text-right tabular-nums font-bold ${
                                   item.status === 'critical'
                                     ? 'text-rose-600'
                                     : item.status === 'warning'
@@ -888,7 +710,7 @@ export const LandingPageView: React.FC<LandingPageViewProps> = ({
                               >
                                 {item.availableQty} {item.unitStock}
                               </td>
-                              <td className="py-3 px-4 text-right font-mono tabular-nums whitespace-nowrap">
+                              <td className="py-2.5 px-4 text-right tabular-nums whitespace-nowrap">
                                 {formatBRL(item.avgCost)}
                               </td>
                             </tr>
@@ -901,10 +723,10 @@ export const LandingPageView: React.FC<LandingPageViewProps> = ({
               )}
 
               {activeTab === 'precificacao' && (
-                <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-                  <div className="lg:col-span-7 bg-white rounded-[22px] border border-[#111318]/[0.07] p-5 sm:p-6 space-y-5">
-                    <div className="space-y-2">
-                      <label className="text-xs font-semibold text-[#374151] block">Modelo base</label>
+                <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+                  <div className="lg:col-span-7 bg-[#F5F7FC] rounded-[20px] border border-[#111522]/[0.07] p-5 space-y-4">
+                    <div className="space-y-1.5">
+                      <label className="text-xs font-semibold text-[#334155] block">Modelo base</label>
                       <div className="grid grid-cols-3 gap-2">
                         {(
                           [
@@ -917,10 +739,10 @@ export const LandingPageView: React.FC<LandingPageViewProps> = ({
                             key={opt.id}
                             type="button"
                             onClick={() => setCalcModel(opt.id)}
-                            className={`py-2.5 rounded-xl text-xs font-semibold border cursor-pointer transition-all ${
+                            className={`py-2 rounded-full text-xs font-semibold border cursor-pointer transition-all ${
                               calcModel === opt.id
-                                ? 'bg-[#111318] text-white border-[#111318]'
-                                : 'bg-[#F7F8FB] text-[#374151] border-[#111318]/10'
+                                ? 'bg-[#111522] text-white border-[#111522]'
+                                : 'bg-white text-[#334155] border-[#111522]/10'
                             }`}
                           >
                             {opt.label}
@@ -929,8 +751,8 @@ export const LandingPageView: React.FC<LandingPageViewProps> = ({
                       </div>
                     </div>
 
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                      <label className="space-y-1.5 text-xs font-semibold text-[#374151]">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                      <label className="space-y-1.5 text-xs font-semibold text-[#334155]">
                         <span>Tempo de bancada ({calcHours.toFixed(1)}h)</span>
                         <input
                           type="range"
@@ -942,7 +764,7 @@ export const LandingPageView: React.FC<LandingPageViewProps> = ({
                           className="w-full accent-[#2D5BE3]"
                         />
                       </label>
-                      <label className="space-y-1.5 text-xs font-semibold text-[#374151]">
+                      <label className="space-y-1.5 text-xs font-semibold text-[#334155]">
                         <span>Valor hora (R$ {calcHourRate})</span>
                         <input
                           type="range"
@@ -954,7 +776,7 @@ export const LandingPageView: React.FC<LandingPageViewProps> = ({
                           className="w-full accent-[#2D5BE3]"
                         />
                       </label>
-                      <label className="space-y-1.5 text-xs font-semibold text-[#374151]">
+                      <label className="space-y-1.5 text-xs font-semibold text-[#334155]">
                         <span>Perda técnica ({calcLossPct}%)</span>
                         <input
                           type="range"
@@ -966,8 +788,8 @@ export const LandingPageView: React.FC<LandingPageViewProps> = ({
                           className="w-full accent-[#2D5BE3]"
                         />
                       </label>
-                      <label className="space-y-1.5 text-xs font-semibold text-[#374151]">
-                        <span>Taxas ({calcTaxPct}%) · Margem ({calcMargin}%)</span>
+                      <label className="space-y-1.5 text-xs font-semibold text-[#334155]">
+                        <span>Margem ({calcMargin}%) · Taxas ({calcTaxPct}%)</span>
                         <input
                           type="range"
                           min={15}
@@ -984,31 +806,29 @@ export const LandingPageView: React.FC<LandingPageViewProps> = ({
                     </div>
                   </div>
 
-                  <div className="lg:col-span-5 rounded-[22px] bg-[#111318] text-white p-6 flex flex-col justify-between space-y-6">
+                  <div className="lg:col-span-5 rounded-[20px] bg-gradient-to-br from-[#1E2436] to-[#10141F] text-white p-5 flex flex-col justify-between space-y-5">
                     <div className="space-y-1">
-                      <p className="text-xs font-semibold text-[#A1A9B8]">Preço de venda sugerido</p>
-                      <p className="text-4xl font-bold font-mono tabular-nums tracking-[-0.03em] text-white">
+                      <p className="text-xs font-semibold text-slate-300">Preço de venda sugerido</p>
+                      <p className="text-3xl sm:text-4xl font-bold font-sans tabular-nums tracking-[-0.03em] text-white">
                         {formatBRL(pricingResult.suggestedPrice)}
                       </p>
                     </div>
-                    <div className="space-y-2.5 text-xs border-t border-white/10 pt-4">
-                      <div className="flex justify-between text-[#CBD2DF]">
+                    <div className="space-y-2 text-xs border-t border-white/12 pt-3.5">
+                      <div className="flex justify-between text-slate-300">
                         <span>Materiais + perda ({calcLossPct}%)</span>
-                        <span className="font-mono tabular-nums">{formatBRL(pricingResult.materialWithLoss)}</span>
+                        <span className="tabular-nums">{formatBRL(pricingResult.materialWithLoss)}</span>
                       </div>
-                      <div className="flex justify-between text-[#CBD2DF]">
+                      <div className="flex justify-between text-slate-300">
                         <span>Mão de obra ({calcHours}h)</span>
-                        <span className="font-mono tabular-nums">{formatBRL(pricingResult.laborCost)}</span>
+                        <span className="tabular-nums">{formatBRL(pricingResult.laborCost)}</span>
                       </div>
-                      <div className="flex justify-between text-[#CBD2DF]">
+                      <div className="flex justify-between text-slate-200 font-semibold">
                         <span>Custo total da peça</span>
-                        <span className="font-mono tabular-nums font-semibold text-white">
-                          {formatBRL(pricingResult.totalCost)}
-                        </span>
+                        <span className="tabular-nums">{formatBRL(pricingResult.totalCost)}</span>
                       </div>
-                      <div className="flex justify-between pt-2 border-t border-white/10 text-[#BEF264] font-bold">
+                      <div className="flex justify-between pt-2 border-t border-white/12 text-[#BEF264] font-bold">
                         <span>Lucro líquido preservado</span>
-                        <span className="font-mono tabular-nums">{formatBRL(pricingResult.netProfit)}</span>
+                        <span className="tabular-nums">{formatBRL(pricingResult.netProfit)}</span>
                       </div>
                     </div>
                   </div>
@@ -1016,53 +836,53 @@ export const LandingPageView: React.FC<LandingPageViewProps> = ({
               )}
 
               {activeTab === 'kanban' && (
-                <div className="space-y-4">
+                <div className="space-y-3.5">
                   <div className="flex items-center justify-between gap-3">
-                    <p className="text-xs text-[#4B5563]">
+                    <p className="text-xs text-[#475569]">
                       Clique em qualquer cartão para avançar a ordem pela linha de produção.
                     </p>
                     <button
                       type="button"
                       onClick={handleAddKanbanOrder}
-                      className="px-3.5 py-2 rounded-xl bg-[#2D5BE3] text-white text-xs font-semibold cursor-pointer whitespace-nowrap shrink-0 inline-flex items-center gap-1.5"
+                      className="px-3.5 py-1.5 rounded-full bg-[#2D5BE3] text-white text-xs font-semibold cursor-pointer whitespace-nowrap shrink-0 inline-flex items-center gap-1.5"
                     >
-                      <Plus size={14} />
+                      <Plus size={13} />
                       <span>Nova ordem</span>
                     </button>
                   </div>
 
-                  <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3.5">
+                  <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3">
                     {[
-                      { step: 1, title: 'Separação', accent: 'bg-[#EAE6FD] text-[#1C1642]' },
-                      { step: 2, title: 'Montagem', accent: 'bg-[#EBF2FF] text-[#0F2357]' },
-                      { step: 3, title: 'Acabamento', accent: 'bg-[#FEF3C7] text-[#78350F]' },
-                      { step: 4, title: 'Pronto p/ envio', accent: 'bg-[#E6F5C8] text-[#1B2C0A]' },
+                      { step: 1, title: 'Separação', accent: 'bg-[#EFEBFF] text-[#1E1947]' },
+                      { step: 2, title: 'Montagem', accent: 'bg-[#EEF4FF] text-[#142B6E]' },
+                      { step: 3, title: 'Acabamento', accent: 'bg-[#FEF6DC] text-[#78350F]' },
+                      { step: 4, title: 'Pronto p/ envio', accent: 'bg-[#ECF8E2] text-[#1A3309]' },
                     ].map((col) => {
                       const items = kanbanItems.filter((item) => item.step === col.step);
                       return (
-                        <div key={col.step} className="space-y-2.5">
-                          <div className={`px-3.5 py-2 rounded-xl text-xs font-bold flex items-center justify-between ${col.accent}`}>
+                        <div key={col.step} className="space-y-2">
+                          <div className={`px-3 py-1.5 rounded-xl text-xs font-bold flex items-center justify-between ${col.accent}`}>
                             <span>{col.title}</span>
-                            <span className="font-mono tabular-nums">{items.length}</span>
+                            <span className="tabular-nums">{items.length}</span>
                           </div>
-                          <div className="space-y-2.5">
+                          <div className="space-y-2">
                             {items.map((item) => (
                               <button
                                 key={item.id}
                                 type="button"
                                 onClick={() => handleAdvanceKanban(item.id)}
-                                className="w-full text-left p-4 rounded-[18px] bg-white border border-[#111318]/[0.07] hover:border-[#2D5BE3]/40 transition-all cursor-pointer space-y-2"
+                                className="w-full text-left p-3.5 rounded-2xl bg-[#F8FAFC] border border-[#111522]/[0.07] hover:border-[#2D5BE3]/45 hover:bg-white transition-all cursor-pointer space-y-1.5"
                               >
                                 <div className="flex items-center justify-between text-[11px]">
-                                  <span className="font-mono font-bold text-[#2D5BE3]">{item.code}</span>
-                                  <span className="font-mono tabular-nums font-semibold text-[#111318]">
+                                  <span className="font-mono font-bold text-[#2349BD]">{item.code}</span>
+                                  <span className="tabular-nums font-semibold text-[#0F172A]">
                                     {formatBRL(item.price)}
                                   </span>
                                 </div>
-                                <p className="text-xs font-bold text-[#111318] leading-snug">{item.title}</p>
-                                <div className="flex items-center justify-between text-[11px] text-[#647084]">
+                                <p className="text-xs font-bold text-[#0F172A] leading-snug">{item.title}</p>
+                                <div className="flex items-center justify-between text-[11px] text-[#5B6679]">
                                   <span className="truncate">{item.client}</span>
-                                  <span className="font-semibold text-[#2D5BE3] shrink-0">Avançar →</span>
+                                  <span className="font-semibold text-[#2349BD] shrink-0">Avançar →</span>
                                 </div>
                               </button>
                             ))}
@@ -1075,74 +895,74 @@ export const LandingPageView: React.FC<LandingPageViewProps> = ({
               )}
 
               {activeTab === 'orcamento' && (
-                <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-                  <div className="lg:col-span-5 bg-white rounded-[22px] border border-[#111318]/[0.07] p-5 space-y-3.5">
-                    <label className="block space-y-1 text-xs font-semibold text-[#374151]">
+                <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+                  <div className="lg:col-span-5 bg-[#F5F7FC] rounded-[20px] border border-[#111522]/[0.07] p-4 space-y-3">
+                    <label className="block space-y-1 text-xs font-semibold text-[#334155]">
                       <span>Cliente</span>
                       <input
                         type="text"
                         value={quoteClient}
                         onChange={(e) => setQuoteClient(e.target.value)}
-                        className="w-full px-3.5 py-2.5 rounded-xl border border-[#111318]/12 text-sm"
+                        className="w-full px-3 py-2 rounded-xl border border-[#111522]/12 bg-white text-xs"
                       />
                     </label>
-                    <label className="block space-y-1 text-xs font-semibold text-[#374151]">
+                    <label className="block space-y-1 text-xs font-semibold text-[#334155]">
                       <span>Descrição da peça</span>
                       <input
                         type="text"
                         value={quoteItem}
                         onChange={(e) => setQuoteItem(e.target.value)}
-                        className="w-full px-3.5 py-2.5 rounded-xl border border-[#111318]/12 text-sm"
+                        className="w-full px-3 py-2 rounded-xl border border-[#111522]/12 bg-white text-xs"
                       />
                     </label>
-                    <div className="grid grid-cols-2 gap-3">
-                      <label className="block space-y-1 text-xs font-semibold text-[#374151]">
+                    <div className="grid grid-cols-2 gap-2.5">
+                      <label className="block space-y-1 text-xs font-semibold text-[#334155]">
                         <span>Valor (R$)</span>
                         <input
                           type="number"
                           value={quotePrice}
                           onChange={(e) => setQuotePrice(Number(e.target.value) || 0)}
-                          className="w-full px-3.5 py-2.5 rounded-xl border border-[#111318]/12 text-sm font-mono"
+                          className="w-full px-3 py-2 rounded-xl border border-[#111522]/12 bg-white text-xs tabular-nums"
                         />
                       </label>
-                      <label className="block space-y-1 text-xs font-semibold text-[#374151]">
+                      <label className="block space-y-1 text-xs font-semibold text-[#334155]">
                         <span>Frete (R$)</span>
                         <input
                           type="number"
                           value={quoteFreight}
                           onChange={(e) => setQuoteFreight(Number(e.target.value) || 0)}
-                          className="w-full px-3.5 py-2.5 rounded-xl border border-[#111318]/12 text-sm font-mono"
+                          className="w-full px-3 py-2 rounded-xl border border-[#111522]/12 bg-white text-xs tabular-nums"
                         />
                       </label>
                     </div>
                   </div>
 
-                  <div className="lg:col-span-7 bg-white rounded-[22px] border border-[#111318]/[0.09] p-6 sm:p-8 flex flex-col justify-between space-y-6">
-                    <div className="flex items-start justify-between gap-4 border-b border-[#111318]/[0.07] pb-4">
+                  <div className="lg:col-span-7 bg-white rounded-[20px] border border-[#111522]/[0.09] p-5 sm:p-6 flex flex-col justify-between space-y-5 shadow-[var(--shadow-xs)]">
+                    <div className="flex items-start justify-between gap-4 border-b border-[#111522]/[0.07] pb-3.5">
                       <div>
-                        <p className="text-[11px] font-semibold uppercase tracking-[0.1em] text-[#2D5BE3]">
+                        <p className="text-[11px] font-semibold uppercase tracking-[0.1em] text-[#2349BD]">
                           Proposta comercial
                         </p>
-                        <h3 className="text-lg font-bold text-[#111318] mt-1">{quoteClient || 'Cliente'}</h3>
+                        <h3 className="text-base font-bold text-[#0F172A] mt-0.5">{quoteClient || 'Cliente'}</h3>
                       </div>
-                      <span className="font-mono text-xs text-[#647084]">#ORC-2026-041</span>
+                      <span className="font-mono text-xs text-[#5B6679]">#ORC-2026-041</span>
                     </div>
 
-                    <div className="flex items-center justify-between gap-4 text-sm">
-                      <span className="text-[#374151]">{quoteItem || 'Item artesanal'}</span>
-                      <span className="font-mono tabular-nums font-semibold text-[#111318] whitespace-nowrap">
+                    <div className="flex items-center justify-between gap-4 text-xs sm:text-sm">
+                      <span className="text-[#334155]">{quoteItem || 'Item artesanal'}</span>
+                      <span className="tabular-nums font-semibold text-[#0F172A] whitespace-nowrap">
                         {formatBRL(quotePrice)}
                       </span>
                     </div>
 
-                    <div className="pt-4 border-t border-[#111318]/[0.07] space-y-2 text-xs">
-                      <div className="flex justify-between text-[#647084]">
+                    <div className="pt-3.5 border-t border-[#111522]/[0.07] space-y-1.5 text-xs">
+                      <div className="flex justify-between text-[#5B6679]">
                         <span>Frete estimado</span>
-                        <span className="font-mono tabular-nums">{formatBRL(quoteFreight)}</span>
+                        <span className="tabular-nums">{formatBRL(quoteFreight)}</span>
                       </div>
-                      <div className="flex justify-between text-base font-bold text-[#111318] pt-1">
+                      <div className="flex justify-between text-sm sm:text-base font-bold text-[#0F172A] pt-1">
                         <span>Total da proposta</span>
-                        <span className="font-mono tabular-nums text-[#2D5BE3]">
+                        <span className="tabular-nums text-[#2349BD]">
                           {formatBRL(quotePrice + quoteFreight)}
                         </span>
                       </div>
@@ -1154,83 +974,192 @@ export const LandingPageView: React.FC<LandingPageViewProps> = ({
           </div>
         </section>
 
-        <section id="studio" className="relative overflow-hidden bg-[#0B1228] text-white py-20 sm:py-24">
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-0 architectural-grid-dark opacity-60"
-          />
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute -bottom-24 right-10 w-[440px] h-[340px] rounded-full bg-[#2D5BE3]/30 blur-[120px]"
-          />
+        {/* FEATURES 3x2 GRID — AirLume / Nexora #1 style */}
+        <section id="recursos" className="py-18 sm:py-22 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-10">
+          <div className="max-w-2xl mx-auto text-center space-y-2.5">
+            <span className="inline-block px-3 py-1 rounded-full bg-[#EEF4FF] text-[#2349BD] text-[11px] font-semibold uppercase tracking-[0.12em]">
+              Recursos
+            </span>
+            <h2 className="text-2xl sm:text-4xl font-bold tracking-[-0.03em] leading-[1.12] text-[#0F172A]">
+              Tudo o que seu ateliê precisa para <span className="text-[#2D5BE3]">crescer com ordem</span>
+            </h2>
+          </div>
 
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10 grid grid-cols-1 lg:grid-cols-12 gap-10 items-center">
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-5">
+            {[
+              {
+                featured: true,
+                icon: Boxes,
+                title: 'Estoque em 3 Unidades',
+                desc: 'Compre em fios, rolos ou pacotes e consuma em centímetros ou unidades com conversão automática e saldo reservado.',
+              },
+              {
+                featured: false,
+                icon: Calculator,
+                title: 'Precificação Científica',
+                desc: 'Some materiais, perdas técnicas, hora trabalhada, taxas de cartão e margem líquida desejada em segundos.',
+              },
+              {
+                featured: false,
+                icon: Hammer,
+                title: 'Chão de Fábrica Kanban',
+                desc: 'Organize cada encomenda em 7 etapas do pedido recebido à entrega com cronograma e status ao vivo.',
+              },
+              {
+                featured: false,
+                icon: FileText,
+                title: 'Orçamentos em PDF',
+                desc: 'Emita propostas personalizadas com sua marca e converta em pedido mantendo a reserva de insumos.',
+              },
+              {
+                featured: false,
+                icon: TrendingUp,
+                title: 'Financeiro & DRE',
+                desc: 'Acompanhe receitas, despesas, contas a pagar, a receber e lucratividade real do período em tempo real.',
+              },
+              {
+                featured: false,
+                icon: ShieldCheck,
+                title: 'Multi-tenant & Equipe',
+                desc: 'Perfis de acesso por função, auditoria completa de ações e isolamento seguro de dados por ateliê.',
+              },
+            ].map((feat) => {
+              const Icon = feat.icon;
+              return (
+                <div
+                  key={feat.title}
+                  className={`rounded-[22px] p-6 border transition-all duration-200 flex flex-col justify-between gap-5 ${
+                    feat.featured
+                      ? 'bg-[#2D5BE3] text-white border-transparent shadow-[0_22px_44px_-16px_rgba(45,91,227,0.58)]'
+                      : 'bg-white text-[#111522] border-[#111522]/[0.075] shadow-[var(--shadow-card)] hover:border-[#2D5BE3]/30 hover:-translate-y-0.5'
+                  }`}
+                >
+                  <div className="space-y-4">
+                    <span
+                      className={`w-10 h-10 rounded-xl flex items-center justify-center ${
+                        feat.featured
+                          ? 'bg-white/18 text-white'
+                          : 'bg-[#EEF4FF] text-[#2349BD]'
+                      }`}
+                    >
+                      <Icon size={19} />
+                    </span>
+                    <div className="space-y-1.5">
+                      <h3 className="text-[15px] font-bold tracking-[-0.015em]">{feat.title}</h3>
+                      <p
+                        className={`text-[13px] leading-relaxed ${
+                          feat.featured ? 'text-blue-100' : 'text-[#5B6679]'
+                        }`}
+                      >
+                        {feat.desc}
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={primaryAction}
+                    className={`inline-flex items-center gap-1.5 text-xs font-semibold cursor-pointer self-start ${
+                      feat.featured ? 'text-white hover:opacity-85' : 'text-[#2349BD] hover:underline'
+                    }`}
+                  >
+                    <span>Explorar recurso</span>
+                    <ArrowRight size={13} />
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+
+        {/* STUDIO VIRTUAL SPLIT SHOWCASE — FinSuite style */}
+        <section id="studio" className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-16 sm:pb-20">
+          <div className="rounded-[28px] bg-white border border-[#111522]/[0.075] shadow-[var(--shadow-card)] p-6 sm:p-10 lg:p-12 grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
             <div className="lg:col-span-6 space-y-5">
-              <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[#93B4FF]">
-                Studio Virtual 3D
-              </p>
-              <h2 className="text-3xl sm:text-4xl font-bold tracking-[-0.03em] leading-[1.12]">
-                Seu cliente monta o terço em 3D usando o seu estoque real.
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#EFEBFF] text-[#4F46E5] text-[11px] font-semibold">
+                <Sparkles size={12} />
+                Studio Virtual Integrado
+              </span>
+              <h2 className="text-2xl sm:text-4xl font-bold tracking-[-0.03em] leading-[1.12] text-[#0F172A]">
+                Seu cliente personaliza o terço com o <span className="text-[#2D5BE3]">estoque real</span>.
               </h2>
-              <p className="text-sm sm:text-base text-slate-300 leading-relaxed max-w-xl">
-                Cada conta, entremeio e crucifixo habilitado no ERP aparece automaticamente no configurador interativo com preço calculado na hora.
+              <p className="text-sm text-[#475569] leading-relaxed max-w-lg">
+                Cada conta, entremeio e crucifixo habilitado no ERP aparece automaticamente no configurador interativo com cálculo de valor na hora e envio direto para seus orçamentos.
               </p>
-              <div className="pt-2 flex flex-wrap items-center gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                {[
+                  { icon: Layers, label: 'Catálogo sincronizado' },
+                  { icon: Users, label: 'Pedidos direto do link' },
+                  { icon: ShieldCheck, label: 'Margem protegida' },
+                  { icon: Compass, label: 'Identidade do ateliê' },
+                ].map((item) => {
+                  const Icon = item.icon;
+                  return (
+                    <div key={item.label} className="flex items-center gap-2.5 text-[13px] font-medium text-[#334155]">
+                      <span className="w-7 h-7 rounded-lg bg-[#EEF4FF] text-[#2349BD] flex items-center justify-center shrink-0">
+                        <Icon size={14} />
+                      </span>
+                      <span>{item.label}</span>
+                    </div>
+                  );
+                })}
+              </div>
+              <div className="pt-2">
                 <a
                   href="/studio"
-                  className="px-5 py-3 rounded-2xl bg-[#2D5BE3] hover:bg-[#2349BD] text-white text-sm font-semibold inline-flex items-center gap-2 transition-colors whitespace-nowrap"
+                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-[#111522] hover:bg-[#1E2436] text-white text-xs sm:text-[13px] font-semibold transition-colors whitespace-nowrap"
                 >
-                  <Wand2 size={16} />
-                  <span>Abrir Studio Virtual 3D</span>
+                  <Wand2 size={15} />
+                  <span>Abrir Studio Virtual</span>
+                  <ArrowUpRight size={14} />
                 </a>
               </div>
             </div>
 
-            <div className="lg:col-span-6 grid grid-cols-1 sm:grid-cols-2 gap-4">
-              {[
-                { icon: Layers, title: 'Catálogo sincronizado', desc: 'Apenas materiais ativos e disponíveis no estoque.' },
-                { icon: Users, title: 'Solicitação direta', desc: 'O cliente envia o modelo direto para seus orçamentos.' },
-                { icon: ShieldCheck, title: 'Precificação segura', desc: 'Fórmulas e margens protegidas no painel interno.' },
-                { icon: Compass, title: 'Identidade própria', desc: 'Cores, nome e logotipo do seu ateliê em destaque.' },
-              ].map((item) => {
-                const Icon = item.icon;
-                return (
-                  <div
-                    key={item.title}
-                    className="rounded-[22px] bg-white/[0.06] border border-white/10 p-5 space-y-2.5"
-                  >
-                    <Icon size={18} className="text-[#BEF264]" />
-                    <h3 className="text-sm font-bold text-white">{item.title}</h3>
-                    <p className="text-xs text-slate-300 leading-relaxed">{item.desc}</p>
+            <div className="lg:col-span-6">
+              <div className="rounded-[24px] overflow-hidden relative bg-[#0A1128] aspect-[4/3] border border-[#111522]/10 shadow-[0_24px_48px_-18px_rgba(15,23,42,0.3)]">
+                <img
+                  src="/images/mirado-auth-sculpture.jpg"
+                  alt="Configurador artesanal de terços MIRADO"
+                  className="w-full h-full object-cover opacity-90"
+                />
+                <div className="absolute inset-0 bg-gradient-to-t from-[#0A1128]/80 via-transparent to-transparent" />
+                <div className="absolute bottom-5 left-5 right-5 flex flex-wrap items-center justify-between gap-3">
+                  <div className="px-3.5 py-2 rounded-2xl bg-white/12 backdrop-blur-xl border border-white/20 text-white">
+                    <p className="text-[10.5px] text-blue-100">Link compartilhável</p>
+                    <p className="text-xs font-semibold">/studio · Ativo em tempo real</p>
                   </div>
-                );
-              })}
+                  <span className="px-3 py-1.5 rounded-full bg-[#ECF8E2] text-[#1A3309] text-xs font-bold">
+                    Incluso no plano
+                  </span>
+                </div>
+              </div>
             </div>
           </div>
         </section>
 
-        <section id="plano" className="py-20 sm:py-24 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
+        {/* PRICING — Plano Único Transparente */}
+        <section id="plano" className="py-16 sm:py-20 bg-white border-y border-[#111522]/[0.07]">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
             <div className="lg:col-span-6 space-y-4">
-              <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[#2D5BE3]">
-                Plano único transparente
-              </p>
-              <h2 className="text-3xl sm:text-4xl font-bold tracking-[-0.03em] leading-[1.12] text-[#111318]">
-                Acesso completo sem surpresas ou módulos bloqueados.
+              <span className="inline-block px-3 py-1 rounded-full bg-[#ECF8E2] text-[#1A3309] text-[11px] font-semibold uppercase tracking-[0.12em]">
+                Plano único
+              </span>
+              <h2 className="text-2xl sm:text-4xl font-bold tracking-[-0.03em] leading-[1.12] text-[#0F172A]">
+                Acesso completo sem módulos bloqueados.
               </h2>
-              <p className="text-sm sm:text-base text-[#4B5563] leading-relaxed max-w-xl">
-                Um único valor mensal com todos os recursos de gestão, precificação, Kanban, financeiro e Studio Virtual 3D liberados desde o primeiro dia.
+              <p className="text-sm text-[#475569] leading-relaxed max-w-lg">
+                Um único valor mensal com todos os recursos de gestão, precificação, Kanban, financeiro e Studio Virtual liberados desde o primeiro dia.
               </p>
-              <ul className="space-y-3 pt-2">
+              <ul className="space-y-2.5 pt-1">
                 {[
                   'Produtos, insumos e fichas técnicas ilimitadas',
                   'Controle físico, reservado e custo médio ponderado',
                   'Motor de precificação com taxas e margem líquida',
-                  'Orçamentos em PDF, Kanban e Studio Virtual 3D',
+                  'Orçamentos em PDF, Kanban e Studio Virtual',
                   'Contas a pagar, receber e fluxo de caixa',
                 ].map((benefit) => (
-                  <li key={benefit} className="flex items-center gap-2.5 text-sm text-[#374151]">
-                    <span className="w-5 h-5 rounded-full bg-[#E6F5C8] text-[#1B2C0A] flex items-center justify-center shrink-0">
+                  <li key={benefit} className="flex items-center gap-2.5 text-[13px] text-[#334155]">
+                    <span className="w-5 h-5 rounded-full bg-[#ECF8E2] text-[#1A3309] flex items-center justify-center shrink-0">
                       <Check size={12} strokeWidth={2.5} />
                     </span>
                     <span>{benefit}</span>
@@ -1240,18 +1169,18 @@ export const LandingPageView: React.FC<LandingPageViewProps> = ({
             </div>
 
             <div className="lg:col-span-6 lg:pl-8">
-              <div className="rounded-[28px] bg-[#111318] text-white p-8 sm:p-10 space-y-7 shadow-[0_32px_64px_-24px_rgba(17,19,24,0.45)]">
-                <div className="space-y-2">
-                  <p className="text-xs font-semibold uppercase tracking-[0.12em] text-[#BEF264]">
+              <div className="rounded-[26px] bg-gradient-to-br from-[#1E2436] to-[#0F131F] text-white p-7 sm:p-9 space-y-6 shadow-[0_28px_56px_-22px_rgba(15,23,42,0.5)]">
+                <div className="space-y-1.5">
+                  <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#BEF264]">
                     Plano Completo Ilimitado
                   </p>
                   <div className="flex items-baseline gap-2">
-                    <span className="text-4xl sm:text-5xl font-bold font-mono tabular-nums tracking-[-0.03em]">
+                    <span className="text-4xl sm:text-5xl font-bold font-sans tabular-nums tracking-[-0.03em]">
                       R$ 49,90
                     </span>
-                    <span className="text-sm text-[#A1A9B8]">/ mês</span>
+                    <span className="text-sm text-slate-300">/ mês</span>
                   </div>
-                  <p className="text-xs text-[#A1A9B8]">
+                  <p className="text-xs text-slate-300/85">
                     Cancele quando quiser, sem fidelidade ou taxa de adesão.
                   </p>
                 </div>
@@ -1259,13 +1188,13 @@ export const LandingPageView: React.FC<LandingPageViewProps> = ({
                 <button
                   type="button"
                   onClick={primaryAction}
-                  className="w-full py-4 rounded-2xl bg-[#2D5BE3] hover:bg-[#2349BD] text-white text-sm font-semibold transition-colors cursor-pointer inline-flex items-center justify-center gap-2"
+                  className="w-full h-12 rounded-full bg-[#2D5BE3] hover:bg-[#2349BD] text-white text-sm font-semibold transition-colors cursor-pointer inline-flex items-center justify-center gap-2"
                 >
                   <span>{isAuthenticated ? 'Voltar ao painel' : 'Criar conta e começar'}</span>
-                  <ArrowRight size={16} />
+                  <ArrowRight size={15} />
                 </button>
 
-                <p className="text-[11px] text-[#9AA5BA] text-center">
+                <p className="text-[11px] text-slate-400 text-center">
                   Configuração imediata com dados isolados por ateliê.
                 </p>
               </div>
@@ -1273,18 +1202,63 @@ export const LandingPageView: React.FC<LandingPageViewProps> = ({
           </div>
         </section>
 
-        <section id="faq" className="py-16 sm:py-20 bg-white border-t border-[#111318]/[0.07]">
-          <div className="max-w-3xl mx-auto px-4 sm:px-6 space-y-8">
-            <div className="text-center space-y-2">
-              <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[#2D5BE3]">
+        {/* DUAL VIBRANT CTA CARDS — FinSuite style */}
+        <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-16 sm:pt-20">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-5">
+            <div className="rounded-[26px] bg-gradient-to-br from-[#6D5BE3] to-[#4F46E5] text-white p-7 sm:p-9 space-y-4 shadow-[0_24px_48px_-20px_rgba(79,70,229,0.5)]">
+              <span className="w-10 h-10 rounded-full bg-white text-[#4F46E5] flex items-center justify-center">
+                <Compass size={19} />
+              </span>
+              <div className="space-y-1.5">
+                <h3 className="text-2xl font-bold tracking-[-0.025em]">Começar no ERP</h3>
+                <p className="text-sm text-indigo-100 max-w-sm">
+                  Crie seu ambiente em menos de um minuto e organize estoque, custos e entregas hoje.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={primaryAction}
+                className="px-5 py-2.5 rounded-full border border-white/45 hover:bg-white hover:text-[#4F46E5] text-white text-xs font-semibold transition-all cursor-pointer inline-flex items-center gap-1.5"
+              >
+                <span>{isAuthenticated ? 'Abrir painel' : 'Criar conta grátis'}</span>
+                <ArrowRight size={14} />
+              </button>
+            </div>
+
+            <div className="rounded-[26px] bg-gradient-to-br from-[#D6F599] to-[#B7E866] text-[#1A3309] p-7 sm:p-9 space-y-4 shadow-[0_24px_48px_-20px_rgba(132,204,22,0.38)]">
+              <span className="w-10 h-10 rounded-full bg-[#111522] text-white flex items-center justify-center">
+                <Wand2 size={18} />
+              </span>
+              <div className="space-y-1.5">
+                <h3 className="text-2xl font-bold tracking-[-0.025em]">Testar Studio Virtual</h3>
+                <p className="text-sm text-[#1A3309]/80 max-w-sm">
+                  Veja como seus clientes montam e personalizam peças devocionais usando o seu catálogo real.
+                </p>
+              </div>
+              <a
+                href="/studio"
+                className="px-5 py-2.5 rounded-full border border-[#1A3309]/40 hover:bg-[#111522] hover:text-white hover:border-transparent text-[#1A3309] text-xs font-semibold transition-all inline-flex items-center gap-1.5"
+              >
+                <span>Abrir Studio</span>
+                <ArrowUpRight size={14} />
+              </a>
+            </div>
+          </div>
+        </section>
+
+        {/* FAQ */}
+        <section id="faq" className="py-16 sm:py-20">
+          <div className="max-w-3xl mx-auto px-4 sm:px-6 space-y-7">
+            <div className="text-center space-y-1.5">
+              <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#2349BD]">
                 Dúvidas frequentes
               </p>
-              <h2 className="text-2xl sm:text-3xl font-bold tracking-[-0.025em] text-[#111318]">
+              <h2 className="text-2xl sm:text-3xl font-bold tracking-[-0.025em] text-[#0F172A]">
                 Perguntas sobre o funcionamento
               </h2>
             </div>
 
-            <div className="divide-y divide-[#111318]/[0.08] border-y border-[#111318]/[0.08]">
+            <div className="divide-y divide-[#111522]/[0.08] border-y border-[#111522]/[0.08] bg-white rounded-2xl px-5 sm:px-6 shadow-[var(--shadow-xs)]">
               {FAQ_ITEMS.map((item, idx) => {
                 const open = expandedFaq === idx;
                 return (
@@ -1292,16 +1266,16 @@ export const LandingPageView: React.FC<LandingPageViewProps> = ({
                     <button
                       type="button"
                       onClick={() => setExpandedFaq(open ? null : idx)}
-                      className="w-full py-5 flex items-center justify-between gap-4 text-left cursor-pointer"
+                      className="w-full py-4.5 flex items-center justify-between gap-4 text-left cursor-pointer"
                     >
-                      <span className="text-sm sm:text-base font-semibold text-[#111318]">{item.q}</span>
+                      <span className="text-sm font-semibold text-[#0F172A]">{item.q}</span>
                       <ChevronDown
-                        size={18}
-                        className={`text-[#647084] shrink-0 transition-transform ${open ? 'rotate-180' : ''}`}
+                        size={17}
+                        className={`text-[#5B6679] shrink-0 transition-transform ${open ? 'rotate-180' : ''}`}
                       />
                     </button>
                     {open && (
-                      <p className="pb-5 text-sm text-[#4B5563] leading-relaxed">{item.a}</p>
+                      <p className="pb-4.5 text-[13px] text-[#475569] leading-relaxed">{item.a}</p>
                     )}
                   </div>
                 );
@@ -1309,49 +1283,65 @@ export const LandingPageView: React.FC<LandingPageViewProps> = ({
             </div>
           </div>
         </section>
-
-        <section className="py-20 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="rounded-[28px] bg-[#EAE6FD] border border-[#6D5BE3]/15 p-8 sm:p-14 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
-            <div className="space-y-2 max-w-xl">
-              <h2 className="text-2xl sm:text-4xl font-bold tracking-[-0.03em] text-[#1C1642]">
-                Pronto para organizar o seu ateliê com clareza?
-              </h2>
-              <p className="text-sm sm:text-base text-[#1C1642]/75">
-                Acesse agora o painel completo ou entre no Studio Virtual 3D para ver a experiência de personalização.
-              </p>
-            </div>
-            <div className="flex flex-wrap items-center gap-3 shrink-0">
-              <button
-                type="button"
-                onClick={primaryAction}
-                className="px-6 py-3.5 rounded-2xl bg-[#111318] hover:bg-[#222733] text-white text-sm font-semibold transition-colors cursor-pointer inline-flex items-center gap-2 whitespace-nowrap"
-              >
-                <span>{isAuthenticated ? 'Abrir painel' : 'Começar agora'}</span>
-                <ArrowRight size={16} />
-              </button>
-            </div>
-          </div>
-        </section>
       </main>
 
-      <footer className="border-t border-[#111318]/[0.07] bg-white">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-[#647084]">
-          <div className="flex items-center gap-2">
-            <Compass size={15} className="text-[#2D5BE3]" />
-            <span className="font-semibold text-[#111318]">Ateliê Sagrado</span>
-            <span>· Gestão Artesanal</span>
+      {/* Structured Footer — FinSuite style */}
+      <footer className="border-t border-[#111522]/[0.07] bg-white">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 grid grid-cols-1 md:grid-cols-12 gap-8 text-xs text-[#5B6679]">
+          <div className="md:col-span-5 space-y-3">
+            <div className="flex items-center gap-2.5">
+              <span className="w-7 h-7 rounded-lg bg-[#2D5BE3] text-white flex items-center justify-center">
+                <Compass size={14} />
+              </span>
+              <span className="text-sm font-bold text-[#0F172A]">MIRADO</span>
+            </div>
+            <p className="max-w-xs leading-relaxed">
+              ERP especializado em gestão de produção artesanal, custeio real e Studio Virtual para ateliês católicos.
+            </p>
           </div>
-          <div className="flex items-center gap-5">
-            <a href="#recursos" className="hover:text-[#111318]">Recursos</a>
-            <a href="#simulador" className="hover:text-[#111318]">Simulador</a>
-            <a href="/studio" className="hover:text-[#111318]">Studio 3D</a>
-            <button
-              type="button"
-              onClick={isAuthenticated ? onOpenApp : onLogin}
-              className="hover:text-[#111318] cursor-pointer"
-            >
-              Entrar
-            </button>
+
+          <div className="md:col-span-7 grid grid-cols-2 sm:grid-cols-3 gap-6">
+            <div className="space-y-2.5">
+              <p className="font-bold text-[#0F172A]">Produto</p>
+              <div className="flex flex-col space-y-2">
+                <a href="#recursos" className="hover:text-[#0F172A]">Recursos</a>
+                <a href="#simulador" className="hover:text-[#0F172A]">Simulador</a>
+                <a href="#plano" className="hover:text-[#0F172A]">Plano</a>
+              </div>
+            </div>
+            <div className="space-y-2.5">
+              <p className="font-bold text-[#0F172A]">Acesso</p>
+              <div className="flex flex-col space-y-2">
+                <button
+                  type="button"
+                  onClick={isAuthenticated ? onOpenApp : onLogin}
+                  className="text-left hover:text-[#0F172A] cursor-pointer"
+                >
+                  Entrar
+                </button>
+                <button
+                  type="button"
+                  onClick={primaryAction}
+                  className="text-left hover:text-[#0F172A] cursor-pointer"
+                >
+                  Criar conta
+                </button>
+                <a href="/studio" className="hover:text-[#0F172A]">Studio Virtual</a>
+              </div>
+            </div>
+            <div className="space-y-2.5">
+              <p className="font-bold text-[#0F172A]">Ajuda</p>
+              <div className="flex flex-col space-y-2">
+                <a href="#faq" className="hover:text-[#0F172A]">Perguntas frequentes</a>
+                <a href="#topo" className="hover:text-[#0F172A]">Voltar ao topo</a>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div className="border-t border-[#111522]/[0.06] py-4">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-2 text-[11px] text-[#64748B]">
+            <span>© {new Date().getFullYear()} MIRADO · Todos os direitos reservados</span>
+            <span>ERP & Ateliê Católico</span>
           </div>
         </div>
       </footer>

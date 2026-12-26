@@ -1,5 +1,4 @@
 import React, { forwardRef } from 'react';
-import { Check } from 'lucide-react';
 
 export interface CheckboxProps extends Omit<React.InputHTMLAttributes<HTMLInputElement>, 'type'> {
   label?: React.ReactNode;
@@ -44,15 +43,29 @@ export const Checkbox = forwardRef<HTMLInputElement, CheckboxProps>(({
             }
           }}
           className={`
-            w-4.5 h-4.5 rounded-md border transition-all duration-150 flex items-center justify-center cursor-pointer
+            w-4.5 h-4.5 rounded-md border transition-all duration-150 flex items-center justify-center cursor-pointer active:scale-90
             ${checked
-              ? 'bg-[var(--primary)] border-[var(--primary)] text-[var(--primary-foreground)] shadow-2xs'
+              ? 'bg-[var(--primary)] border-[var(--primary)] text-[var(--primary-foreground)] shadow-[var(--glow-primary-sm)]'
               : 'bg-[var(--input-bg)] border-[var(--input-border)] hover:border-[var(--border-strong)] peer-focus-visible:ring-2 peer-focus-visible:ring-[var(--ring)]'}
             ${disabled ? 'cursor-not-allowed bg-[var(--surface-subtle)] border-[var(--border)]' : ''}
             ${error ? 'border-rose-400' : ''}
           `}
         >
-          {checked && <Check size={12} strokeWidth={3} />}
+          {checked && (
+            <svg
+              width="12"
+              height="12"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="3.5"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <polyline points="20 6 9 17 4 12" className="kinetic-check-path" />
+            </svg>
+          )}
         </div>
       </div>
 

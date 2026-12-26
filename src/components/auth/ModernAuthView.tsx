@@ -2,6 +2,12 @@ import React, { useState, useEffect } from 'react';
 import { useAuth } from '../../hooks/useAuth';
 import { toast } from '../Toast';
 import { BrandMark } from '../ui/BrandMark';
+import {
+  BeamContainer,
+  LiveStatusDot,
+  KineticLoader,
+  TiltCard3D,
+} from '../ui/EffectsLibrary';
 import { safeStorage } from '../../utils/storage';
 import { applyThemeColors, applyThemeMode, DEFAULT_BRAND_COLORS } from '../../utils/theme';
 import {
@@ -14,10 +20,13 @@ import {
   ArrowLeft,
   Sun,
   Moon,
+  ShieldCheck,
+  Check,
+  Eye,
+  EyeOff,
+  Sparkles,
   Layers,
   Calculator,
-  Hammer,
-  Check,
 } from 'lucide-react';
 import { PlanId } from '../../domain/types/auth';
 
@@ -48,10 +57,11 @@ export const ModernAuthView: React.FC<ModernAuthViewProps> = ({
   const { login, loginWithGoogle, register, recoverPassword, resetPassword, loading } = useAuth();
 
   const [mode, setMode] = useState<'login' | 'register' | 'recover' | 'reset'>(initialMode);
+  const [showPassword, setShowPassword] = useState(false);
 
   const [brand, setBrand] = useState<StoredBrandPreview>({
-    companyName: 'Ateliê Sagrado',
-    tagline: 'ERP Artesanal',
+    companyName: 'MIRADO',
+    tagline: 'ERP & Ateliê Católico',
     logo: '',
     brandIcon: 'compass',
     theme: 'light',
@@ -67,8 +77,8 @@ export const ModernAuthView: React.FC<ModernAuthViewProps> = ({
         const parsed = JSON.parse(raw);
         const resolvedTheme = parsed?.theme === 'dark' ? 'dark' : 'light';
         const nextBrand: StoredBrandPreview = {
-          companyName: parsed?.nomeFantasia || parsed?.companyName || 'Ateliê Sagrado',
-          tagline: parsed?.systemTagline || 'ERP Artesanal',
+          companyName: parsed?.nomeFantasia || parsed?.companyName || 'MIRADO',
+          tagline: parsed?.systemTagline || 'ERP & Ateliê Católico',
           logo: parsed?.logo || '',
           brandIcon: parsed?.brandIcon || 'compass',
           theme: resolvedTheme,
@@ -199,142 +209,151 @@ export const ModernAuthView: React.FC<ModernAuthViewProps> = ({
     }
   };
 
-  const authInputClass =
-    'w-full px-4 py-3 rounded-xl border border-[var(--input-border)] bg-[var(--input-bg)] text-[var(--fg)] placeholder:text-[var(--fg-subtle)] focus:outline-none focus:ring-2 focus:ring-[var(--focus-ring)] focus:border-[var(--primary)] text-sm transition-all';
+  const inputWrap =
+    'relative flex items-center group';
+  const inputBase =
+    'w-full h-11 rounded-xl border border-[var(--input-border)] bg-[var(--surface)] text-[var(--fg)] placeholder:text-[var(--fg-subtle)] focus:outline-none focus:ring-3 focus:ring-[var(--focus-ring)] focus:border-[var(--primary)] text-[13px] transition-all shadow-[var(--shadow-xs)]';
 
   return (
-    <div className="min-h-screen w-full grid grid-cols-1 lg:grid-cols-12 bg-[var(--bg-canvas)] text-[var(--fg)] font-sans transition-colors">
-      <aside className="hidden lg:flex lg:col-span-5 xl:col-span-6 relative overflow-hidden bg-[#0B1228] text-white flex-col justify-between p-10 xl:p-14">
-        <div
+    <div className="min-h-screen w-full grid grid-cols-1 lg:grid-cols-12 bg-[var(--bg-canvas)] text-[var(--fg)] font-sans transition-colors overflow-x-clip">
+      {/* Left Editorial Studio Panel — AirLume Fluted Indigo + Dashboard White Sculpture */}
+      <aside className="hidden lg:flex lg:col-span-6 xl:col-span-6 relative overflow-hidden bg-[#0A1128] text-white flex-col justify-between p-8 xl:p-12">
+        {/* Seamless 3D generated sculpture backdrop */}
+        <img
+          src="/images/mirado-auth-sculpture.jpg"
+          alt=""
           aria-hidden="true"
-          className="pointer-events-none absolute inset-0 architectural-grid-dark opacity-70"
+          className="pointer-events-none absolute inset-0 w-full h-full object-cover object-center opacity-75 scale-[1.03]"
         />
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute -top-32 -right-24 w-[460px] h-[460px] rounded-full bg-[#2D5BE3]/30 blur-[110px]"
+          className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#0A1128]/82 via-[#0A1128]/35 to-[#060A18]/92"
         />
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute bottom-0 left-0 w-[380px] h-[380px] rounded-full bg-[#6D5BE3]/20 blur-[110px]"
+          className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#0A1128]/55 via-transparent to-[#0A1128]/65"
         />
 
-        <div className="relative z-10 flex items-center gap-3">
-          <BrandMark
-            logo={brand.logo}
-            brandIcon={brand.brandIcon}
-            name={brand.companyName}
-            size="md"
-            variant="solid"
-          />
-          <div className="min-w-0">
-            <span className="block text-base font-bold tracking-[-0.015em] text-white truncate">
-              {brand.companyName}
-            </span>
-            <span className="block text-[11px] font-medium text-blue-200/75 uppercase tracking-[0.1em]">
-              {brand.tagline}
-            </span>
+        {/* Brand top row */}
+        <div className="relative z-10 flex items-center justify-between gap-4">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <BrandMark
+              logo={brand.logo}
+              brandIcon={brand.brandIcon}
+              name={brand.companyName}
+              size="sm"
+              variant="solid"
+            />
+            <div className="min-w-0">
+              <span className="block text-sm font-bold tracking-[-0.015em] text-white truncate">
+                {brand.companyName}
+              </span>
+              <span className="block text-[10.5px] font-medium text-blue-200/80 uppercase tracking-[0.12em]">
+                {brand.tagline}
+              </span>
+            </div>
           </div>
+
+          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/[0.1] border border-white/15 backdrop-blur-md text-[11px] font-medium text-blue-100">
+            <LiveStatusDot tone="success" size="sm" />
+            Studio & ERP
+          </span>
         </div>
 
-        <div className="relative z-10 space-y-8 my-auto py-8 max-w-xl">
-          <div className="space-y-4">
-            <h2 className="text-3xl xl:text-[42px] font-bold tracking-[-0.03em] leading-[1.1] text-white">
-              Gestão exata para cada peça que sai da sua bancada.
+        {/* Center editorial message & floating glass chips */}
+        <div className="relative z-10 my-auto py-8 max-w-lg space-y-6">
+          <div className="space-y-3">
+            <h2 className="text-3xl xl:text-[38px] font-bold tracking-[-0.03em] leading-[1.1] text-white">
+              Precisão artesanal do{' '}
+              <span className="text-[#8DB2FF]">estoque à entrega</span>.
             </h2>
-            <p className="text-sm xl:text-base text-slate-300 leading-relaxed max-w-lg">
-              Controle estoque com saldo reservado, calcule custos com perda técnica real e acompanhe produção, orçamentos e caixa em um único painel.
+            <p className="text-[13.5px] xl:text-sm text-slate-200/85 leading-relaxed max-w-md">
+              Reúna fichas técnicas, custo médio ponderado, chão de fábrica Kanban, financeiro e Studio Virtual em um ambiente pensado para ateliês católicos.
             </p>
           </div>
 
-          <div className="grid grid-cols-12 gap-3.5">
-            <div className="col-span-12 rounded-[22px] bg-white/[0.06] border border-white/10 backdrop-blur-sm p-5 space-y-3">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2.5 text-sm font-semibold text-white">
-                  <span className="w-8 h-8 rounded-full bg-[#2D5BE3] text-white flex items-center justify-center">
-                    <Layers size={15} />
+          <TiltCard3D intensity={4}>
+            <div className="grid grid-cols-2 gap-3 pt-1">
+              <div className="rounded-2xl bg-white/[0.09] border border-white/16 backdrop-blur-xl p-4 space-y-2 shadow-[0_18px_36px_-18px_rgba(0,0,0,0.65)]">
+                <div className="flex items-center justify-between">
+                  <span className="w-7 h-7 rounded-lg bg-[#2D5BE3]/85 text-white flex items-center justify-center">
+                    <Calculator size={14} />
                   </span>
-                  <span>Resumo operacional integrado</span>
+                  <span className="text-[11px] font-semibold text-[#BEF264] tabular-nums">
+                    CMP Real
+                  </span>
                 </div>
-                <span className="text-sm font-mono font-bold tabular-nums text-[#BEF264]">
-                  68,2%
-                </span>
-              </div>
-              <div className="w-full h-2 rounded-full bg-white/10 overflow-hidden">
-                <div className="h-full w-[68.2%] rounded-full bg-gradient-to-r from-[#2D5BE3] to-[#BEF264]" />
-              </div>
-              <p className="text-xs text-slate-300/90">
-                Margem média líquida preservada automaticamente em cada orçamento convertido.
-              </p>
-            </div>
-
-            <div className="col-span-6 rounded-[22px] bg-[#EAE6FD] text-[#1C1642] p-5 space-y-2.5">
-              <span className="w-8 h-8 rounded-full bg-white/80 text-[#4F46E5] flex items-center justify-center">
-                <Calculator size={15} />
-              </span>
-              <div>
-                <p className="text-xs font-semibold text-[#1C1642]/75">Custo médio</p>
-                <p className="text-xl font-bold font-mono tabular-nums tracking-[-0.02em]">
-                  CMP Real
+                <p className="text-xs font-semibold text-white">3 unidades de medida</p>
+                <p className="text-[11px] text-slate-300/85 leading-snug">
+                  Compra, estoque e consumo convertidos automaticamente.
                 </p>
               </div>
-              <p className="text-[11px] text-[#1C1642]/75 leading-snug">
-                3 unidades de medida entre compra, estoque e consumo.
-              </p>
-            </div>
 
-            <div className="col-span-6 rounded-[22px] bg-[#E6F5C8] text-[#1B2C0A] p-5 space-y-2.5">
-              <span className="w-8 h-8 rounded-full bg-white/80 text-[#4D7C0F] flex items-center justify-center">
-                <Hammer size={15} />
-              </span>
-              <div>
-                <p className="text-xs font-semibold text-[#1B2C0A]/75">Bancada Kanban</p>
-                <p className="text-xl font-bold font-mono tabular-nums tracking-[-0.02em]">
-                  4 etapas
+              <div className="rounded-2xl bg-white/[0.09] border border-white/16 backdrop-blur-xl p-4 space-y-2 shadow-[0_18px_36px_-18px_rgba(0,0,0,0.65)]">
+                <div className="flex items-center justify-between">
+                  <span className="w-7 h-7 rounded-lg bg-white/15 text-blue-100 flex items-center justify-center">
+                    <Layers size={14} />
+                  </span>
+                  <span className="text-[11px] font-semibold text-blue-200 tabular-nums">
+                    7 etapas
+                  </span>
+                </div>
+                <p className="text-xs font-semibold text-white">Produção integrada</p>
+                <p className="text-[11px] text-slate-300/85 leading-snug">
+                  Reserva automática sem duplicar baixas de materiais.
                 </p>
               </div>
-              <p className="text-[11px] text-[#1B2C0A]/75 leading-snug">
-                Reserva automática de insumos sem duplicar baixas.
-              </p>
             </div>
-          </div>
+          </TiltCard3D>
         </div>
 
-        <div className="relative z-10 flex items-center justify-between text-xs text-slate-400 border-t border-white/10 pt-5">
-          <span>{brand.companyName} · Plataforma de Gestão Artesanal</span>
-          <span className="font-mono">Studio 3D incluso</span>
+        {/* Footer trust bar */}
+        <div className="relative z-10 flex items-center justify-between text-[11px] text-slate-300/80 border-t border-white/12 pt-4">
+          <span className="inline-flex items-center gap-1.5">
+            <ShieldCheck size={14} className="text-[#8DB2FF]" />
+            Dados isolados por ateliê (Multi-tenant)
+          </span>
+          <span className="font-medium text-blue-200/80">Configurador incluso</span>
         </div>
       </aside>
 
-      <main className="lg:col-span-7 xl:col-span-6 flex flex-col justify-between p-5 sm:p-8 lg:p-12 xl:p-16 overflow-y-auto">
-        <div className="flex items-center justify-between gap-3 mb-8 lg:mb-0">
+      {/* Right Auth Form Column — Clean Light/Dark Glass Surface */}
+      <main className="lg:col-span-6 xl:col-span-6 flex flex-col justify-between p-5 sm:p-8 lg:p-10 xl:p-14 relative overflow-y-auto">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -top-24 -right-24 w-72 h-72 rounded-full bg-[var(--primary)]/10 blur-3xl"
+        />
+
+        {/* Top navigation row */}
+        <div className="relative z-10 flex items-center justify-between gap-3 mb-6 lg:mb-0">
           {onBackToLanding ? (
             <button
               type="button"
               onClick={onBackToLanding}
-              className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--fg-muted)] hover:text-[var(--fg)] transition-colors cursor-pointer whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-[var(--border)] bg-[var(--surface)]/85 hover:bg-[var(--surface)] text-xs font-semibold text-[var(--fg-secondary)] hover:text-[var(--fg)] transition-all cursor-pointer shadow-[var(--shadow-xs)]"
             >
-              <ArrowLeft size={14} />
-              <span>Apresentação</span>
+              <ArrowLeft size={13} />
+              <span>Voltar à apresentação</span>
             </button>
           ) : (
             <a
               href="?page=landing"
-              className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--fg-muted)] hover:text-[var(--fg)] transition-colors cursor-pointer whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-[var(--border)] bg-[var(--surface)]/85 hover:bg-[var(--surface)] text-xs font-semibold text-[var(--fg-secondary)] hover:text-[var(--fg)] transition-all cursor-pointer shadow-[var(--shadow-xs)]"
             >
-              <ArrowLeft size={14} />
-              <span>Apresentação</span>
+              <ArrowLeft size={13} />
+              <span>Voltar à apresentação</span>
             </a>
           )}
 
           <button
             type="button"
             onClick={toggleLoginTheme}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-[var(--border)] bg-[var(--surface)] hover:bg-[var(--surface-hover)] text-xs font-semibold text-[var(--fg-secondary)] cursor-pointer transition-colors whitespace-nowrap shrink-0"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-[var(--border)] bg-[var(--surface)]/85 hover:bg-[var(--surface)] text-xs font-semibold text-[var(--fg-secondary)] hover:text-[var(--fg)] cursor-pointer transition-all shadow-[var(--shadow-xs)]"
             title={brand.theme === 'dark' ? 'Alternar para tema claro' : 'Alternar para tema escuro'}
           >
             {brand.theme === 'dark' ? (
               <>
-                <Sun size={13} className="text-[var(--primary)]" />
+                <Sun size={13} className="text-[var(--primary-ink)]" />
                 <span>Claro</span>
               </>
             ) : (
@@ -346,42 +365,49 @@ export const ModernAuthView: React.FC<ModernAuthViewProps> = ({
           </button>
         </div>
 
-        <div className="w-full max-w-[460px] mx-auto my-auto py-4">
-          <div className="bg-[var(--surface)] border border-[var(--border)] shadow-[var(--shadow-card)] rounded-[28px] p-6 sm:p-8 space-y-6">
-            <div className="space-y-2">
-              <div className="flex lg:hidden items-center gap-2.5 mb-4">
-                <BrandMark
-                  logo={brand.logo}
-                  brandIcon={brand.brandIcon}
-                  name={brand.companyName}
-                  size="sm"
-                  variant="soft"
-                />
-                <span className="font-bold text-sm text-[var(--fg)] tracking-[-0.015em]">
+        {/* Form card */}
+        <div className="relative z-10 w-full max-w-[420px] mx-auto my-auto py-4">
+          <div className="bg-[var(--surface)]/92 backdrop-blur-xl border border-[var(--border)] shadow-[var(--shadow-card-hover)] rounded-[26px] p-6 sm:p-7 space-y-5">
+            {/* Mobile Brand Header */}
+            <div className="flex lg:hidden items-center gap-2.5 pb-1">
+              <BrandMark
+                logo={brand.logo}
+                brandIcon={brand.brandIcon}
+                name={brand.companyName}
+                size="sm"
+                variant="solid"
+              />
+              <div>
+                <span className="block font-bold text-sm text-[var(--fg)] leading-tight">
                   {brand.companyName}
                 </span>
+                <span className="block text-[10.5px] uppercase tracking-[0.1em] text-[var(--fg-muted)]">
+                  {brand.tagline}
+                </span>
               </div>
+            </div>
 
-              <h1 className="text-2xl sm:text-[28px] font-bold tracking-[-0.025em] text-[var(--fg)] leading-tight">
+            <div className="space-y-1">
+              <h1 className="text-xl sm:text-[24px] font-bold tracking-[-0.025em] text-[var(--fg)] leading-tight">
                 {mode === 'login' && 'Acesse seu painel'}
                 {mode === 'register' && 'Crie a conta do ateliê'}
                 {mode === 'recover' && 'Recuperar acesso'}
                 {mode === 'reset' && 'Definir nova senha'}
               </h1>
-              <p className="text-sm text-[var(--fg-muted)] leading-relaxed">
+              <p className="text-[12.5px] text-[var(--fg-muted)] leading-relaxed">
                 {mode === 'login' && 'Entre com suas credenciais para gerenciar produção, estoque e financeiro.'}
-                {mode === 'register' && 'Comece com acesso completo a todos os módulos em menos de um minuto.'}
-                {mode === 'recover' && 'Enviaremos um código de redefinição para o e-mail da sua conta.'}
+                {mode === 'register' && 'Acesso completo a todos os módulos em menos de um minuto.'}
+                {mode === 'recover' && 'Enviaremos um código de redefinição para o e-mail cadastrado.'}
                 {mode === 'reset' && 'Informe o código recebido e escolha uma nova senha segura.'}
               </p>
             </div>
 
             {(mode === 'login' || mode === 'register') && (
-              <div className="grid grid-cols-2 gap-1 p-1 bg-[var(--surface-subtle)] border border-[var(--border)] rounded-2xl">
+              <div className="grid grid-cols-2 gap-1 p-1 bg-[var(--surface-subtle)] border border-[var(--border)] rounded-full">
                 <button
                   type="button"
                   onClick={() => setMode('login')}
-                  className={`py-2.5 text-xs font-semibold rounded-xl transition-all cursor-pointer ${
+                  className={`py-2 text-xs font-semibold rounded-full transition-all cursor-pointer ${
                     mode === 'login'
                       ? 'bg-[var(--secondary)] text-[var(--secondary-foreground)] shadow-[var(--shadow-xs)]'
                       : 'text-[var(--fg-muted)] hover:text-[var(--fg)]'
@@ -392,7 +418,7 @@ export const ModernAuthView: React.FC<ModernAuthViewProps> = ({
                 <button
                   type="button"
                   onClick={() => setMode('register')}
-                  className={`py-2.5 text-xs font-semibold rounded-xl transition-all cursor-pointer ${
+                  className={`py-2 text-xs font-semibold rounded-full transition-all cursor-pointer ${
                     mode === 'register'
                       ? 'bg-[var(--secondary)] text-[var(--secondary-foreground)] shadow-[var(--shadow-xs)]'
                       : 'text-[var(--fg-muted)] hover:text-[var(--fg)]'
@@ -404,25 +430,28 @@ export const ModernAuthView: React.FC<ModernAuthViewProps> = ({
             )}
 
             {mode === 'login' && (
-              <form onSubmit={handleLoginSubmit} className="space-y-4">
-                <div>
-                  <label className="text-xs font-semibold text-[var(--fg-secondary)] mb-1.5 flex items-center gap-1.5">
-                    <User size={13} className="text-[var(--fg-subtle)]" /> E-mail ou Usuário
+              <form onSubmit={handleLoginSubmit} className="space-y-3.5">
+                <div className="space-y-1">
+                  <label className="text-[11.5px] font-semibold text-[var(--fg-secondary)] block">
+                    E-mail ou Usuário
                   </label>
-                  <input
-                    type="text"
-                    value={emailOrUsername}
-                    onChange={(e) => setEmailOrUsername(e.target.value)}
-                    placeholder="admin@atelie.com"
-                    required
-                    className={authInputClass}
-                  />
+                  <div className={inputWrap}>
+                    <Mail size={15} className="absolute left-3.5 text-[var(--fg-subtle)] group-focus-within:text-[var(--primary-ink)] pointer-events-none" />
+                    <input
+                      type="text"
+                      value={emailOrUsername}
+                      onChange={(e) => setEmailOrUsername(e.target.value)}
+                      placeholder="admin@atelie.com"
+                      required
+                      className={`${inputBase} pl-10 pr-3.5`}
+                    />
+                  </div>
                 </div>
 
-                <div>
-                  <div className="flex justify-between items-center mb-1.5">
-                    <label className="text-xs font-semibold text-[var(--fg-secondary)] flex items-center gap-1.5">
-                      <KeyRound size={13} className="text-[var(--fg-subtle)]" /> Senha
+                <div className="space-y-1">
+                  <div className="flex justify-between items-center">
+                    <label className="text-[11.5px] font-semibold text-[var(--fg-secondary)]">
+                      Senha
                     </label>
                     <button
                       type="button"
@@ -430,22 +459,33 @@ export const ModernAuthView: React.FC<ModernAuthViewProps> = ({
                         setRecoverEmail(emailOrUsername);
                         setMode('recover');
                       }}
-                      className="text-xs font-semibold text-[var(--primary)] hover:underline cursor-pointer"
+                      className="text-[11.5px] font-semibold text-[var(--primary-ink)] hover:underline cursor-pointer"
                     >
                       Esqueceu a senha?
                     </button>
                   </div>
-                  <input
-                    type="password"
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    placeholder="••••••••"
-                    required
-                    className={authInputClass}
-                  />
+                  <div className={inputWrap}>
+                    <KeyRound size={15} className="absolute left-3.5 text-[var(--fg-subtle)] group-focus-within:text-[var(--primary-ink)] pointer-events-none" />
+                    <input
+                      type={showPassword ? 'text' : 'password'}
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      placeholder="••••••••"
+                      required
+                      className={`${inputBase} pl-10 pr-10`}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowPassword((prev) => !prev)}
+                      className="absolute right-3 text-[var(--fg-subtle)] hover:text-[var(--fg)] cursor-pointer p-1"
+                      aria-label={showPassword ? 'Ocultar senha' : 'Mostrar senha'}
+                    >
+                      {showPassword ? <EyeOff size={15} /> : <Eye size={15} />}
+                    </button>
+                  </div>
                 </div>
 
-                <label className="flex items-center gap-2 cursor-pointer text-xs text-[var(--fg-muted)] font-medium pt-0.5">
+                <label className="flex items-center gap-2 cursor-pointer text-[11.5px] text-[var(--fg-muted)] font-medium pt-0.5 select-none">
                   <input
                     type="checkbox"
                     checked={rememberMe}
@@ -455,98 +495,112 @@ export const ModernAuthView: React.FC<ModernAuthViewProps> = ({
                   Manter conectado neste dispositivo
                 </label>
 
-                <button
-                  type="submit"
-                  disabled={loading}
-                  className="w-full py-3.5 bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-[var(--primary-foreground)] font-semibold rounded-xl shadow-[var(--shadow-xs)] transition-all flex items-center justify-center gap-2 cursor-pointer text-sm disabled:opacity-60"
-                >
-                  {loading ? (
-                    <span className="w-5 h-5 border-2 border-current border-t-transparent rounded-full animate-spin" />
-                  ) : (
-                    <>
-                      <span>Entrar no Sistema</span>
-                      <ArrowRight size={16} />
-                    </>
-                  )}
-                </button>
+                <BeamContainer rounded="full" className="w-full flex">
+                  <button
+                    type="submit"
+                    disabled={loading}
+                    className="group w-full h-11 bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-[var(--primary-foreground)] font-semibold rounded-full shadow-[var(--shadow-xs)] transition-all flex items-center justify-center gap-2 cursor-pointer text-[13px] disabled:opacity-60 active:scale-[0.985]"
+                  >
+                    {loading ? (
+                      <KineticLoader variant="ring" size={18} colorClass="text-current" />
+                    ) : (
+                      <>
+                        <span>Entrar no Sistema</span>
+                        <ArrowRight size={15} className="kinetic-arrow-shift" />
+                      </>
+                    )}
+                  </button>
+                </BeamContainer>
               </form>
             )}
 
             {mode === 'register' && (
-              <form onSubmit={handleRegisterSubmit} className="space-y-3.5">
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div>
-                    <label className="text-xs font-semibold text-[var(--fg-secondary)] mb-1 flex items-center gap-1">
-                      <User size={12} className="text-[var(--fg-subtle)]" /> Nome *
+              <form onSubmit={handleRegisterSubmit} className="space-y-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <div className="space-y-1">
+                    <label className="text-[11.5px] font-semibold text-[var(--fg-secondary)] block">
+                      Nome *
                     </label>
-                    <input
-                      type="text"
-                      value={regName}
-                      onChange={(e) => setRegName(e.target.value)}
-                      placeholder="Seu nome"
-                      required
-                      className={authInputClass}
-                    />
+                    <div className={inputWrap}>
+                      <User size={14} className="absolute left-3 text-[var(--fg-subtle)] pointer-events-none" />
+                      <input
+                        type="text"
+                        value={regName}
+                        onChange={(e) => setRegName(e.target.value)}
+                        placeholder="Seu nome"
+                        required
+                        className={`${inputBase} pl-9 pr-3`}
+                      />
+                    </div>
                   </div>
-                  <div>
-                    <label className="text-xs font-semibold text-[var(--fg-secondary)] mb-1 flex items-center gap-1">
-                      <Mail size={12} className="text-[var(--fg-subtle)]" /> E-mail *
+                  <div className="space-y-1">
+                    <label className="text-[11.5px] font-semibold text-[var(--fg-secondary)] block">
+                      E-mail *
                     </label>
-                    <input
-                      type="email"
-                      value={regEmail}
-                      onChange={(e) => setRegEmail(e.target.value)}
-                      placeholder="seu@atelie.com"
-                      required
-                      className={authInputClass}
-                    />
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div>
-                    <label className="text-xs font-semibold text-[var(--fg-secondary)] mb-1 flex items-center gap-1">
-                      <Lock size={12} className="text-[var(--fg-subtle)]" /> Senha *
-                    </label>
-                    <input
-                      type="password"
-                      value={regPassword}
-                      onChange={(e) => setRegPassword(e.target.value)}
-                      placeholder="Mín. 6 caracteres"
-                      required
-                      className={authInputClass}
-                    />
-                  </div>
-                  <div>
-                    <label className="text-xs font-semibold text-[var(--fg-secondary)] mb-1 flex items-center gap-1">
-                      <Building2 size={12} className="text-[var(--fg-subtle)]" /> Ateliê
-                    </label>
-                    <input
-                      type="text"
-                      value={regCompany}
-                      onChange={(e) => setRegCompany(e.target.value)}
-                      placeholder="Nome do ateliê"
-                      className={authInputClass}
-                    />
+                    <div className={inputWrap}>
+                      <Mail size={14} className="absolute left-3 text-[var(--fg-subtle)] pointer-events-none" />
+                      <input
+                        type="email"
+                        value={regEmail}
+                        onChange={(e) => setRegEmail(e.target.value)}
+                        placeholder="seu@atelie.com"
+                        required
+                        className={`${inputBase} pl-9 pr-3`}
+                      />
+                    </div>
                   </div>
                 </div>
 
-                <div className="p-3.5 rounded-2xl bento-sky border text-xs space-y-1">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <div className="space-y-1">
+                    <label className="text-[11.5px] font-semibold text-[var(--fg-secondary)] block">
+                      Senha *
+                    </label>
+                    <div className={inputWrap}>
+                      <Lock size={14} className="absolute left-3 text-[var(--fg-subtle)] pointer-events-none" />
+                      <input
+                        type={showPassword ? 'text' : 'password'}
+                        value={regPassword}
+                        onChange={(e) => setRegPassword(e.target.value)}
+                        placeholder="Mín. 6 caracteres"
+                        required
+                        className={`${inputBase} pl-9 pr-3`}
+                      />
+                    </div>
+                  </div>
+                  <div className="space-y-1">
+                    <label className="text-[11.5px] font-semibold text-[var(--fg-secondary)] block">
+                      Ateliê
+                    </label>
+                    <div className={inputWrap}>
+                      <Building2 size={14} className="absolute left-3 text-[var(--fg-subtle)] pointer-events-none" />
+                      <input
+                        type="text"
+                        value={regCompany}
+                        onChange={(e) => setRegCompany(e.target.value)}
+                        placeholder="Nome do ateliê"
+                        className={`${inputBase} pl-9 pr-3`}
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                <div className="p-3 rounded-2xl bento-lavender border text-xs space-y-0.5">
                   <div className="flex items-center justify-between font-bold">
                     <span className="inline-flex items-center gap-1.5">
-                      <Check size={14} className="text-[var(--primary)]" />
+                      <Sparkles size={13} className="text-[#4F46E5] dark:text-[#C4B5FD]" />
                       Plano Completo Ilimitado
                     </span>
-                    <span className="font-mono tabular-nums text-[var(--primary)]">
+                    <span className="tabular-nums font-bold text-[#3730A3] dark:text-[#DDD6FE]">
                       R$ 49,90/mês
                     </span>
                   </div>
-                  <p className="text-[11px] opacity-80 leading-relaxed">
+                  <p className="text-[11px] opacity-80 leading-snug">
                     Todos os módulos liberados sem limite de produtos, insumos ou pedidos.
                   </p>
                 </div>
 
-                <label className="flex items-center gap-2 cursor-pointer text-xs text-[var(--fg-muted)] pt-0.5">
+                <label className="flex items-center gap-2 cursor-pointer text-[11.5px] text-[var(--fg-muted)] pt-0.5 select-none">
                   <input
                     type="checkbox"
                     checked={acceptTerms}
@@ -556,43 +610,48 @@ export const ModernAuthView: React.FC<ModernAuthViewProps> = ({
                   Concordo com os Termos de Uso e Política de Privacidade.
                 </label>
 
-                <button
-                  type="submit"
-                  disabled={loading}
-                  className="w-full py-3.5 bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-[var(--primary-foreground)] font-semibold rounded-xl shadow-[var(--shadow-xs)] transition-all flex items-center justify-center gap-2 cursor-pointer text-sm disabled:opacity-60"
-                >
-                  {loading ? (
-                    <span className="w-5 h-5 border-2 border-current border-t-transparent rounded-full animate-spin" />
-                  ) : (
-                    <>
-                      <span>Criar Conta</span>
-                      <ArrowRight size={16} />
-                    </>
-                  )}
-                </button>
+                <BeamContainer rounded="full" className="w-full flex">
+                  <button
+                    type="submit"
+                    disabled={loading}
+                    className="group w-full h-11 bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-[var(--primary-foreground)] font-semibold rounded-full shadow-[var(--shadow-xs)] transition-all flex items-center justify-center gap-2 cursor-pointer text-[13px] disabled:opacity-60 active:scale-[0.985]"
+                  >
+                    {loading ? (
+                      <KineticLoader variant="ring" size={18} colorClass="text-current" />
+                    ) : (
+                      <>
+                        <span>Criar Conta & Começar</span>
+                        <ArrowRight size={15} className="kinetic-arrow-shift" />
+                      </>
+                    )}
+                  </button>
+                </BeamContainer>
               </form>
             )}
 
             {mode === 'recover' && (
-              <form onSubmit={handleRecoverSubmit} className="space-y-4">
-                <div>
-                  <label className="text-xs font-semibold text-[var(--fg-secondary)] mb-1.5 flex items-center gap-1.5">
-                    <Mail size={13} className="text-[var(--fg-subtle)]" /> E-mail cadastrado
+              <form onSubmit={handleRecoverSubmit} className="space-y-3.5">
+                <div className="space-y-1">
+                  <label className="text-[11.5px] font-semibold text-[var(--fg-secondary)] block">
+                    E-mail cadastrado
                   </label>
-                  <input
-                    type="email"
-                    value={recoverEmail}
-                    onChange={(e) => setRecoverEmail(e.target.value)}
-                    placeholder="seu@atelie.com"
-                    required
-                    className={authInputClass}
-                  />
+                  <div className={inputWrap}>
+                    <Mail size={15} className="absolute left-3.5 text-[var(--fg-subtle)] pointer-events-none" />
+                    <input
+                      type="email"
+                      value={recoverEmail}
+                      onChange={(e) => setRecoverEmail(e.target.value)}
+                      placeholder="seu@atelie.com"
+                      required
+                      className={`${inputBase} pl-10 pr-3.5`}
+                    />
+                  </div>
                 </div>
 
                 <button
                   type="submit"
                   disabled={loading}
-                  className="w-full py-3.5 bg-[var(--secondary)] hover:bg-[var(--secondary-hover)] text-[var(--secondary-foreground)] font-semibold rounded-xl shadow-[var(--shadow-xs)] transition-all cursor-pointer text-sm disabled:opacity-60"
+                  className="w-full h-11 bg-[var(--secondary)] hover:bg-[var(--secondary-hover)] text-[var(--secondary-foreground)] font-semibold rounded-full shadow-[var(--shadow-xs)] transition-all cursor-pointer text-[13px] disabled:opacity-60"
                 >
                   {loading ? 'Enviando...' : 'Enviar código de recuperação'}
                 </button>
@@ -610,9 +669,9 @@ export const ModernAuthView: React.FC<ModernAuthViewProps> = ({
             )}
 
             {mode === 'reset' && (
-              <form onSubmit={handleResetSubmit} className="space-y-4">
-                <div>
-                  <label className="block text-xs font-semibold text-[var(--fg-secondary)] mb-1.5">
+              <form onSubmit={handleResetSubmit} className="space-y-3.5">
+                <div className="space-y-1">
+                  <label className="block text-[11.5px] font-semibold text-[var(--fg-secondary)]">
                     Código de redefinição
                   </label>
                   <input
@@ -621,12 +680,12 @@ export const ModernAuthView: React.FC<ModernAuthViewProps> = ({
                     onChange={(e) => setResetCode(e.target.value)}
                     placeholder="RST_ABC123"
                     required
-                    className={`${authInputClass} font-mono uppercase`}
+                    className={`${inputBase} px-3.5 font-mono uppercase`}
                   />
                 </div>
 
-                <div>
-                  <label className="block text-xs font-semibold text-[var(--fg-secondary)] mb-1.5">
+                <div className="space-y-1">
+                  <label className="block text-[11.5px] font-semibold text-[var(--fg-secondary)]">
                     Nova senha
                   </label>
                   <input
@@ -635,14 +694,14 @@ export const ModernAuthView: React.FC<ModernAuthViewProps> = ({
                     onChange={(e) => setNewPassword(e.target.value)}
                     placeholder="••••••••"
                     required
-                    className={authInputClass}
+                    className={`${inputBase} px-3.5`}
                   />
                 </div>
 
                 <button
                   type="submit"
                   disabled={loading}
-                  className="w-full py-3.5 bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-[var(--primary-foreground)] font-semibold rounded-xl shadow-[var(--shadow-xs)] transition-all cursor-pointer text-sm disabled:opacity-60"
+                  className="w-full h-11 bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-[var(--primary-foreground)] font-semibold rounded-full shadow-[var(--shadow-xs)] transition-all cursor-pointer text-[13px] disabled:opacity-60"
                 >
                   Redefinir senha
                 </button>
@@ -659,14 +718,17 @@ export const ModernAuthView: React.FC<ModernAuthViewProps> = ({
               </form>
             )}
 
-            <div className="pt-5 border-t border-[var(--border-subtle)] space-y-3">
-              <p className="text-[11px] font-medium text-[var(--fg-muted)] text-center">
-                Ou continue com sua conta Google
-              </p>
+            <div className="pt-4 border-t border-[var(--border-subtle)] space-y-2.5">
+              <div className="flex items-center gap-3 text-[11px] text-[var(--fg-subtle)]">
+                <span className="h-px flex-1 bg-[var(--border-subtle)]" />
+                <span>ou continue com</span>
+                <span className="h-px flex-1 bg-[var(--border-subtle)]" />
+              </div>
+
               <button
                 type="button"
                 onClick={handleGoogleClick}
-                className="w-full py-3 px-4 bg-[var(--surface-subtle)] border border-[var(--border)] hover:bg-[var(--surface-hover)] text-[var(--fg)] font-semibold rounded-xl transition-all flex items-center justify-center gap-2.5 cursor-pointer text-xs"
+                className="w-full h-10 px-4 bg-[var(--surface-subtle)] border border-[var(--border)] hover:bg-[var(--surface-hover)] hover:border-[var(--border-strong)] text-[var(--fg)] font-semibold rounded-full transition-all flex items-center justify-center gap-2.5 cursor-pointer text-xs shadow-[var(--shadow-xs)]"
               >
                 <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
                   <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" />
@@ -678,10 +740,21 @@ export const ModernAuthView: React.FC<ModernAuthViewProps> = ({
               </button>
             </div>
           </div>
+
+          <div className="mt-4 flex items-center justify-center gap-4 text-[11px] text-[var(--fg-muted)]">
+            <span className="inline-flex items-center gap-1">
+              <Check size={12} className="text-emerald-600 dark:text-emerald-400" />
+              Sem fidelidade
+            </span>
+            <span className="inline-flex items-center gap-1">
+              <ShieldCheck size={12} className="text-[var(--primary-ink)]" />
+              Acesso criptografado
+            </span>
+          </div>
         </div>
 
-        <p className="text-center text-[11px] text-[var(--fg-subtle)] mt-8 lg:mt-0">
-          Dados isolados por ateliê com acesso seguro.
+        <p className="relative z-10 text-center text-[11px] text-[var(--fg-subtle)] mt-6 lg:mt-0">
+          © {new Date().getFullYear()} {brand.companyName} · Plataforma de Gestão Artesanal
         </p>
       </main>
     </div>

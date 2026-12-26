@@ -1,9 +1,9 @@
-import { authenticateRequest, checkRole, matchesTenant, saveDb, writeAuditLog } from '../../../lib/server/erp-backend';
+import { authenticateRequest, checkPermission, matchesTenant, saveDb, writeAuditLog } from '../../../lib/server/erp-backend';
 
 export async function GET(request: Request) {
   const { user, tenantId, db, errorResponse } = authenticateRequest(request);
   if (errorResponse) return errorResponse;
-  const roleError = checkRole(user, ['VENDEDOR', 'ADMIN']);
+  const roleError = checkPermission(user, 'financial', 'view', ['VENDEDOR', 'ADMIN']);
   if (roleError) return roleError;
 
   return Response.json(db.transactions.filter((t) => matchesTenant(t, tenantId)));
@@ -12,7 +12,7 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   const { user, tenantId, db, errorResponse } = authenticateRequest(request);
   if (errorResponse) return errorResponse;
-  const roleError = checkRole(user, ['VENDEDOR', 'ADMIN']);
+  const roleError = checkPermission(user, 'financial', 'create', ['ADMIN']);
   if (roleError) return roleError;
 
   const { type, category, contactName, value, date, paymentMethod, notes } = await request.json().catch(() => ({}));

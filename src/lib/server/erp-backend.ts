@@ -2,9 +2,11 @@ import fs from 'fs';
 import path from 'path';
 import crypto from 'crypto';
 import { DEFAULT_ROSARY_TEMPLATES, DEFAULT_STUDIO_RULES } from '../studio/catalogHelpers';
+import type { RbacActionId, RbacMatrix, RbacModuleId } from '../../domain/types/rbac';
 import type {
   StudioClientAccount,
   StudioCreation,
+  StudioRequest,
   StudioTenantConfig,
 } from '../../types/studio';
 
@@ -52,7 +54,10 @@ export interface ErpDatabaseSchema {
   }>;
   studioClients: StudioClientAccount[];
   studioCreations: StudioCreation[];
+  studioRequests: StudioRequest[];
   studioConfigs?: Record<string, StudioTenantConfig>;
+  teamInvitations: any[];
+  notificationPrefs?: Record<string, { newStudioRequest: boolean; pendingDigest: boolean; quoteFollowup: boolean }>;
 }
 
 export interface RequestUser {
@@ -66,6 +71,8 @@ export interface RequestUser {
   tenantId?: string;
   activeTenantId?: string;
   tenants?: any[];
+  rbacPreset?: string;
+  rbacMatrix?: RbacMatrix;
 }
 
 export function encryptField(text: string): string {
@@ -317,6 +324,9 @@ function createDefaultDatabase(): ErpDatabaseSchema {
     passwordResetTokens: [],
     studioClients: [],
     studioCreations: [],
+    studioRequests: [],
+    teamInvitations: [],
+    notificationPrefs: {},
     studioConfigs: {
       tenant_atelie_sagrado: {
         materials: {},
@@ -372,7 +382,10 @@ export function getDb(): ErpDatabaseSchema {
   db.tenantPaymentConfigs = db.tenantPaymentConfigs || {};
   db.studioClients = db.studioClients || [];
   db.studioCreations = db.studioCreations || [];
+  db.studioRequests = db.studioRequests || [];
   db.studioConfigs = db.studioConfigs || {};
+  db.teamInvitations = db.teamInvitations || [];
+  db.notificationPrefs = db.notificationPrefs || {};
   return db;
 }
 
@@ -489,6 +502,17 @@ export function authenticateRequest(request: Request): {
   }
 
   const storedUser = db.users.find((u: any) => u.id === tokenPayload.id && u.isDeleted !== true);
+  if (storedUser && (storedUser.isActive === false || Boolean(storedUser.removedAt))) {
+    return {
+      user: { id: '', name: '', email: '', role: '' },
+      tenantId: '',
+      db,
+      errorResponse: Response.json(
+        { error: 'Acesso suspenso', message: 'Seu acesso a este ambiente foi suspenso ou encerrado pelo administrador.' },
+        { status: 403 }
+      ),
+    };
+  }
   const user: RequestUser = storedUser
     ? {
         id: storedUser.id,
@@ -501,6 +525,8 @@ export function authenticateRequest(request: Request): {
         tenantId: storedUser.tenantId,
         activeTenantId: storedUser.activeTenantId,
         tenants: storedUser.tenants,
+        rbacPreset: storedUser.rbacPreset,
+        rbacMatrix: storedUser.rbacMatrix,
       }
     : {
         id: tokenPayload.id,
@@ -573,6 +599,53 @@ export function checkRole(user: RequestUser | undefined, roles: string[]): Respo
     },
     { status: 403 }
   );
+}
+
+/**
+ * Granular RBAC check enforcing the 13x5 matrix stored on the member profile.
+ * Falls back to legacy `checkRole` only when a user does not yet have a custom matrix.
+ */
+export function checkPermission(
+  user: RequestUser | undefined,
+  moduleId: RbacModuleId,
+  action: RbacActionId,
+  fallbackRoles: string[] = ['ADMIN']
+): Response | null {
+  if (!user || !user.id) {
+    return Response.json({ error: 'Não autorizado', message: 'Acesso não autenticado.' }, { status: 401 });
+  }
+
+  const currentRole = (user.role || '').toUpperCase();
+  if (
+    user.isOwner === true ||
+    currentRole === 'ADMIN' ||
+    currentRole === 'ADMINISTRADOR' ||
+    currentRole === 'SUPER_ADMIN' ||
+    user.rbacPreset === 'admin'
+  ) {
+    return null;
+  }
+
+  const matrix = user.rbacMatrix;
+  if (matrix && matrix[moduleId] && typeof matrix[moduleId][action] === 'boolean') {
+    if (matrix[moduleId][action]) return null;
+    const actionLabel: Record<RbacActionId, string> = {
+      view: 'visualizar',
+      create: 'criar',
+      edit: 'editar',
+      delete: 'excluir',
+      approve: 'aprovar',
+    };
+    return Response.json(
+      {
+        error: 'Permissão Insuficiente',
+        message: `Você não possui permissão para ${actionLabel[action]} no módulo "${moduleId}".`,
+      },
+      { status: 403 }
+    );
+  }
+
+  return checkRole(user, fallbackRoles);
 }
 
 export function getTenantStudioConfig(db: ErpDatabaseSchema, tenantId: string): StudioTenantConfig {

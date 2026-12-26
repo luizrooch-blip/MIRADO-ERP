@@ -1,0 +1,59 @@
+[
+  {
+    "route": "/",
+    "firstLoadUncompressedJsBytes": 1621923,
+    "firstLoadChunkPaths": [
+      ".next/static/chunks/2d5_94c67nxxu.js",
+      ".next/static/chunks/1eafrk9gevohe.js",
+      ".next/static/chunks/29g0kt38_mqz_.js",
+      ".next/static/chunks/04m4irank_utr.js",
+      ".next/static/chunks/388teh73mx6wv.js",
+      ".next/static/chunks/2af_y3ql4m2ol.js",
+      ".next/static/chunks/2kj-505kxx350.js",
+      ".next/static/chunks/0ravs4wg189gx.js",
+      ".next/static/chunks/3b2e2hlmp0878.js",
+      ".next/static/chunks/0fpxyg17o3wgu.js",
+      ".next/static/chunks/1aop07r5gl33h.js",
+      ".next/static/chunks/1e_v4e6uhia0_.js",
+      ".next/static/chunks/turbopack-27u243h3tbor7.js"
+    ]
+  },
+  {
+    "route": "/convite",
+    "firstLoadUncompressedJsBytes": 468539,
+    "firstLoadChunkPaths": [
+      ".next/static/chunks/2d5_94c67nxxu.js",
+      ".next/static/chunks/423l02gkxvbfv.js",
+      ".next/static/chunks/3b2e2hlmp0878.js",
+      ".next/static/chunks/0fpxyg17o3wgu.js",
+      ".next/static/chunks/1aop07r5gl33h.js",
+      ".next/static/chunks/1e_v4e6uhia0_.js",
+      ".next/static/chunks/turbopack-27u243h3tbor7.js"
+    ]
+  },
+  {
+    "route": "/studio",
+    "firstLoadUncompressedJsBytes": 465357,
+    "firstLoadChunkPaths": [
+      ".next/static/chunks/2d5_94c67nxxu.js",
+      ".next/static/chunks/3_13whwa5npmq.js",
+      ".next/static/chunks/3b2e2hlmp0878.js",
+      ".next/static/chunks/0fpxyg17o3wgu.js",
+      ".next/static/chunks/1aop07r5gl33h.js",
+      ".next/static/chunks/1e_v4e6uhia0_.js",
+      ".next/static/chunks/turbopack-27u243h3tbor7.js"
+    ]
+  },
+  {
+    "route": "/_not-found",
+    "firstLoadUncompressedJsBytes": 460062,
+    "firstLoadChunkPaths": [
+      ".next/static/chunks/2d5_94c67nxxu.js",
+      ".next/static/chunks/3b2e2hlmp0878.js",
+      ".next/static/chunks/0fpxyg17o3wgu.js",
+      ".next/static/chunks/1aop07r5gl33h.js",
+      ".next/static/chunks/1e_v4e6uhia0_.js",
+      ".next/static/chunks/turbopack-27u243h3tbor7.js"
+    ]
+  }
+]

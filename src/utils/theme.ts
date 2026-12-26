@@ -171,14 +171,60 @@ export function adjustColorBrightness(hex: string, percent: number): string {
   return mixHex('#000000', hex, Math.min(1, Math.abs(percent) / 100));
 }
 
-export function getContrastTextColor(hex: string): '#FFFFFF' | '#0F172A' {
+export function getRelativeLuminance(hex: string): number {
   const rgb = hexToRgb(normalizeHex(hex));
-  if (!rgb) return '#FFFFFF';
+  if (!rgb) return 0;
   const toLinear = (c: number) => {
     const s = c / 255;
     return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
   };
-  const luminance = 0.2126 * toLinear(rgb.r) + 0.7152 * toLinear(rgb.g) + 0.0722 * toLinear(rgb.b);
+  return 0.2126 * toLinear(rgb.r) + 0.7152 * toLinear(rgb.g) + 0.0722 * toLinear(rgb.b);
+}
+
+export function getContrastRatio(hexA: string, hexB: string): number {
+  const l1 = getRelativeLuminance(hexA);
+  const l2 = getRelativeLuminance(hexB);
+  const lighter = Math.max(l1, l2);
+  const darker = Math.min(l1, l2);
+  return (lighter + 0.05) / (darker + 0.05);
+}
+
+/**
+ * Ensures any accent/primary color maintains WCAG AA readability (>= 4.6:1)
+ * when rendered as text, icon, or chart stroke over a light surface.
+ */
+export function ensureReadableOnLight(hex: string, bgHex = '#FFFFFF', minRatio = 4.6): string {
+  const normalized = normalizeHex(hex);
+  if (getContrastRatio(normalized, bgHex) >= minRatio) return normalized;
+  let candidate = normalized;
+  for (let i = 1; i <= 12; i++) {
+    candidate = mixHex('#0F172A', normalized, i * 0.075);
+    if (getContrastRatio(candidate, bgHex) >= minRatio) {
+      return candidate;
+    }
+  }
+  return '#1E293B';
+}
+
+/**
+ * Ensures any accent/primary color maintains crisp readability (>= 4.5:1)
+ * when rendered as text, icon, or chart stroke over a dark surface.
+ */
+export function ensureReadableOnDark(hex: string, bgHex = '#131722', minRatio = 4.5): string {
+  const normalized = normalizeHex(hex);
+  if (getContrastRatio(normalized, bgHex) >= minRatio) return normalized;
+  let candidate = normalized;
+  for (let i = 1; i <= 12; i++) {
+    candidate = mixHex('#FFFFFF', normalized, i * 0.075);
+    if (getContrastRatio(candidate, bgHex) >= minRatio) {
+      return candidate;
+    }
+  }
+  return '#E2E8F0';
+}
+
+export function getContrastTextColor(hex: string): '#FFFFFF' | '#0F172A' {
+  const luminance = getRelativeLuminance(hex);
   return luminance > 0.42 ? '#0F172A' : '#FFFFFF';
 }
 
@@ -232,6 +278,10 @@ export function applyThemeColors(input: string | ThemeColorConfig) {
 
   const chart4 = mixHex(primary, accent, 0.5);
   const chart5 = mixHex(secondary, primary, 0.4);
+  const primaryInkLight = ensureReadableOnLight(primary, '#FFFFFF', 4.6);
+  const primaryInkDark = ensureReadableOnDark(primary, '#131722', 4.6);
+  const accentInkLight = ensureReadableOnLight(accent, '#FFFFFF', 4.5);
+  const accentInkDark = ensureReadableOnDark(accent, '#131722', 4.5);
 
   const root = document.documentElement;
 
@@ -239,26 +289,30 @@ export function applyThemeColors(input: string | ThemeColorConfig) {
   root.style.setProperty('--primary-hover', primaryHover);
   root.style.setProperty('--primary-foreground', primaryFg);
   root.style.setProperty('--primary-rgb', `${pRgb.r}, ${pRgb.g}, ${pRgb.b}`);
-  root.style.setProperty('--primary-soft', `rgba(${pRgb.r}, ${pRgb.g}, ${pRgb.b}, 0.12)`);
-  root.style.setProperty('--primary-soft-border', `rgba(${pRgb.r}, ${pRgb.g}, ${pRgb.b}, 0.28)`);
+  root.style.setProperty('--primary-soft', `rgba(${pRgb.r}, ${pRgb.g}, ${pRgb.b}, 0.10)`);
+  root.style.setProperty('--primary-soft-border', `rgba(${pRgb.r}, ${pRgb.g}, ${pRgb.b}, 0.24)`);
+  root.style.setProperty('--primary-ink-light', primaryInkLight);
+  root.style.setProperty('--primary-ink-dark', primaryInkDark);
+  root.style.setProperty('--accent-ink-light', accentInkLight);
+  root.style.setProperty('--accent-ink-dark', accentInkDark);
 
   root.style.setProperty('--secondary', secondary);
   root.style.setProperty('--secondary-hover', secondaryHover);
   root.style.setProperty('--secondary-foreground', secondaryFg);
   root.style.setProperty('--secondary-rgb', `${sRgb.r}, ${sRgb.g}, ${sRgb.b}`);
-  root.style.setProperty('--secondary-soft', `rgba(${sRgb.r}, ${sRgb.g}, ${sRgb.b}, 0.12)`);
+  root.style.setProperty('--secondary-soft', `rgba(${sRgb.r}, ${sRgb.g}, ${sRgb.b}, 0.08)`);
 
   root.style.setProperty('--accent', accent);
   root.style.setProperty('--accent-hover', accentHover);
   root.style.setProperty('--accent-foreground', accentFg);
   root.style.setProperty('--accent-rgb', `${aRgb.r}, ${aRgb.g}, ${aRgb.b}`);
-  root.style.setProperty('--accent-soft', `rgba(${aRgb.r}, ${aRgb.g}, ${aRgb.b}, 0.12)`);
+  root.style.setProperty('--accent-soft', `rgba(${aRgb.r}, ${aRgb.g}, ${aRgb.b}, 0.10)`);
 
-  root.style.setProperty('--ring', `rgba(${pRgb.r}, ${pRgb.g}, ${pRgb.b}, 0.38)`);
-  root.style.setProperty('--focus-ring', `rgba(${pRgb.r}, ${pRgb.g}, ${pRgb.b}, 0.25)`);
+  root.style.setProperty('--ring', `rgba(${pRgb.r}, ${pRgb.g}, ${pRgb.b}, 0.34)`);
+  root.style.setProperty('--focus-ring', `rgba(${pRgb.r}, ${pRgb.g}, ${pRgb.b}, 0.18)`);
 
-  root.style.setProperty('--chart-1', primary);
-  root.style.setProperty('--chart-2', accent);
+  root.style.setProperty('--chart-1', primaryInkLight);
+  root.style.setProperty('--chart-2', accentInkLight);
   root.style.setProperty('--chart-3', secondary);
   root.style.setProperty('--chart-4', chart4);
   root.style.setProperty('--chart-5', chart5);
@@ -323,16 +377,25 @@ export function getChartPalette(config?: ThemeColorConfig) {
     }
   }
 
-  const chart4 = mixHex(primary, accent, 0.5);
-  const chart5 = mixHex(secondary, primary, 0.4);
+  const isDark =
+    typeof document !== 'undefined' && document.documentElement.classList.contains('dark');
+
+  const safePrimary = isDark
+    ? ensureReadableOnDark(primary, '#131722', 3.8)
+    : ensureReadableOnLight(primary, '#FFFFFF', 4.1);
+  const safeAccent = isDark
+    ? ensureReadableOnDark(accent, '#131722', 3.8)
+    : ensureReadableOnLight(accent, '#FFFFFF', 4.1);
+  const chart4 = mixHex(safePrimary, safeAccent, 0.5);
+  const chart5 = mixHex(secondary, safePrimary, 0.4);
 
   return {
-    primary,
+    primary: safePrimary,
     secondary,
-    accent,
+    accent: safeAccent,
     chart4,
     chart5,
-    series: [primary, accent, secondary, chart4, chart5],
+    series: [safePrimary, safeAccent, secondary, chart4, chart5],
   };
 }
 

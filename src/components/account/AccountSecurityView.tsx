@@ -67,7 +67,7 @@ export const AccountSecurityView: React.FC = () => {
   return (
     <div className="space-y-6 sm:space-y-8 pb-12 font-sans">
       {/* Header */}
-      <MotionReveal>
+      <MotionReveal blur>
         <Card padding="lg">
           <div className="flex items-center gap-3.5">
             <div className="w-12 h-12 rounded-2xl bg-[var(--primary-soft)] border border-[var(--primary-soft-border)] flex items-center justify-center text-[var(--primary)] shrink-0">
@@ -138,7 +138,7 @@ export const AccountSecurityView: React.FC = () => {
                       <p className="text-[var(--fg-muted)] text-[11px] mt-1 flex items-center gap-1">
                         <Globe size={11} className="text-[var(--fg-subtle)] shrink-0" /> {sess.ipAddress}
                       </p>
-                      <p className="text-[var(--fg-subtle)] text-[10px] mt-0.5 font-mono tabular-nums">
+                      <p className="text-[var(--fg-subtle)] text-[11px] mt-0.5 font-mono tabular-nums">
                         Último acesso: {new Date(sess.updatedAt).toLocaleString('pt-BR')}
                       </p>
                     </div>

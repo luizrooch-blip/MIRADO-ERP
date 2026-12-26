@@ -1,0 +1,3 @@
+{
+  "/api/financial/gateway/charges/[id]/status/route": "app/api/financial/gateway/charges/[id]/status/route.js"
+}

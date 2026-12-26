@@ -640,7 +640,7 @@ export const PayablesTab: React.FC = () => {
 
                 <div className="flex items-center justify-between pt-2 border-t border-[var(--border-subtle)]">
                   <div>
-                    <span className="text-[10px] text-[var(--fg-subtle)] block">Valor</span>
+                    <span className="text-[11px] text-[var(--fg-subtle)] block">Valor</span>
                     <span className="font-mono font-bold text-sm text-[var(--fg)] tabular-nums">
                       R$ {p.amount.toFixed(2)}
                     </span>

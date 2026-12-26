@@ -332,7 +332,7 @@ export const InventoryExportPdfScreen: React.FC<InventoryExportPdfScreenProps> =
 
             {previewItems.length > 0 && (
               <div className="pt-2">
-                <span className="text-[10px] font-bold text-[var(--fg-subtle)] uppercase tracking-wider block mb-2">
+                <span className="text-[11px] font-bold text-[var(--fg-subtle)] uppercase tracking-wider block mb-2">
                   Amostra das Peças no Documento:
                 </span>
                 <div className="grid grid-cols-3 gap-2">
@@ -353,10 +353,10 @@ export const InventoryExportPdfScreen: React.FC<InventoryExportPdfScreenProps> =
                           <ImageIcon size={18} className="text-[var(--fg-subtle)]" />
                         )}
                       </div>
-                      <span className="text-[10px] font-bold text-[var(--fg)] truncate w-full block">
+                      <span className="text-[11px] font-bold text-[var(--fg)] truncate w-full block">
                         {item.name}
                       </span>
-                      <span className="text-[9px] text-[var(--fg-subtle)] font-mono">{item.code}</span>
+                      <span className="text-[11px] text-[var(--fg-subtle)] font-mono">{item.code}</span>
                     </div>
                   ))}
                 </div>

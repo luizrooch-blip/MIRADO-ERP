@@ -774,7 +774,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({ initialScreen = 'lis
                     return (
                       <div className="bg-[var(--surface)] border border-[var(--border)] rounded-xl p-3 grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-[11px]">
                         <div>
-                          <span className="text-[var(--fg-subtle)] block text-[10px] uppercase font-semibold">
+                          <span className="text-[var(--fg-subtle)] block text-[11px] uppercase font-semibold">
                             Insumo
                           </span>
                           <span className="font-semibold text-[var(--fg)] truncate block">
@@ -783,16 +783,16 @@ export const ProductsView: React.FC<ProductsViewProps> = ({ initialScreen = 'lis
                           </span>
                         </div>
                         <div>
-                          <span className="text-[var(--fg-subtle)] block text-[10px] uppercase font-semibold">
+                          <span className="text-[var(--fg-subtle)] block text-[11px] uppercase font-semibold">
                             Custo Unitário
                           </span>
                           <span className="font-mono tabular-nums font-bold text-[var(--fg)]">
                             R$ {unitCost.toFixed(unitCost < 1 ? 4 : 2)}{' '}
-                            <span className="text-[10px] text-[var(--fg-subtle)] font-normal">/ {unitLabel}</span>
+                            <span className="text-[11px] text-[var(--fg-subtle)] font-normal">/ {unitLabel}</span>
                           </span>
                         </div>
                         <div>
-                          <span className="text-[var(--fg-subtle)] block text-[10px] uppercase font-semibold">
+                          <span className="text-[var(--fg-subtle)] block text-[11px] uppercase font-semibold">
                             Saldo Disponível
                           </span>
                           <span
@@ -808,7 +808,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({ initialScreen = 'lis
                           </span>
                         </div>
                         <div>
-                          <span className="text-[var(--fg-subtle)] block text-[10px] uppercase font-semibold">
+                          <span className="text-[var(--fg-subtle)] block text-[11px] uppercase font-semibold">
                             Custo Prev. ({formData.lossPercent}% perda)
                           </span>
                           <span className="font-mono tabular-nums font-bold text-[var(--fg)]">
@@ -831,7 +831,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({ initialScreen = 'lis
                               <p className="font-semibold text-[var(--fg)] text-xs">
                                 {mat?.name || 'Insumo'}
                               </p>
-                              <p className="text-[10px] text-[var(--fg-subtle)] font-mono">
+                              <p className="text-[11px] text-[var(--fg-subtle)] font-mono">
                                 R$ {mat?.unitValue.toFixed(2)} por {mat?.unit}
                               </p>
                             </div>
@@ -847,7 +847,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({ initialScreen = 'lis
 
                           <div className="flex items-center justify-between pt-1">
                             <div className="flex items-center gap-1.5">
-                              <span className="text-[10px] font-semibold text-[var(--fg-muted)] uppercase">
+                              <span className="text-[11px] font-semibold text-[var(--fg-muted)] uppercase">
                                 Qtd:
                               </span>
                               <input
@@ -860,10 +860,10 @@ export const ProductsView: React.FC<ProductsViewProps> = ({ initialScreen = 'lis
                                 }
                                 className="w-20 px-2 py-1 text-center border border-[var(--input-border)] rounded-lg text-[var(--fg)] font-bold font-mono tabular-nums bg-[var(--input-bg)]"
                               />
-                              <span className="text-[10px] text-[var(--fg-subtle)]">{mat?.unit}</span>
+                              <span className="text-[11px] text-[var(--fg-subtle)]">{mat?.unit}</span>
                             </div>
                             <div className="text-right">
-                              <span className="text-[10px] font-mono text-[var(--fg-subtle)] block">
+                              <span className="text-[11px] font-mono text-[var(--fg-subtle)] block">
                                 Subtotal
                               </span>
                               <span className="font-mono tabular-nums font-bold text-[var(--fg)] text-sm">
@@ -893,7 +893,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({ initialScreen = 'lis
                         >
                           <div className="col-span-6">
                             <p className="font-semibold text-[var(--fg)]">{mat?.name || 'Insumo'}</p>
-                            <p className="text-[10px] text-[var(--fg-subtle)] font-mono">
+                            <p className="text-[11px] text-[var(--fg-subtle)] font-mono">
                               R$ {mat?.unitValue.toFixed(2)} por {mat?.unit}
                             </p>
                           </div>
@@ -1220,7 +1220,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({ initialScreen = 'lis
                       ) : (
                         <div className="flex items-center justify-between pt-1">
                           <div>
-                            <span className="text-[var(--fg-subtle)] text-[10px] block font-mono">
+                            <span className="text-[var(--fg-subtle)] text-[11px] block font-mono">
                               Sugerido (Markup {officialPricing.markupPercent}%)
                             </span>
                             <span className="text-base font-bold font-mono tabular-nums text-emerald-700 dark:text-emerald-400">
@@ -1260,7 +1260,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({ initialScreen = 'lis
                         <div className="space-y-3 pt-2 border-t border-[var(--border-subtle)]">
                           <div className="grid grid-cols-2 gap-2">
                             <div>
-                              <label className="block text-[10px] font-semibold text-[var(--fg-muted)] mb-0.5">
+                              <label className="block text-[11px] font-semibold text-[var(--fg-muted)] mb-0.5">
                                 Margem (%)
                               </label>
                               <input
@@ -1277,7 +1277,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({ initialScreen = 'lis
                               />
                             </div>
                             <div>
-                              <label className="block text-[10px] font-semibold text-[var(--fg-muted)] mb-0.5">
+                              <label className="block text-[11px] font-semibold text-[var(--fg-muted)] mb-0.5">
                                 Taxas (%)
                               </label>
                               <input
@@ -1295,7 +1295,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({ initialScreen = 'lis
 
                           <div className="bg-[var(--surface-subtle)] border border-[var(--border)] rounded-xl p-2.5 flex items-center justify-between">
                             <div>
-                              <span className="text-[10px] text-[var(--fg-muted)] block font-semibold">
+                              <span className="text-[11px] text-[var(--fg-muted)] block font-semibold">
                                 Preço Simulado
                               </span>
                               <span className="text-sm font-bold font-mono tabular-nums text-[var(--fg)]">
@@ -1303,7 +1303,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({ initialScreen = 'lis
                               </span>
                             </div>
                             <div className="text-right">
-                              <span className="text-[10px] text-[var(--fg-muted)] block font-semibold">
+                              <span className="text-[11px] text-[var(--fg-muted)] block font-semibold">
                                 Lucro Simulado
                               </span>
                               <span className="text-xs font-mono tabular-nums font-bold text-emerald-700 dark:text-emerald-400">
@@ -1795,6 +1795,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({ initialScreen = 'lis
             type="button"
             variant="primary"
             size="sm"
+            beam
             onClick={handleOpenAdd}
             disabled={isExpired}
             title={
@@ -1810,7 +1811,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({ initialScreen = 'lis
       />
 
       {/* 2. 4-CARD KPI STRIP */}
-      <MotionReveal>
+      <MotionReveal blur>
         <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
           <VaultKpiSparkCard
             id="products-total"
@@ -1975,7 +1976,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({ initialScreen = 'lis
 
               {/* Compact High-Density Table */}
               <div className="border border-[var(--border)] rounded-xl overflow-hidden divide-y divide-[var(--border-subtle)]">
-                <div className="hidden sm:grid grid-cols-12 px-3 py-2 bg-[var(--table-header)] text-[10px] font-semibold uppercase tracking-wider text-[var(--fg-muted)]">
+                <div className="hidden sm:grid grid-cols-12 px-3 py-2 bg-[var(--table-header)] text-[11px] font-semibold uppercase tracking-wider text-[var(--fg-muted)]">
                   <span className="col-span-5">Produto / SKU</span>
                   <span className="col-span-2 text-right">Custo</span>
                   <span className="col-span-2 text-right">Preço</span>
@@ -2041,7 +2042,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({ initialScreen = 'lis
                         </div>
                         <div className="min-w-0">
                           <p className="font-semibold text-[var(--fg)] truncate">{prod.name}</p>
-                          <p className="text-[10px] font-mono text-[var(--fg-subtle)] truncate">{prod.sku}</p>
+                          <p className="text-[11px] font-mono text-[var(--fg-subtle)] truncate">{prod.sku}</p>
                         </div>
                       </div>
                       <div className="col-span-2 text-right font-mono tabular-nums text-[var(--fg-secondary)]">
@@ -2115,14 +2116,14 @@ export const ProductsView: React.FC<ProductsViewProps> = ({ initialScreen = 'lis
                     <div className="absolute inset-0 bg-gradient-to-t from-slate-950/75 via-slate-950/15 to-transparent pointer-events-none" />
 
                     <div className="absolute top-3 left-3">
-                      <span className="px-2 py-0.5 rounded-md bg-[var(--surface)]/95 text-[10px] font-bold text-[var(--fg)] font-mono tracking-wider shadow-xs border border-[var(--border)]">
+                      <span className="px-2 py-0.5 rounded-md bg-[var(--surface)]/95 text-[11px] font-bold text-[var(--fg)] font-mono tracking-wider shadow-xs border border-[var(--border)]">
                         {prod.sku}
                       </span>
                     </div>
 
                     <div className="absolute bottom-3 left-3 right-3 flex justify-between items-end">
                       <div>
-                        <span className="text-[10px] font-semibold text-white/85 block">
+                        <span className="text-[11px] font-semibold text-white/85 block">
                           Preço Base (Pix)
                         </span>
                         <span className="text-white text-lg font-bold font-mono tabular-nums">
@@ -2162,13 +2163,13 @@ export const ProductsView: React.FC<ProductsViewProps> = ({ initialScreen = 'lis
 
                     <div className="grid grid-cols-3 gap-2 bg-[var(--surface-subtle)] p-3 rounded-xl border border-[var(--border)] text-center">
                       <div>
-                        <p className="text-[10px] font-semibold text-[var(--fg-subtle)]">Custo Real</p>
+                        <p className="text-[11px] font-semibold text-[var(--fg-subtle)]">Custo Real</p>
                         <p className="text-xs font-bold font-mono tabular-nums text-[var(--fg-secondary)] mt-0.5">
                           R$ {breakdown.totalBaseCost.toFixed(2)}
                         </p>
                       </div>
                       <div>
-                        <p className="text-[10px] font-semibold text-[var(--fg-subtle)]">Lucro Líq.</p>
+                        <p className="text-[11px] font-semibold text-[var(--fg-subtle)]">Lucro Líq.</p>
                         <p
                           className={`text-xs font-bold font-mono tabular-nums mt-0.5 ${
                             netProfit >= 0
@@ -2180,7 +2181,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({ initialScreen = 'lis
                         </p>
                       </div>
                       <div>
-                        <p className="text-[10px] font-semibold text-[var(--fg-subtle)]">Margem</p>
+                        <p className="text-[11px] font-semibold text-[var(--fg-subtle)]">Margem</p>
                         <p
                           className={`text-xs font-bold font-mono tabular-nums mt-0.5 ${
                             netProfit >= 0
@@ -2269,8 +2270,8 @@ export const ProductsView: React.FC<ProductsViewProps> = ({ initialScreen = 'lis
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">
                     <div className="flex items-center gap-1.5 flex-wrap">
-                      <span className="text-[10px] font-mono font-bold text-[var(--fg-muted)]">{prod.sku}</span>
-                      <span className="text-[10px] text-[var(--fg-subtle)]">· {prod.category}</span>
+                      <span className="text-[11px] font-mono font-bold text-[var(--fg-muted)]">{prod.sku}</span>
+                      <span className="text-[11px] text-[var(--fg-subtle)]">· {prod.category}</span>
                     </div>
                     <h4 className="font-bold text-xs text-[var(--fg)] mt-0.5 truncate">{prod.name}</h4>
                   </div>

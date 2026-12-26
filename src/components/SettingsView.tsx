@@ -46,17 +46,17 @@ import {
   ScrollText,
 } from 'lucide-react';
 import { toast } from './Toast';
-import { PageHeader, ConfirmDialog, Button, BrandMark, renderBrandIcon } from './ui';
+import { PageHeader, ConfirmDialog, Button, BrandMark, renderBrandIcon, DecorativeDivider } from './ui';
 import { MotionReveal } from './ui/MotionPrimitives';
 import { SubscriptionBillingView } from './subscription/SubscriptionBillingView';
-import { OrganizationsTab } from './settings/OrganizationsTab';
 import { TeamInvitationsTab } from './settings/TeamInvitationsTab';
+import { PermissionsMatrixTab } from './settings/PermissionsMatrixTab';
 import { AuditLogsTab } from './settings/AuditLogsTab';
 
 export type SettingsTabId =
   | 'atelier'
-  | 'organizations'
   | 'team'
+  | 'permissions'
   | 'audit'
   | 'financial'
   | 'documents'
@@ -74,7 +74,7 @@ const inputBaseClass =
   'w-full px-3.5 py-2.5 rounded-xl border border-[var(--input-border)] bg-[var(--input-bg)] text-[var(--fg)] placeholder:text-[var(--fg-subtle)] text-xs font-medium transition-colors focus:outline-none focus:border-[var(--primary)] focus:ring-2 focus:ring-[var(--focus-ring)]';
 
 const labelBaseClass =
-  'block text-[10px] uppercase tracking-wider font-bold text-[var(--fg-muted)] mb-1.5';
+  'block text-[11px] uppercase tracking-wider font-bold text-[var(--fg-muted)] mb-1.5';
 
 export const SettingsView: React.FC<SettingsViewProps> = ({
   onViewChange,
@@ -618,26 +618,26 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       icon: React.ComponentType<{ size?: number | string; className?: string }>;
     }> = canManageSettings
       ? [
-          { id: 'atelier', label: 'Identidade & Tema', icon: Building },
-          { id: 'organizations', label: 'Empresas & Ateliês', icon: Building2 },
-          { id: 'team', label: 'Equipe & Convites', icon: Users },
-          { id: 'audit', label: 'Auditoria & Logs', icon: ScrollText },
-          { id: 'financial', label: 'Motor Financeiro', icon: DollarSign },
-          { id: 'documents', label: 'Documentos Emitidos', icon: FileText },
-          { id: 'system', label: 'Preferências da Conta', icon: Sliders },
+          { id: 'atelier', label: 'Meu ambiente', icon: Building },
+          { id: 'team', label: 'Equipe', icon: Users },
+          { id: 'permissions', label: 'Permissões', icon: ShieldCheck },
+          { id: 'audit', label: 'Auditoria', icon: ScrollText },
+          { id: 'financial', label: 'Precificação', icon: DollarSign },
+          { id: 'documents', label: 'Documentos', icon: FileText },
+          { id: 'system', label: 'Personalização', icon: Sliders },
         ]
       : [];
 
     if (atelierItems.length > 0) {
       groups.push({
         id: 'atelier-group',
-        title: 'Ateliê & Design System',
+        title: 'Ambiente & Equipe',
         items: atelierItems,
       });
     }
     groups.push({
       id: 'account-group',
-      title: 'Conta, Plano & Segurança',
+      title: 'Minha Conta & Assinatura',
       items: accountItems,
     });
 
@@ -661,8 +661,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         title="Configurações do Ateliê & Conta"
         description="Gerencie identidade institucional, tema claro/escuro, paleta de cores global, perfil pessoal, segurança e assinatura."
       />
+      <DecorativeDivider variant="glow" className="!-mt-3 !mb-0 opacity-65" />
 
-      <MotionReveal delay={0.04} className="flex flex-col md:flex-row gap-5 sm:gap-6">
+      <MotionReveal blur delay={0.04} className="flex flex-col md:flex-row gap-5 sm:gap-6">
         {/* Internal Settings Navigation */}
         <aside className="w-full md:w-64 bg-[var(--surface)] border border-[var(--border)] rounded-2xl p-1.5 md:p-4 flex flex-row md:flex-col overflow-x-auto md:overflow-visible no-scrollbar gap-1 md:space-y-4 shadow-[var(--shadow-xs)] shrink-0 h-fit">
           {tabGroups.map((group) => (
@@ -670,7 +671,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               key={group.id}
               className="flex flex-row md:flex-col gap-1 shrink-0"
             >
-              <span className="hidden md:block px-3 text-[10px] font-bold uppercase tracking-wider text-[var(--fg-subtle)] mb-0.5">
+              <span className="hidden md:block px-3 text-[11px] font-bold uppercase tracking-wider text-[var(--fg-subtle)] mb-0.5">
                 {group.title}
               </span>
               {group.items.map((tab) => {
@@ -727,7 +728,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     <div className="font-bold text-[var(--fg)] truncate max-w-[180px]">
                       {previewBrandName}
                     </div>
-                    <div className="text-[10px] text-[var(--fg-muted)] truncate max-w-[180px]">
+                    <div className="text-[11px] text-[var(--fg-muted)] truncate max-w-[180px]">
                       {previewTagline}
                     </div>
                   </div>
@@ -982,7 +983,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                                   <Check size={12} className="text-[var(--primary)] shrink-0" />
                                 )}
                               </div>
-                              <div className="text-[10px] text-[var(--fg-muted)] font-normal truncate">
+                              <div className="text-[11px] text-[var(--fg-muted)] font-normal truncate">
                                 {preset.description}
                               </div>
                             </div>
@@ -1095,7 +1096,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                         <Sparkles size={14} className="text-[var(--primary)]" />
                         Pré-visualização em Tempo Real (Interface, Gráficos & Documentos)
                       </span>
-                      <span className="text-[10px] text-[var(--fg-muted)] font-mono">
+                      <span className="text-[11px] text-[var(--fg-muted)] font-mono">
                         {previewPrimary} · {previewSecondary} · {previewAccent}
                       </span>
                     </div>
@@ -1114,7 +1115,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                           <div className="text-xs font-bold text-[var(--fg)] leading-tight">
                             {previewBrandName}
                           </div>
-                          <div className="text-[10px] text-[var(--fg-muted)] font-semibold uppercase tracking-wider">
+                          <div className="text-[11px] text-[var(--fg-muted)] font-semibold uppercase tracking-wider">
                             {previewTagline}
                           </div>
                         </div>
@@ -1141,7 +1142,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                           Secundário
                         </button>
                         <span
-                          className="px-2.5 py-1 rounded-lg text-[10px] font-bold"
+                          className="px-2.5 py-1 rounded-lg text-[11px] font-bold"
                           style={{
                             backgroundColor: `${previewAccent}1F`,
                             color: previewAccent,
@@ -1155,7 +1156,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                       <div className="p-3 bg-[var(--surface-subtle)] rounded-xl border border-[var(--border)] space-y-2">
-                        <span className="text-[9px] font-bold text-[var(--fg-subtle)] uppercase tracking-wider">
+                        <span className="text-[11px] font-bold text-[var(--fg-subtle)] uppercase tracking-wider">
                           Hierarquia de Gráfico
                         </span>
                         <div className="flex items-end gap-1.5 h-9 pt-1">
@@ -1168,7 +1169,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       </div>
 
                       <div className="p-3 bg-[var(--surface-subtle)] rounded-xl border border-[var(--border)] space-y-2">
-                        <span className="text-[9px] font-bold text-[var(--fg-subtle)] uppercase tracking-wider">
+                        <span className="text-[11px] font-bold text-[var(--fg-subtle)] uppercase tracking-wider">
                           Seleção & Foco
                         </span>
                         <div
@@ -1183,15 +1184,15 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       </div>
 
                       <div className="p-3 bg-[var(--surface-subtle)] rounded-xl border border-[var(--border)] space-y-2">
-                        <span className="text-[9px] font-bold text-[var(--fg-subtle)] uppercase tracking-wider">
+                        <span className="text-[11px] font-bold text-[var(--fg-subtle)] uppercase tracking-wider">
                           Cabeçalho Editorial PDF
                         </span>
                         <div className="rounded-lg overflow-hidden border border-[var(--border)] bg-[var(--surface)]">
                           <div className="h-1.5 w-full" style={{ backgroundColor: previewPrimary }} />
-                          <div className="px-2.5 py-1.5 flex items-center justify-between text-[10px] font-bold text-[var(--fg)]">
+                          <div className="px-2.5 py-1.5 flex items-center justify-between text-[11px] font-bold text-[var(--fg)]">
                             <span className="truncate">{previewBrandName}</span>
                             <span
-                              className="px-1.5 py-0.5 rounded text-[9px]"
+                              className="px-1.5 py-0.5 rounded text-[11px]"
                               style={{
                                 backgroundColor: previewSecondary,
                                 color: previewSecondaryFg,
@@ -1399,7 +1400,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       onChange={(e) => setLaborHourlyRate(Number(e.target.value))}
                       className={`${inputBaseClass} font-mono tabular-nums`}
                     />
-                    <span className="text-[10px] text-[var(--fg-subtle)] font-normal mt-1 block">
+                    <span className="text-[11px] text-[var(--fg-subtle)] font-normal mt-1 block">
                       Base para o cálculo de mão de obra direta.
                     </span>
                   </div>
@@ -1415,7 +1416,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       onChange={(e) => setIndirectCosts(Number(e.target.value))}
                       className={`${inputBaseClass} font-mono tabular-nums`}
                     />
-                    <span className="text-[10px] text-[var(--fg-subtle)] font-normal mt-1 block">
+                    <span className="text-[11px] text-[var(--fg-subtle)] font-normal mt-1 block">
                       Apoio a despesas com energia, cola e embalagens secundárias.
                     </span>
                   </div>
@@ -1667,7 +1668,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       onChange={(e) => setAutoNumberingPattern(e.target.value)}
                       className={`${inputBaseClass} font-mono`}
                     />
-                    <span className="text-[10px] text-[var(--fg-subtle)] font-normal mt-1 block">
+                    <span className="text-[11px] text-[var(--fg-subtle)] font-normal mt-1 block">
                       Sequencial ex: PED-2026-0001
                     </span>
                   </div>
@@ -2068,7 +2069,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                                     {sess.device}
                                   </span>
                                   {sess.isCurrent && (
-                                    <span className="text-[10px] font-bold text-[var(--primary)] shrink-0">
+                                    <span className="text-[11px] font-bold text-[var(--primary)] shrink-0">
                                       · Este Dispositivo
                                     </span>
                                   )}
@@ -2080,7 +2081,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                                   />{' '}
                                   {sess.ipAddress}
                                 </p>
-                                <p className="text-[var(--fg-subtle)] text-[10px] mt-0.5 font-mono tabular-nums">
+                                <p className="text-[var(--fg-subtle)] text-[11px] mt-0.5 font-mono tabular-nums">
                                   Último acesso:{' '}
                                   {new Date(sess.updatedAt).toLocaleString(
                                     'pt-BR'
@@ -2143,7 +2144,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                             className="text-emerald-500 shrink-0"
                           />
                         ) : (
-                          <span className="text-[10px] font-bold text-[var(--fg-subtle)] shrink-0">
+                          <span className="text-[11px] font-bold text-[var(--fg-subtle)] shrink-0">
                             Restrito
                           </span>
                         )}
@@ -2160,9 +2161,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             <SubscriptionBillingView onNavigate={onViewChange} />
           )}
 
-          {/* TAB 8: EMPRESAS & ATELIÊS */}
-          {activeTab === 'organizations' && canManageSettings && (
-            <OrganizationsTab />
+          {/* TAB 8: PERMISSÕES & MATRIZ RBAC */}
+          {activeTab === 'permissions' && canManageSettings && (
+            <PermissionsMatrixTab />
           )}
 
           {/* TAB 9: EQUIPE & CONVITES */}

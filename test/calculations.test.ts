@@ -25,6 +25,13 @@ import {
   formatDateBR,
   isDateOverdue
 } from '../src/utils/date.ts';
+import {
+  calculateCreationBom,
+  DEFAULT_ROSARY_TEMPLATES,
+  DEFAULT_STUDIO_RULES,
+} from '../src/lib/studio/catalogHelpers.ts';
+import { normalizeBrWhatsapp, formatWhatsappInputMask } from '../src/lib/studio/whatsapp.ts';
+import { buildRbacPresetMatrix, RBAC_MODULES } from '../src/domain/types/rbac.ts';
 
 let passed = 0;
 let failed = 0;
@@ -185,6 +192,100 @@ assert(addMonthsClamped('2026-01-31', 2) === '2026-03-31', 'Jan 31 + 2 months re
 assert(formatDateBR('2026-03-01') === '01/03/2026', 'formatDateBR preserves exact day without UTC offset');
 assert(isDateOverdue('2026-03-01', '2026-03-01') === false, 'Due date equal to today is not overdue');
 assert(isDateOverdue('2026-02-28', '2026-03-01') === true, 'Due date prior to today is overdue');
+
+console.log('\n--- 7. STUDIO BOM, LOSS %, PREMIUM ADDONS & STOCK VALIDATION ---');
+
+const mockInv = new Map<string, any>([
+  ['ave_1', { id: 'ave_1', name: 'Pérola 8mm', code: 'AV-1', unit: 'unidade', stockUnit: 'unidade', unitValue: 1.0, weightG: 0.5, quantity: 100 }],
+  ['pai_1', { id: 'pai_1', name: 'Pai-Nosso Dourado', code: 'PN-1', unit: 'unidade', stockUnit: 'unidade', unitValue: 2.0, weightG: 1.0, quantity: 20 }],
+  ['ent_1', { id: 'ent_1', name: 'Entremeio Medalha', code: 'ET-1', unit: 'unidade', stockUnit: 'unidade', unitValue: 10.0, weightG: 4.0, quantity: 5 }],
+  ['cruz_1', { id: 'cruz_1', name: 'Crucifixo Ouro', code: 'CR-1', unit: 'unidade', stockUnit: 'unidade', unitValue: 15.0, weightG: 8.0, quantity: 1 }],
+  ['fio_1', { id: 'fio_1', name: 'Corrente Dourada', code: 'FI-1', unit: 'metro', stockUnit: 'metro', unitValue: 5.0, weightG: 4.0, quantity: 10 }],
+]);
+const mockAvail = new Map<string, number>([
+  ['ave_1', 100],
+  ['pai_1', 20],
+  ['ent_1', 5],
+  ['cruz_1', 1],
+  ['fio_1', 10],
+]);
+const tplMariano = { ...DEFAULT_ROSARY_TEMPLATES[0], lossPercent: 5, estimatedMinutes: 60 };
+const stdBom = calculateCreationBom(
+  tplMariano,
+  {
+    aveMaria: { materialId: 'ave_1' },
+    paiNosso: { materialId: 'pai_1' },
+    entremeio: { materialId: 'ent_1' },
+    crucifixo: { materialId: 'cruz_1' },
+    fioCorrente: { materialId: 'fio_1' },
+    constructionMode: 'wired',
+    metalTier: 'standard',
+  },
+  mockInv,
+  mockAvail,
+  {},
+  { ...DEFAULT_STUDIO_RULES, showPrices: true, defaultLaborHourlyRate: 30, premiumFinishAddon: 55 },
+  { indirectCosts: 10, taxPercent: 6, defaultMarginPercent: 50 }
+);
+assert(stdBom.allStockSufficient === true, 'Studio BOM marks stock sufficient when all items available');
+assert(stdBom.costBreakdown.lossPercent === 5, 'Studio BOM respects template configurable lossPercent (5%)');
+assert(stdBom.costBreakdown.rawMaterialsCost === roundCurrency(53 * 1 + 7 * 2 + 10 + 15 + 1.8 * 5), `Studio raw materials cost exact (got ${stdBom.costBreakdown.rawMaterialsCost})`);
+assert(stdBom.costBreakdown.laborCost === 30, 'Studio labor cost 60min * R$30/h = R$30');
+assert(stdBom.compositionDescription.includes('Aramada'), 'Studio description reflects constructionMode=wired');
+
+const premBom = calculateCreationBom(
+  tplMariano,
+  {
+    aveMaria: { materialId: 'ave_1' },
+    paiNosso: { materialId: 'pai_1' },
+    entremeio: { materialId: 'ent_1' },
+    crucifixo: { materialId: 'cruz_1' },
+    fioCorrente: { materialId: 'fio_1' },
+    constructionMode: 'wired',
+    metalTier: 'premium',
+  },
+  mockInv,
+  mockAvail,
+  { ave_1: { inventoryId: 'ave_1', enabled: true, role: 'ave_maria', finish: 'perola', isPremium: true, priceAddon: 20, updatedAt: '' } },
+  { ...DEFAULT_STUDIO_RULES, showPrices: true, defaultLaborHourlyRate: 30, premiumFinishAddon: 55 },
+  { indirectCosts: 10, taxPercent: 6, defaultMarginPercent: 50 }
+);
+assert(premBom.costBreakdown.addonTotal === 75, `Studio premium finish + bead addon sum = R$75 (got ${premBom.costBreakdown.addonTotal})`);
+assert(roundCurrency((premBom.estimatedPrice || 0) - (stdBom.estimatedPrice || 0)) === 75, 'Studio premium price increases by exact addon delta (R$75)');
+
+const shortageAvail = new Map<string, number>([...mockAvail, ['ave_1', 10]]);
+const shortageBom = calculateCreationBom(
+  tplMariano,
+  {
+    aveMaria: { materialId: 'ave_1' },
+    paiNosso: { materialId: 'pai_1' },
+    entremeio: { materialId: 'ent_1' },
+    crucifixo: { materialId: 'cruz_1' },
+    fioCorrente: { materialId: 'fio_1' },
+  },
+  mockInv,
+  shortageAvail,
+  {},
+  DEFAULT_STUDIO_RULES,
+  { indirectCosts: 10, taxPercent: 6 }
+);
+assert(shortageBom.allStockSufficient === false && shortageBom.missingMaterials.length === 1, 'Studio BOM detects material shortage accurately');
+
+console.log('\n--- 8. WHATSAPP VALIDATION & GRANULAR RBAC MATRIX ---');
+
+const waValid = normalizeBrWhatsapp('(11) 98765-4321');
+assert(waValid.valid === true && waValid.digits === '5511987654321', `Valid BR WhatsApp normalized (got ${waValid.digits})`);
+assert(normalizeBrWhatsapp('1234').valid === false, 'Short invalid phone rejected');
+assert(formatWhatsappInputMask('11987654321') === '(11) 98765-4321', 'WhatsApp input mask formats 11 digits');
+
+const adminMatrix = buildRbacPresetMatrix('admin');
+assert(RBAC_MODULES.length === 13 && adminMatrix.financial.approve === true && adminMatrix.team.delete === true, 'Admin RBAC matrix grants all 13 modules');
+
+const prodMatrix = buildRbacPresetMatrix('production');
+assert(prodMatrix.production.edit === true && prodMatrix.financial.view === false && prodMatrix.settings.edit === false, 'Production RBAC matrix blocks financial and settings writes');
+
+const stockMatrix = buildRbacPresetMatrix('stockist');
+assert(stockMatrix.inventory.create === true && stockMatrix.purchases.create === true && stockMatrix.financial.view === false, 'Stockist RBAC matrix allows inventory/purchases and blocks financial');
 
 console.log(`\n========================================`);
 console.log(`TEST SUMMARY: ${passed} PASSED, ${failed} FAILED`);
