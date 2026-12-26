@@ -8,6 +8,10 @@ import { resolveConfiguredPlans } from '../../../../domain/billing/plans';
 import { BillingService } from '../../../../domain/billing/BillingService';
 import { getCurrentMonthLocalIso } from '../../../../utils/date';
 import { createSupabaseAdminClient } from '../../../../lib/supabase/admin';
+import {
+  fetchSubscriptionByTenant,
+  rowToSubscription,
+} from '../../../../lib/billing/supabase-subscriptions';
 
 export const dynamic = 'force-dynamic';
 
@@ -19,41 +23,19 @@ export async function GET(request: Request) {
   const supabaseAdmin = createSupabaseAdminClient();
   if (supabaseAdmin) {
     try {
-      const { data: supaSub } = await supabaseAdmin
-        .from('subscriptions')
-        .select('*')
-        .eq('tenant_id', tenantId)
-        .maybeSingle();
-
+      const supaSub = await fetchSubscriptionByTenant(supabaseAdmin, tenantId);
       if (supaSub) {
         const localIdx = db.subscriptions.findIndex((s: any) => s.organizationId === tenantId);
-        const merged = {
-          ...(localIdx !== -1 ? db.subscriptions[localIdx] : {}),
-          id: supaSub.id,
-          organizationId: supaSub.tenant_id,
-          ownerUserId: supaSub.owner_user_id || undefined,
-          planId: supaSub.plan_id || 'basic',
-          status: supaSub.status,
-          canonicalStatus: supaSub.canonical_status || undefined,
-          billingCycle: supaSub.billing_cycle || 'monthly',
-          price: Number(supaSub.price_brl ?? 0),
-          currency: 'BRL',
-          currentPeriodStart: supaSub.current_period_start,
-          currentPeriodEnd: supaSub.current_period_end,
-          trialStartedAt: supaSub.trial_started_at || undefined,
-          trialEndsAt: supaSub.trial_ends_at || undefined,
-          trialUsed: Boolean(supaSub.trial_used),
-          reactivatedAt: supaSub.reactivated_at || undefined,
-          cancelAtPeriodEnd: Boolean(supaSub.cancel_at_period_end),
-          canceledAt: supaSub.canceled_at || undefined,
-          providerCustomerId: supaSub.stripe_customer_id || undefined,
-          providerSubscriptionId: supaSub.stripe_subscription_id || undefined,
-        };
+        const fallback = localIdx !== -1 ? db.subscriptions[localIdx] : undefined;
+        const merged = rowToSubscription(supaSub, fallback);
         if (localIdx !== -1) db.subscriptions[localIdx] = merged;
         else db.subscriptions.push(merged);
       }
-    } catch {
-      // Fall back cleanly if Supabase table/columns are not migrated yet
+    } catch (error) {
+      console.error(
+        '[billing/subscription] Falha ao carregar assinatura do Supabase; usando dados locais:',
+        error instanceof Error ? error.message : error
+      );
     }
   }
 
@@ -66,13 +48,18 @@ export async function GET(request: Request) {
 
   if (supabaseAdmin) {
     try {
-      const { data: supaInvoices } = await supabaseAdmin
+      const { data: supaInvoices, error: invoicesError } = await supabaseAdmin
         .from('billing_invoices')
         .select('*')
         .eq('tenant_id', tenantId)
         .order('issued_at', { ascending: false })
         .limit(50);
-      if (supaInvoices && supaInvoices.length > 0) {
+      if (invoicesError) {
+        console.error(
+          '[billing/subscription] Falha ao carregar faturas do Supabase:',
+          invoicesError.message
+        );
+      } else if (supaInvoices && supaInvoices.length > 0) {
         invoices = supaInvoices.map((inv: any) => ({
           id: inv.id,
           number: inv.invoice_number,
@@ -84,8 +71,11 @@ export async function GET(request: Request) {
           pdfUrl: inv.hosted_invoice_url || undefined,
         }));
       }
-    } catch {
-      // keep local invoices
+    } catch (error) {
+      console.error(
+        '[billing/subscription] Erro inesperado ao carregar faturas do Supabase; usando dados locais:',
+        error instanceof Error ? error.message : error
+      );
     }
   }
 

@@ -1,4 +1,7 @@
-import { processStripeWebhookEvent } from '../../../../lib/stripe/service';
+import {
+  processStripeWebhookEvent,
+  StripeWebhookError,
+} from '../../../../lib/stripe/service';
 
 export const dynamic = 'force-dynamic';
 
@@ -9,12 +12,10 @@ export async function POST(request: Request) {
     const result = await processStripeWebhookEvent(rawBody, signature);
     return Response.json(result, { status: 200 });
   } catch (error) {
-    return Response.json(
-      {
-        received: false,
-        error: error instanceof Error ? error.message : 'Webhook Stripe inválido.',
-      },
-      { status: 400 }
-    );
+    const status = error instanceof StripeWebhookError ? error.status : 500;
+    const message =
+      error instanceof Error ? error.message : 'Falha ao processar webhook Stripe.';
+    console.error('[stripe/webhook] Evento rejeitado:', message);
+    return Response.json({ received: false, error: message }, { status });
   }
 }
