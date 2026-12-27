@@ -26,6 +26,8 @@ import { LocalNotificationRepository } from '../infrastructure/repositories/Loca
 import { LocalFeatureFlagRepository } from '../infrastructure/repositories/LocalFeatureFlagRepository';
 import { PLANS_SEED } from '../infrastructure/repositories/MockPlans';
 import { AppNotificationItem } from '../domain/repositories/INotificationRepository';
+import { createSupabaseBrowserClient, isSupabaseConfigured } from '../lib/supabase/client';
+import { safeStorage } from '../utils/storage';
 
 interface AuthContextType {
   user: UserAccount | null;
@@ -42,7 +44,7 @@ interface AuthContextType {
   
   // Auth Operations
   login: (credentials: AuthCredentials) => Promise<{ success: boolean; error?: string }>;
-  loginWithGoogle: () => Promise<{ success: boolean; error?: string }>;
+  loginWithGoogle: (intent?: 'login' | 'register') => Promise<{ success: boolean; error?: string }>;
   register: (data: RegisterData) => Promise<{ success: boolean; error?: string }>;
   logout: () => Promise<void>;
   recoverPassword: (email: string) => Promise<{ success: boolean; message: string }>;
@@ -110,7 +112,23 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [paymentMethods, setPaymentMethods] = useState<PaymentMethod[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
 
-  const loadUserData = useCallback(async (currUser: UserAccount) => {
+  const getAuthHeaders = useCallback((currUser?: UserAccount | null, currSession?: AuthSession | null): Record<string, string> => {
+    const token =
+      currSession?.accessToken ||
+      safeStorage.getItem('as_jwt') ||
+      safeStorage.getItem('as_access_token');
+    const tenantId =
+      currUser?.activeTenantId ||
+      currUser?.tenantId ||
+      safeStorage.getItem('as_active_tenant_id') ||
+      '';
+    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+    if (token) headers['Authorization'] = `Bearer ${token}`;
+    if (tenantId) headers['x-tenant-id'] = tenantId;
+    return headers;
+  }, []);
+
+  const loadUserData = useCallback(async (currUser: UserAccount, currSession?: AuthSession | null) => {
     try {
       const [sub, perms, plans, notifs, sessList, invs, pms] = await Promise.all([
         subRepo.getUserSubscription(currUser.id),
@@ -122,20 +140,65 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         billingRepo.getPaymentMethods(currUser.id)
       ]);
 
-      const plan = plans.find(p => p.id === sub.planId) || plans[0];
+      let effectiveSub: UserSubscription = sub;
+      let effectiveInvoices: BillingInvoice[] = invs;
 
-      setSubscription(sub);
+      // Hydrate authoritative subscription & invoices from backend (Supabase-backed)
+      try {
+        const res = await fetch('/api/billing/subscription', {
+          headers: getAuthHeaders(currUser, currSession),
+          cache: 'no-store',
+        });
+        if (res.ok) {
+          const data = await res.json();
+          if (data?.subscription) {
+            const s = data.subscription;
+            effectiveSub = {
+              ...sub,
+              id: s.id || sub.id,
+              userId: currUser.id,
+              organizationId: s.organizationId || currUser.tenantId,
+              planId: s.planId || sub.planId,
+              status: s.status || sub.status,
+              canonicalStatus: data.canonicalStatus || s.canonicalStatus || sub.canonicalStatus,
+              billingCycle: s.billingCycle || sub.billingCycle,
+              price: typeof s.price === 'number' ? s.price : sub.price,
+              currency: 'BRL',
+              currentPeriodStart: s.currentPeriodStart || sub.currentPeriodStart,
+              currentPeriodEnd: s.currentPeriodEnd || sub.currentPeriodEnd,
+              trialStartedAt: data.trialStartedAt || s.trialStartedAt || sub.trialStartedAt,
+              trialEndsAt: data.trialEndsAt || s.trialEndsAt || sub.trialEndsAt,
+              trialUsed: Boolean(data.trialUsed ?? s.trialUsed ?? sub.trialUsed),
+              reactivatedAt: data.reactivatedAt || s.reactivatedAt || sub.reactivatedAt,
+              cancelAtPeriodEnd: Boolean(s.cancelAtPeriodEnd),
+              canceledAt: s.canceledAt || undefined,
+              provider: s.provider || (s.providerSubscriptionId ? 'stripe' : sub.provider),
+              providerCustomerId: s.providerCustomerId || sub.providerCustomerId,
+              providerSubscriptionId: s.providerSubscriptionId || sub.providerSubscriptionId,
+            };
+          }
+          if (Array.isArray(data?.invoices) && data.invoices.length > 0) {
+            effectiveInvoices = data.invoices;
+          }
+        }
+      } catch {
+        // Keep local fallback when API is offline
+      }
+
+      const plan = plans.find(p => p.id === effectiveSub.planId) || plans[0];
+
+      setSubscription(effectiveSub);
       setPermissions(perms);
       setAvailablePlans(plans);
       setCurrentPlan(plan);
       setNotifications(notifs);
       setActiveSessions(sessList);
-      setInvoices(invs);
+      setInvoices(effectiveInvoices);
       setPaymentMethods(pms);
     } catch (err) {
       console.error('Erro ao carregar dados do usuário:', err);
     }
-  }, []);
+  }, [getAuthHeaders]);
 
   const refreshData = useCallback(async () => {
     setLoading(true);
@@ -146,31 +209,33 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         if (currUser) {
           setUser(currUser);
           setSession(currSession);
-          await loadUserData(currUser);
+          await loadUserData(currUser, currSession);
           return;
         }
       }
 
-      // Auto-recovery: if as_user exists in localStorage, restore ONLY the matching session (never fallback to admin)
-      const storedUser = localStorage.getItem('as_user');
-      if (storedUser) {
-        try {
-          const parsed = JSON.parse(storedUser);
-          if (parsed && (parsed.email || parsed.id)) {
-            const allUsers = await userRepo.getAll();
-            const userAccount = allUsers.find(
-              u => (parsed.id && u.id === parsed.id) || (parsed.email && u.email.toLowerCase() === parsed.email.toLowerCase())
-            );
-            if (userAccount) {
-              const newSess = await sessionRepo.createSession(userAccount.id);
-              setUser(userAccount);
-              setSession(newSess);
-              await loadUserData(userAccount);
-              return;
+      // Only attempt local storage auto-recovery when Supabase Auth is NOT active
+      if (!isSupabaseConfigured()) {
+        const storedUser = localStorage.getItem('as_user');
+        if (storedUser) {
+          try {
+            const parsed = JSON.parse(storedUser);
+            if (parsed && (parsed.email || parsed.id)) {
+              const allUsers = await userRepo.getAll();
+              const userAccount = allUsers.find(
+                u => (parsed.id && u.id === parsed.id) || (parsed.email && u.email.toLowerCase() === parsed.email.toLowerCase())
+              );
+              if (userAccount) {
+                const newSess = await sessionRepo.createSession(userAccount.id);
+                setUser(userAccount);
+                setSession(newSess);
+                await loadUserData(userAccount, newSess);
+                return;
+              }
             }
+          } catch {
+            // fallback to null
           }
-        } catch {
-          // fallback to null
         }
       }
 
@@ -185,6 +250,38 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   useEffect(() => {
     refreshData();
+
+    // Keep React state + localStorage synced with Supabase Auth token refreshes / OAuth callbacks
+    if (isSupabaseConfigured()) {
+      const client = createSupabaseBrowserClient();
+      if (client) {
+        const { data } = client.auth.onAuthStateChange((event, supaSession) => {
+          if (event === 'SIGNED_OUT') {
+            setUser(null);
+            setSession(null);
+            setSubscription(null);
+            setCurrentPlan(null);
+            safeStorage.removeItem('as_jwt');
+            safeStorage.removeItem('as_access_token');
+            safeStorage.removeItem('as_refresh_token');
+            safeStorage.removeItem('as_user');
+            safeStorage.removeItem('as_active_tenant_id');
+          } else if (supaSession && (event === 'TOKEN_REFRESHED' || event === 'SIGNED_IN')) {
+            safeStorage.setItem('as_jwt', supaSession.access_token);
+            safeStorage.setItem('as_access_token', supaSession.access_token);
+            if (supaSession.refresh_token) {
+              safeStorage.setItem('as_refresh_token', supaSession.refresh_token);
+            }
+            if (event === 'SIGNED_IN') {
+              refreshData();
+            }
+          }
+        });
+        return () => {
+          data.subscription.unsubscribe();
+        };
+      }
+    }
   }, [refreshData]);
 
   const login = useCallback(async (credentials: AuthCredentials) => {
@@ -194,7 +291,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (res.success && res.user && res.session) {
         setUser(res.user);
         setSession(res.session);
-        await loadUserData(res.user);
+        await loadUserData(res.user, res.session);
         return { success: true };
       }
       return { success: false, error: res.error || 'Erro ao realizar login' };
@@ -203,14 +300,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   }, [loadUserData]);
 
-  const loginWithGoogle = useCallback(async () => {
+  const loginWithGoogle = useCallback(async (intent: 'login' | 'register' = 'login') => {
     setLoading(true);
     try {
-      const res = await authRepo.loginWithGoogle();
+      const res = await authRepo.loginWithGoogle(intent);
       if (res.success && res.user && res.session) {
         setUser(res.user);
         setSession(res.session);
-        await loadUserData(res.user);
+        await loadUserData(res.user, res.session);
         return { success: true };
       }
       return { success: false, error: res.error || 'Erro no login com Google' };
@@ -226,7 +323,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (res.success && res.user && res.session) {
         setUser(res.user);
         setSession(res.session);
-        await loadUserData(res.user);
+        await loadUserData(res.user, res.session);
         return { success: true };
       }
       return { success: false, error: res.error || 'Erro ao criar conta' };
@@ -278,38 +375,97 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const upgradePlan = useCallback(async (planId: PlanId, cycle: BillingCycle) => {
     if (!user) throw new Error('Usuário não autenticado');
-    const updatedSub = await subRepo.upgradePlan(user.id, planId, cycle);
-    const plans = await subRepo.getAvailablePlans();
-    const plan = plans.find(p => p.id === planId) || null;
-    setSubscription(updatedSub);
-    setCurrentPlan(plan);
-    return updatedSub;
-  }, [user]);
+    const res = await fetch('/api/billing/upgrade', {
+      method: 'POST',
+      headers: getAuthHeaders(user, session),
+      body: JSON.stringify({ planId, billingCycle: cycle }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(data?.message || data?.error || 'Não foi possível alterar o plano.');
+    }
+    if (data?.subscription) {
+      const plans = await subRepo.getAvailablePlans();
+      const plan = plans.find(p => p.id === planId) || null;
+      setSubscription(data.subscription);
+      setCurrentPlan(plan);
+      return data.subscription;
+    }
+    throw new Error('Resposta inesperada do servidor de assinatura.');
+  }, [user, session, getAuthHeaders]);
 
   const downgradePlan = useCallback(async (planId: PlanId, cycle: BillingCycle) => {
-    return upgradePlan(planId, cycle);
-  }, [upgradePlan]);
+    if (!user) throw new Error('Usuário não autenticado');
+    const res = await fetch('/api/billing/downgrade', {
+      method: 'POST',
+      headers: getAuthHeaders(user, session),
+      body: JSON.stringify({ planId, billingCycle: cycle }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(data?.message || data?.error || 'Não foi possível alterar o plano.');
+    }
+    if (data?.subscription) {
+      const plans = await subRepo.getAvailablePlans();
+      const plan = plans.find(p => p.id === planId) || null;
+      setSubscription(data.subscription);
+      setCurrentPlan(plan);
+      return data.subscription;
+    }
+    throw new Error('Resposta inesperada do servidor de assinatura.');
+  }, [user, session, getAuthHeaders]);
 
   const cancelSubscription = useCallback(async () => {
     if (!user) throw new Error('Usuário não autenticado');
-    const updated = await subRepo.cancelSubscription(user.id);
-    setSubscription(updated);
-    return updated;
-  }, [user]);
+    const res = await fetch('/api/billing/cancel', {
+      method: 'POST',
+      headers: getAuthHeaders(user, session),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(data?.message || data?.error || 'Não foi possível agendar o cancelamento.');
+    }
+    if (data?.subscription) {
+      setSubscription(data.subscription);
+      return data.subscription;
+    }
+    throw new Error('Resposta inesperada do servidor de assinatura.');
+  }, [user, session, getAuthHeaders]);
 
   const reactivateSubscription = useCallback(async () => {
     if (!user) throw new Error('Usuário não autenticado');
-    const updated = await subRepo.reactivateSubscription(user.id);
-    setSubscription(updated);
-    return updated;
-  }, [user]);
+    const res = await fetch('/api/billing/reactivate', {
+      method: 'POST',
+      headers: getAuthHeaders(user, session),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(data?.message || data?.error || 'Não foi possível reativar a assinatura.');
+    }
+    if (data?.subscription) {
+      setSubscription(data.subscription);
+      return data.subscription;
+    }
+    throw new Error('Resposta inesperada do servidor de assinatura.');
+  }, [user, session, getAuthHeaders]);
 
   const renewSubscription = useCallback(async (cycle?: BillingCycle) => {
     if (!user) throw new Error('Usuário não autenticado');
-    const updated = await subRepo.renewSubscription(user.id, cycle);
-    setSubscription(updated);
-    return updated;
-  }, [user]);
+    const res = await fetch('/api/billing/renew', {
+      method: 'POST',
+      headers: getAuthHeaders(user, session),
+      body: JSON.stringify({ cycle }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(data?.message || data?.error || 'Não foi possível renovar a assinatura.');
+    }
+    if (data?.subscription) {
+      setSubscription(data.subscription);
+      return data.subscription;
+    }
+    throw new Error('Resposta inesperada do servidor de assinatura.');
+  }, [user, session, getAuthHeaders]);
 
   const simulateStatus = useCallback(async (status: 'active' | 'expired') => {
     if (!user) throw new Error('Usuário não autenticado');
@@ -368,6 +524,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const hasPermission = useCallback((permission: ResourcePermission): boolean => {
     if (!user) return permission === 'products:read';
+    if (permission === 'subscription:manage') {
+      return user.isOwner === true || (user.isOwner === undefined && user.role === 'admin');
+    }
+    if (user.isOwner === true) return true;
+    if (user.rbacMatrix && permissions[permission] !== undefined) {
+      return Boolean(permissions[permission]);
+    }
     const roleLabelLower = (user.roleLabel || '').toLowerCase();
     if (user.role === 'admin' || roleLabelLower.includes('admin')) return true;
     return Boolean(permissions[permission]);
@@ -375,15 +538,17 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const hasRole = useCallback((roles: UserRole | UserRole[]): boolean => {
     if (!user) return false;
-    if (user.role === 'admin') return true;
+    if (user.isOwner === true || user.role === 'admin') return true;
     const roleList = Array.isArray(roles) ? roles : [roles];
     return roleList.includes(user.role);
   }, [user]);
 
   const canAccessModule = useCallback((moduleId: string): boolean => {
     if (!user) return moduleId === 'products';
-    const label = (user.roleLabel || '').toLowerCase();
-    if (user.role === 'admin' || label.includes('admin')) return true;
+    if (moduleId === 'subscription') {
+      return user.isOwner === true || (user.isOwner === undefined && user.role === 'admin');
+    }
+    if (user.isOwner === true) return true;
 
     const modulePermMap: Record<string, ResourcePermission> = {
       dashboard: 'dashboard:read',
@@ -402,6 +567,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     };
     const requiredPerm = modulePermMap[moduleId];
     if (!requiredPerm) return true;
+    if (user.rbacMatrix && permissions[requiredPerm] !== undefined) {
+      return Boolean(permissions[requiredPerm]);
+    }
+    const label = (user.roleLabel || '').toLowerCase();
+    if (user.role === 'admin' || label.includes('admin')) return true;
     return Boolean(permissions[requiredPerm]);
   }, [user, permissions]);
 

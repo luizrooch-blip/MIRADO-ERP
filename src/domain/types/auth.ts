@@ -82,6 +82,8 @@ export interface UserSubscription {
   trialUsed?: boolean;
   reactivatedAt?: string;
   provider?: 'internal' | 'stripe' | 'asaas' | 'mercadopago';
+  providerCustomerId?: string;
+  providerSubscriptionId?: string;
   usage: SubscriptionUsage;
 }
 
@@ -120,6 +122,10 @@ export interface UserAccount {
   name: string;
   role: UserRole;
   roleLabel: string; // e.g. "Administrador Master", "Gerente Operacional", "Cliente VIP"
+  isOwner?: boolean;
+  isAdmin?: boolean;
+  rbacPreset?: string;
+  rbacMatrix?: Record<string, Record<string, boolean>>;
   photoUrl?: string;
   phone?: string;
   companyName?: string;

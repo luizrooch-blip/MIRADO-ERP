@@ -21,9 +21,12 @@ const supabase = createClient(url, key, { auth: { autoRefreshToken: false, persi
 
 const TABLES = [
   'tenants', 'profiles', 'ateliers', 'subscriptions', 'billing_invoices',
-  'trial_eligibility', 'stripe_webhook_events',
+  'trial_eligibility', 'stripe_webhook_events', 'invitations',
   'clients', 'inventory_items', 'products', 'quotes', 'orders',
-  'financial_transactions', 'payment_charges', 'audit_logs', 'invitations'
+  'production_tasks', 'financial_transactions', 'payables', 'receivables',
+  'payment_charges', 'notifications', 'tenant_settings', 'agenda_activities',
+  'password_reset_tokens', 'audit_logs',
+  'studio_configs', 'studio_clients', 'studio_creations', 'studio_requests'
 ];
 
 async function run() {

@@ -139,8 +139,14 @@ function AcceptInviteContent() {
             </div>
             <button
               type="button"
-              onClick={() => router.push('/')}
-              className="w-full py-2.5 rounded-xl bg-[#2D5BE3] text-white text-sm font-semibold hover:bg-[#2349bd] transition-colors cursor-pointer"
+              onClick={() =>
+                router.push(
+                  invite?.email
+                    ? `/auth?mode=login&email=${encodeURIComponent(invite.email)}`
+                    : '/auth?mode=login'
+                )
+              }
+              className="w-full py-2.5 rounded-xl bg-[#B88E4A] text-white text-sm font-semibold hover:brightness-105 transition-all cursor-pointer"
             >
               Ir para o login
             </button>

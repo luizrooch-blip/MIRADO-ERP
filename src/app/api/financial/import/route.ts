@@ -1,4 +1,16 @@
-import { authenticateRequest, checkRole, saveDb, writeAuditLog } from '../../../../lib/server/erp-backend';
+import {
+  authenticateRequestAsync,
+  checkPermission,
+  checkSubscriptionAccessAsync,
+  saveDb,
+  writeAuditLog,
+} from '../../../../lib/server/erp-backend';
+import {
+  generateEntityId,
+  getSupabaseDb,
+  recordAuditLogAsync,
+  supabaseErrorResponse,
+} from '../../../../lib/server/erp-supabase';
 import { parseCsvLine, parseLocalizedNumber } from '../../../../utils/finance';
 import { getTodayLocalIso, toDateIsoPrefix } from '../../../../utils/date';
 import {
@@ -6,14 +18,16 @@ import {
   estimateBase64DecodedBytes,
 } from '../../../../lib/security/fileValidation';
 
-const MAX_IMPORT_BYTES = 5 * 1024 * 1024; // 5 MB decoded limit
+const MAX_IMPORT_BYTES = 5 * 1024 * 1024;
 const MAX_IMPORT_ROWS = 2000;
 
 export async function POST(request: Request) {
-  const { user, tenantId, db, errorResponse } = authenticateRequest(request);
+  const { user, tenantId, db, errorResponse } = await authenticateRequestAsync(request);
   if (errorResponse) return errorResponse;
-  const roleError = checkRole(user, ['VENDEDOR', 'ADMIN']);
+  const roleError = checkPermission(user, 'financial', 'create', ['VENDEDOR', 'ADMIN']);
   if (roleError) return roleError;
+  const subError = await checkSubscriptionAccessAsync(db, tenantId);
+  if (subError) return subError;
 
   const { fileType, fileContent } = await request.json().catch(() => ({}));
   const normalizedType = String(fileType || '').toLowerCase().trim();
@@ -75,7 +89,7 @@ export async function POST(request: Request) {
             parsedDate = `${dStr.substring(0, 4)}-${dStr.substring(4, 6)}-${dStr.substring(6, 8)}`;
           }
           importedTransactions.push({
-            id: 'imp_' + Math.random().toString(36).substring(2, 8),
+            id: generateEntityId(),
             tenantId,
             type: rawAmount < 0 ? 'expense' : 'income',
             category: rawAmount < 0 ? 'Compra de Insumo (Extrato)' : 'Venda Geral (Extrato)',
@@ -99,7 +113,7 @@ export async function POST(request: Request) {
           if (!isNaN(rawVal)) {
             const formattedDate = toDateIsoPrefix(rawDate) || getTodayLocalIso();
             importedTransactions.push({
-              id: 'imp_' + Math.random().toString(36).substring(2, 8),
+              id: generateEntityId(),
               tenantId,
               type: rawVal < 0 ? 'expense' : 'income',
               category: rawVal < 0 ? 'Insumos (CSV)' : 'Vendas (CSV)',
@@ -112,6 +126,41 @@ export async function POST(request: Request) {
           }
         }
       });
+    }
+
+    const supabase = getSupabaseDb();
+    if (supabase) {
+      if (importedTransactions.length > 0) {
+        const rows = importedTransactions.map((t) => ({
+          id: t.id,
+          tenant_id: tenantId,
+          type: t.type,
+          category: t.category,
+          contact_name: t.contactName,
+          value: t.value,
+          occurred_on: t.date,
+          payment_method: t.paymentMethod,
+          notes: t.notes,
+        }));
+        // Batch insert in chunks of 250
+        for (let i = 0; i < rows.length; i += 250) {
+          const { error } = await supabase
+            .from('financial_transactions')
+            .insert(rows.slice(i, i + 250));
+          if (error) return supabaseErrorResponse('financial:import', error);
+        }
+      }
+      await recordAuditLogAsync(
+        db,
+        user.email,
+        'Importação financeira concluída',
+        `Importados ${importedTransactions.length} lançamentos na unidade ${tenantId}`,
+        tenantId
+      );
+      return Response.json(
+        { success: true, count: importedTransactions.length, data: importedTransactions },
+        { headers: { 'Cache-Control': 'no-store' } }
+      );
     }
 
     importedTransactions.forEach((t) => {

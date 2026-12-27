@@ -2,6 +2,8 @@ import crypto from 'crypto';
 import { getDb, saveDb, writeAuditLog } from '../../../../lib/server/erp-backend';
 import { sendTransactionalEmail } from '../../../../lib/email/resend';
 import { passwordResetEmailTemplate } from '../../../../lib/email/templates';
+import { isSupabaseConfigured } from '../../../../lib/supabase/client';
+import { createSupabaseServerClient } from '../../../../lib/supabase/server';
 
 export async function POST(request: Request) {
   const { email } = await request.json().catch(() => ({}));
@@ -11,6 +13,24 @@ export async function POST(request: Request) {
 
   const db = getDb();
   const cleanEmail = email.trim().toLowerCase();
+
+  // Trigger Supabase Auth recovery email when configured (anti-enumeration preserved)
+  if (isSupabaseConfigured()) {
+    try {
+      const origin = (
+        request.headers.get('origin') ||
+        process.env.NEXT_PUBLIC_APP_URL ||
+        'http://localhost:3000'
+      ).replace(/\/$/, '');
+      const supabase = createSupabaseServerClient();
+      await supabase.auth.resetPasswordForEmail(cleanEmail, {
+        redirectTo: `${origin}/auth?mode=reset`,
+      });
+    } catch {
+      // Never disclose account existence
+    }
+  }
+
   const user = db.users.find((u) => u.isDeleted !== true && u.email && u.email.toLowerCase() === cleanEmail);
   const resetCode = 'REC-' + crypto.randomBytes(3).toString('hex').toUpperCase();
   const expiresAt = Date.now() + 15 * 60 * 1000;
@@ -23,7 +43,7 @@ export async function POST(request: Request) {
       db,
       cleanEmail,
       'Recuperação Solicitada',
-      'Código de recuperação de senha gerado com validade de 15 minutos.',
+      'Solicitação de recuperação de senha registrada com validade de 15 minutos.',
       user.tenantId || 'tenant_atelie_sagrado'
     );
 

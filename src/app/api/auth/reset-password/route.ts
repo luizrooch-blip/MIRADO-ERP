@@ -1,12 +1,15 @@
-import { getDb, hashPassword, saveDb, writeAuditLog } from '../../../../lib/server/erp-backend';
+import { getDb, hashPassword, saveDb, validatePasswordPolicy, writeAuditLog } from '../../../../lib/server/erp-backend';
+import { createSupabaseAdminClient } from '../../../../lib/supabase/admin';
+import { isUuid } from '../../../../lib/stripe/service';
 
 export async function POST(request: Request) {
   const { token, newPassword } = await request.json().catch(() => ({}));
   if (!token || !newPassword) {
     return Response.json({ error: 'Bad Request', message: 'Código de recuperação e nova senha são obrigatórios.' }, { status: 400 });
   }
-  if (typeof newPassword !== 'string' || newPassword.length < 6) {
-    return Response.json({ error: 'Validation', message: 'A nova senha deve ter no mínimo 6 caracteres.' }, { status: 400 });
+  const pwdCheck = validatePasswordPolicy(newPassword);
+  if (!pwdCheck.valid) {
+    return Response.json({ error: 'Validation', message: pwdCheck.message }, { status: 400 });
   }
 
   const db = getDb();
@@ -19,6 +22,18 @@ export async function POST(request: Request) {
   const userIdx = db.users.findIndex((u) => u.id === tokenRecord.userId || u.email.toLowerCase() === tokenRecord.email.toLowerCase());
   if (userIdx === -1) {
     return Response.json({ error: 'NotFound', message: 'Usuário não localizado.' }, { status: 404 });
+  }
+
+  // Sync reset password to Supabase Auth when user has a Supabase UUID
+  const supabaseAdmin = createSupabaseAdminClient();
+  const targetUser = db.users[userIdx];
+  if (supabaseAdmin && isUuid(targetUser.id)) {
+    const { error: updErr } = await supabaseAdmin.auth.admin.updateUserById(targetUser.id, {
+      password: newPassword,
+    });
+    if (updErr) {
+      return Response.json({ error: 'AuthError', message: updErr.message }, { status: 500 });
+    }
   }
 
   db.users[userIdx].password = hashPassword(newPassword);

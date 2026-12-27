@@ -745,6 +745,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({ initialFilter }) =
         onBack={() => setActiveScreen("list")}
         onSave={handleSaveAdd}
         categories={categories}
+        existingItems={inventory}
       />
     );
   }
@@ -756,6 +757,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({ initialFilter }) =
         onBack={() => setActiveScreen("list")}
         onSave={handleSaveEdit}
         categories={categories}
+        existingItems={inventory}
       />
     );
   }

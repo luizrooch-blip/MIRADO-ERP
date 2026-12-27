@@ -104,10 +104,12 @@ export const AppContent: React.FC<AppRouteProps> = ({
   initialBillingCycle: propBillingCycle = 'semiannual',
 }) => {
   const { user: dbUser, settings } = useDb();
-  const { user: authUser, loading: authLoading } = useAuth();
+  const { user: authUser, session: authSession, loading: authLoading } = useAuth();
   const [currentView, setCurrentView] = useState('dashboard');
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [viewParams, setViewParams] = useState<Record<string, any>>({});
+  const [pendingCheckoutSessionId, setPendingCheckoutSessionId] = useState<string | null>(null);
+  const [checkoutHandled, setCheckoutHandled] = useState(false);
 
   // Public Landing / Auth URL detection (?page=landing, #landing, /landing, /auth)
   const initialWantsLanding =
@@ -149,9 +151,13 @@ export const AppContent: React.FC<AppRouteProps> = ({
     }
 
     if (checkoutState === 'success') {
+      const sessionIdParam = params.get('session_id');
+      if (sessionIdParam && sessionIdParam.startsWith('cs_')) {
+        setPendingCheckoutSessionId(sessionIdParam);
+      }
       toast.info(
         'Confirmando pagamento com a Stripe...',
-        'Assim que o webhook confirmar a transação, seu plano será ativado automaticamente.'
+        'Validando sua assinatura e sincronizando com o banco de dados.'
       );
       params.delete('checkout');
       params.delete('session_id');
@@ -249,13 +255,73 @@ export const AppContent: React.FC<AppRouteProps> = ({
     refreshSubscriptionState,
   } = subState;
 
-  // Re-verify backend status after returning from Stripe Checkout
+  // Verify Stripe Checkout Session server-side on return (?checkout=success&session_id=...)
   useEffect(() => {
-    if (typeof window === 'undefined') return;
-    if (new URLSearchParams(window.location.search).get('checkout') === 'success') {
-      refreshSubscriptionState();
-    }
-  }, [refreshSubscriptionState]);
+    if (!pendingCheckoutSessionId || checkoutHandled || authLoading || !user) return;
+    const token =
+      authSession?.accessToken ||
+      (typeof window !== 'undefined'
+        ? window.localStorage.getItem('as_jwt') || window.localStorage.getItem('as_access_token')
+        : null);
+    if (!token) return;
+
+    setCheckoutHandled(true);
+    const tenantId =
+      authUser?.activeTenantId ||
+      authUser?.tenantId ||
+      dbUser?.tenantId ||
+      (typeof window !== 'undefined' ? window.localStorage.getItem('as_active_tenant_id') : '') ||
+      '';
+
+    fetch('/api/stripe/verify-session', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+        ...(tenantId ? { 'x-tenant-id': tenantId } : {}),
+      },
+      body: JSON.stringify({ sessionId: pendingCheckoutSessionId }),
+    })
+      .then(async (res) => {
+        const data = await res.json().catch(() => ({}));
+        if (res.ok && data?.activated) {
+          toast.success(
+            'Assinatura Confirmada!',
+            data.message || 'Seu plano foi ativado e sincronizado com o banco de dados.'
+          );
+        } else if (!res.ok) {
+          toast.error(
+            'Falha ao confirmar checkout',
+            data?.error || 'Não foi possível confirmar a sessão na Stripe.'
+          );
+        } else {
+          toast.info(
+            'Aguardando confirmação',
+            data?.message || 'O pagamento ainda está sendo processado pela Stripe.'
+          );
+        }
+        await refreshSubscriptionState();
+      })
+      .catch(() => {
+        toast.error(
+          'Erro de comunicação',
+          'Não foi possível validar sua assinatura agora. Verifique em Configurações → Assinatura.'
+        );
+      })
+      .finally(() => {
+        setPendingCheckoutSessionId(null);
+      });
+  }, [
+    pendingCheckoutSessionId,
+    checkoutHandled,
+    authLoading,
+    user,
+    authSession?.accessToken,
+    authUser?.activeTenantId,
+    authUser?.tenantId,
+    dbUser?.tenantId,
+    refreshSubscriptionState,
+  ]);
 
   // Show loading indicator during initial authentication check
   if (authLoading) {

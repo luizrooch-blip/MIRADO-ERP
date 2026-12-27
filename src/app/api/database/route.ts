@@ -1,12 +1,22 @@
-import { authenticateRequest, getTenantPaymentConfig, getTenantSettings, matchesTenant } from '../../../lib/server/erp-backend';
+import { authenticateRequestAsync, getTenantPaymentConfig, getTenantSettings, matchesTenant } from '../../../lib/server/erp-backend';
+import { getSupabaseDb, hydrateDatabaseSnapshotAsync } from '../../../lib/server/erp-supabase';
 
 export const dynamic = 'force-dynamic';
 
 export async function GET(request: Request) {
-  const { tenantId, db, errorResponse } = authenticateRequest(request);
+  const { tenantId, db, errorResponse } = await authenticateRequestAsync(request);
   if (errorResponse) return errorResponse;
 
+  const supabase = getSupabaseDb();
+  if (supabase) {
+    const snapshot = await hydrateDatabaseSnapshotAsync(db, tenantId);
+    if (snapshot) {
+      return Response.json(snapshot);
+    }
+  }
+
   return Response.json({
+    source: 'local',
     tenants: db.tenants.filter((t) => t.id === tenantId && t.isDeleted !== true),
     clients: db.clients.filter((c) => matchesTenant(c, tenantId)),
     inventory: db.inventory.filter((i) => matchesTenant(i, tenantId)),

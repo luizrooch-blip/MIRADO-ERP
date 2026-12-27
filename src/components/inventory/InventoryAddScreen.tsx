@@ -21,11 +21,17 @@ import {
   calculateAcquisitionBreakdown,
   calculateComponentCostWithLoss,
 } from '../../utils/units';
+import {
+  buildMergedInventoryCategories,
+  generateNextInventoryCode,
+  getInventoryCategoryPrefix,
+} from '../../utils/sku';
 
 export interface InventoryAddScreenProps {
   onBack: () => void;
   onSave: (itemData: Omit<InventoryItem, 'id' | 'createdAt' | 'updatedAt' | 'isDeleted'>) => void;
   categories: string[];
+  existingItems?: InventoryItem[];
 }
 
 const fieldClass =
@@ -35,12 +41,19 @@ export const InventoryAddScreen: React.FC<InventoryAddScreenProps> = ({
   onBack,
   onSave,
   categories,
+  existingItems = [],
 }) => {
+  const categoryOptions = useMemo(
+    () => buildMergedInventoryCategories(categories),
+    [categories]
+  );
+
+  // All form fields start blank; SKU is generated sequentially when a category is selected
   const [name, setName] = useState('');
-  const [category, setCategory] = useState(categories[0] || 'Contas e Pérolas');
-  const [code, setCode] = useState('INS-' + Math.floor(100 + Math.random() * 900));
-  const [materialType, setMaterialType] = useState('ABS');
-  const [dimensions, setDimensions] = useState('8 mm');
+  const [category, setCategory] = useState('');
+  const [code, setCode] = useState('');
+  const [materialType, setMaterialType] = useState('');
+  const [dimensions, setDimensions] = useState('');
   const [supplier, setSupplier] = useState('');
   const [purchaseUrl, setPurchaseUrl] = useState('');
   const [imageUrl, setImageUrl] = useState('');
@@ -52,42 +65,53 @@ export const InventoryAddScreen: React.FC<InventoryAddScreenProps> = ({
   const [stockUnit, setStockUnit] = useState('unidade');
   const [consumptionUnit, setConsumptionUnit] = useState('unidade');
 
-  const [packageQty, setPackageQty] = useState<number>(2000);
-  const [packageWeightG, setPackageWeightG] = useState<number>(500);
+  const [packageQty, setPackageQty] = useState<string>('');
+  const [packageWeightG, setPackageWeightG] = useState<string>('');
   const [quantityOrigin, setQuantityOrigin] = useState<'estimado' | 'fornecedor' | 'conferido'>('estimado');
   const [conversionFactorOrigin] = useState<'estimado' | 'fornecedor' | 'conferido'>('fornecedor');
 
-  const [purchasePrice, setPurchasePrice] = useState<number>(50);
-  const [discountCost, setDiscountCost] = useState<number>(0);
-  const [freightCost, setFreightCost] = useState<number>(0);
-  const [taxCost, setTaxCost] = useState<number>(0);
-  const [additionalExpenses, setAdditionalExpenses] = useState<number>(0);
+  const [purchasePrice, setPurchasePrice] = useState<string>('');
+  const [discountCost, setDiscountCost] = useState<string>('');
+  const [freightCost, setFreightCost] = useState<string>('');
+  const [taxCost, setTaxCost] = useState<string>('');
+  const [additionalExpenses, setAdditionalExpenses] = useState<string>('');
 
-  const [initialQuantity, setInitialQuantity] = useState<number>(2000);
-  const [minQuantity, setMinQuantity] = useState<number>(100);
-  const [reorderPoint, setReorderPoint] = useState<number>(300);
+  const [initialQuantity, setInitialQuantity] = useState<string>('');
+  const [minQuantity, setMinQuantity] = useState<string>('');
+  const [reorderPoint, setReorderPoint] = useState<string>('');
+
+  const packageQtyNum = parseFloat(packageQty) || 0;
+  const packageWeightGNum = parseFloat(packageWeightG) || 0;
+  const purchasePriceNum = parseFloat(purchasePrice) || 0;
+  const discountCostNum = parseFloat(discountCost) || 0;
+  const freightCostNum = parseFloat(freightCost) || 0;
+  const taxCostNum = parseFloat(taxCost) || 0;
+  const additionalExpensesNum = parseFloat(additionalExpenses) || 0;
+  const initialQuantityNum = parseFloat(initialQuantity) || 0;
+  const minQuantityNum = parseFloat(minQuantity) || 0;
+  const reorderPointNum = parseFloat(reorderPoint) || 0;
 
   const breakdown = useMemo(() => {
     return calculateAcquisitionBreakdown({
-      purchasePrice,
-      freightCost,
-      discountCost,
-      taxCost,
-      additionalExpenses,
-      packageQty,
-      packageWeightG,
+      purchasePrice: purchasePriceNum,
+      freightCost: freightCostNum,
+      discountCost: discountCostNum,
+      taxCost: taxCostNum,
+      additionalExpenses: additionalExpensesNum,
+      packageQty: packageQtyNum,
+      packageWeightG: packageWeightGNum,
       purchaseUnit,
       stockUnit,
       consumptionUnit,
     });
   }, [
-    purchasePrice,
-    freightCost,
-    discountCost,
-    taxCost,
-    additionalExpenses,
-    packageQty,
-    packageWeightG,
+    purchasePriceNum,
+    freightCostNum,
+    discountCostNum,
+    taxCostNum,
+    additionalExpensesNum,
+    packageQtyNum,
+    packageWeightGNum,
     purchaseUnit,
     stockUnit,
     consumptionUnit,
@@ -135,33 +159,45 @@ export const InventoryAddScreen: React.FC<InventoryAddScreenProps> = ({
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
 
-    if (!name.trim() || !code.trim()) {
-      toast.error('Validação', 'Informe o nome e o código do insumo.');
+    if (!name.trim()) {
+      toast.error('Validação', 'Informe o nome da matéria-prima / insumo.');
       return;
     }
 
-    if (packageQty <= 0 && stockUnit === 'unidade') {
+    if (!category) {
+      toast.error('Validação', 'Selecione a categoria do insumo para gerar o código SKU.');
+      return;
+    }
+
+    const resolvedCode =
+      code.trim().toUpperCase() || generateNextInventoryCode(category, existingItems);
+    if (!resolvedCode) {
+      toast.error('Validação', 'Informe o código SKU do insumo.');
+      return;
+    }
+
+    if (packageQtyNum <= 0 && stockUnit === 'unidade') {
       toast.error('Validação', 'A quantidade utilizável por embalagem deve ser superior a zero.');
       return;
     }
 
-    const unitValue = breakdown.unitCost > 0 ? breakdown.unitCost : 0.01;
-    const finalStockQty = Math.max(0, initialQuantity);
+    const unitValue = breakdown.unitCost > 0 ? breakdown.unitCost : 0;
+    const finalStockQty = Math.max(0, initialQuantityNum);
 
     const newItemPayload: Omit<InventoryItem, 'id' | 'createdAt' | 'updatedAt' | 'isDeleted'> = {
       name: name.trim(),
       category,
-      code: code.trim(),
+      code: resolvedCode,
       description: description.trim(),
       supplier: supplier.trim(),
       unit: stockUnit,
       weightG: breakdown.weightPerUnitG,
       quantity: finalStockQty,
-      minQuantity,
-      reorderPoint,
+      minQuantity: minQuantityNum,
+      reorderPoint: reorderPointNum,
       unitValue,
       averageCost: unitValue,
-      calcMethod: stockUnit === 'grama' || packageWeightG > 0 ? 'weight' : 'fixed',
+      calcMethod: stockUnit === 'grama' || packageWeightGNum > 0 ? 'weight' : 'fixed',
       notes: notes.trim(),
       status,
       imageUrl: imageUrl.trim(),
@@ -171,16 +207,16 @@ export const InventoryAddScreen: React.FC<InventoryAddScreenProps> = ({
       purchaseUnit,
       stockUnit,
       consumptionUnit,
-      packageQty,
-      packageWeightG,
+      packageQty: packageQtyNum,
+      packageWeightG: packageWeightGNum,
       quantityOrigin,
-      conversionFactor: packageQty > 0 ? packageQty : 1,
+      conversionFactor: packageQtyNum > 0 ? packageQtyNum : 1,
       conversionFactorOrigin,
-      purchasePrice,
-      freightCost,
-      discountCost,
-      taxCost,
-      additionalExpenses,
+      purchasePrice: purchasePriceNum,
+      freightCost: freightCostNum,
+      discountCost: discountCostNum,
+      taxCost: taxCostNum,
+      additionalExpenses: additionalExpensesNum,
       totalAcquisitionCost: breakdown.totalAcquisitionCost,
       reserved: 0,
       available: finalStockQty,
@@ -265,35 +301,43 @@ export const InventoryAddScreen: React.FC<InventoryAddScreenProps> = ({
 
               <div>
                 <label className="block text-xs font-semibold text-[var(--fg-secondary)] mb-1">
+                  Categoria *
+                </label>
+                <select
+                  required
+                  value={category}
+                  onChange={(e) => {
+                    const nextCat = e.target.value;
+                    setCategory(nextCat);
+                    setCode(nextCat ? generateNextInventoryCode(nextCat, existingItems) : '');
+                  }}
+                  className={fieldClass}
+                >
+                  <option value="">Selecione uma categoria...</option>
+                  {categoryOptions.map((c) => (
+                    <option key={c} value={c}>
+                      {c} ({getInventoryCategoryPrefix(c)})
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-[var(--fg-secondary)] mb-1">
                   Código SKU / Referência *
                 </label>
                 <input
                   type="text"
                   required
                   value={code}
-                  onChange={(e) => setCode(e.target.value)}
-                  className={`${fieldClass} font-mono font-bold`}
+                  onChange={(e) => setCode(e.target.value.toUpperCase())}
+                  placeholder={
+                    category
+                      ? `${getInventoryCategoryPrefix(category)}-001`
+                      : 'Selecione a categoria...'
+                  }
+                  className={`${fieldClass} font-mono font-bold uppercase`}
                 />
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-[var(--fg-secondary)] mb-1">
-                  Categoria
-                </label>
-                <select
-                  value={category}
-                  onChange={(e) => setCategory(e.target.value)}
-                  className={fieldClass}
-                >
-                  {categories.map((c) => (
-                    <option key={c} value={c}>{c}</option>
-                  ))}
-                  <option value="Metais e Entremeios">Metais e Entremeios</option>
-                  <option value="Cruzes e Crucifixos">Cruzes e Crucifixos</option>
-                  <option value="Cordões e Fios">Cordões e Fios</option>
-                  <option value="Embalagens e Sacos">Embalagens e Sacos</option>
-                  <option value="Cristais e Pedras">Cristais e Pedras</option>
-                </select>
               </div>
 
               <div>
@@ -487,11 +531,12 @@ export const InventoryAddScreen: React.FC<InventoryAddScreenProps> = ({
                   type="number"
                   min="0.001"
                   step="any"
+                  placeholder="Ex: 2000"
                   value={packageQty}
                   onChange={(e) => {
-                    const q = parseFloat(e.target.value) || 0;
-                    setPackageQty(q);
-                    setInitialQuantity(q);
+                    const raw = e.target.value;
+                    setPackageQty(raw);
+                    setInitialQuantity(raw);
                   }}
                   className={`${fieldClass} font-mono tabular-nums font-bold`}
                 />
@@ -507,7 +552,7 @@ export const InventoryAddScreen: React.FC<InventoryAddScreenProps> = ({
                   step="any"
                   placeholder="Ex: 500"
                   value={packageWeightG}
-                  onChange={(e) => setPackageWeightG(parseFloat(e.target.value) || 0)}
+                  onChange={(e) => setPackageWeightG(e.target.value)}
                   className={`${fieldClass} font-mono tabular-nums`}
                 />
               </div>
@@ -551,8 +596,9 @@ export const InventoryAddScreen: React.FC<InventoryAddScreenProps> = ({
                   type="number"
                   min="0"
                   step="0.01"
+                  placeholder="0,00"
                   value={purchasePrice}
-                  onChange={(e) => setPurchasePrice(parseFloat(e.target.value) || 0)}
+                  onChange={(e) => setPurchasePrice(e.target.value)}
                   className={`${fieldClass} font-mono tabular-nums font-bold`}
                 />
               </div>
@@ -565,8 +611,9 @@ export const InventoryAddScreen: React.FC<InventoryAddScreenProps> = ({
                   type="number"
                   min="0"
                   step="0.01"
+                  placeholder="0,00"
                   value={freightCost}
-                  onChange={(e) => setFreightCost(parseFloat(e.target.value) || 0)}
+                  onChange={(e) => setFreightCost(e.target.value)}
                   className={`${fieldClass} font-mono tabular-nums`}
                 />
               </div>
@@ -579,8 +626,9 @@ export const InventoryAddScreen: React.FC<InventoryAddScreenProps> = ({
                   type="number"
                   min="0"
                   step="0.01"
+                  placeholder="0,00"
                   value={discountCost}
-                  onChange={(e) => setDiscountCost(parseFloat(e.target.value) || 0)}
+                  onChange={(e) => setDiscountCost(e.target.value)}
                   className={`${fieldClass} font-mono tabular-nums`}
                 />
               </div>
@@ -593,8 +641,9 @@ export const InventoryAddScreen: React.FC<InventoryAddScreenProps> = ({
                   type="number"
                   min="0"
                   step="0.01"
+                  placeholder="0,00"
                   value={taxCost}
-                  onChange={(e) => setTaxCost(parseFloat(e.target.value) || 0)}
+                  onChange={(e) => setTaxCost(e.target.value)}
                   className={`${fieldClass} font-mono tabular-nums`}
                 />
               </div>
@@ -607,8 +656,9 @@ export const InventoryAddScreen: React.FC<InventoryAddScreenProps> = ({
                   type="number"
                   min="0"
                   step="0.01"
+                  placeholder="0,00"
                   value={additionalExpenses}
-                  onChange={(e) => setAdditionalExpenses(parseFloat(e.target.value) || 0)}
+                  onChange={(e) => setAdditionalExpenses(e.target.value)}
                   className={`${fieldClass} font-mono tabular-nums`}
                 />
               </div>
@@ -664,8 +714,9 @@ export const InventoryAddScreen: React.FC<InventoryAddScreenProps> = ({
                   type="number"
                   min="0"
                   step="any"
+                  placeholder="0"
                   value={initialQuantity}
-                  onChange={(e) => setInitialQuantity(parseFloat(e.target.value) || 0)}
+                  onChange={(e) => setInitialQuantity(e.target.value)}
                   className={`${fieldClass} font-mono tabular-nums font-bold`}
                 />
               </div>
@@ -678,8 +729,9 @@ export const InventoryAddScreen: React.FC<InventoryAddScreenProps> = ({
                   type="number"
                   min="0"
                   step="any"
+                  placeholder="0"
                   value={minQuantity}
-                  onChange={(e) => setMinQuantity(parseFloat(e.target.value) || 0)}
+                  onChange={(e) => setMinQuantity(e.target.value)}
                   className={`${fieldClass} font-mono tabular-nums`}
                 />
               </div>
@@ -692,8 +744,9 @@ export const InventoryAddScreen: React.FC<InventoryAddScreenProps> = ({
                   type="number"
                   min="0"
                   step="any"
+                  placeholder="0"
                   value={reorderPoint}
-                  onChange={(e) => setReorderPoint(parseFloat(e.target.value) || 0)}
+                  onChange={(e) => setReorderPoint(e.target.value)}
                   className={`${fieldClass} font-mono tabular-nums`}
                 />
               </div>
@@ -726,13 +779,13 @@ export const InventoryAddScreen: React.FC<InventoryAddScreenProps> = ({
 
             <div className="space-y-2 text-xs">
               <span className="text-[11px] font-bold uppercase tracking-wider text-[var(--primary)] block">
-                {category}
+                {category || 'Sem categoria'}
               </span>
               <h4 className="font-bold tracking-tight text-base text-[var(--fg)] leading-snug">
                 {name || 'Nome do Insumo'}
               </h4>
               <p className="text-[11px] text-[var(--fg-muted)] font-mono">
-                SKU: {code} • {materialType} {dimensions ? `(${dimensions})` : ''}
+                SKU: {code || '—'} {materialType || dimensions ? `• ${materialType} ${dimensions ? `(${dimensions})` : ''}` : ''}
               </p>
             </div>
 

@@ -238,70 +238,23 @@ const initialTenants: Tenant[] = [
     status: "active",
     ownerId: "user_admin",
     createdAt: "2026-01-01T00:00:00.000Z"
-  },
-  {
-    id: "tenant_luz_divina",
-    name: "Studio Luz Divina",
-    slug: "luz-divina",
-    document: "98.765.432/0001-10",
-    razaoSocial: "Luz Divina Artesanatos ME",
-    nomeFantasia: "Studio Luz Divina",
-    email: "contato@luzdivina.com",
-    phone: "(21) 98888-7777",
-    address: "Rua do Rosário, 88 - Centro, Rio de Janeiro/RJ",
-    primaryColor: "#10B981",
-    planId: "basic",
-    status: "active",
-    ownerId: "user_admin_luz",
-    createdAt: "2026-03-01T00:00:00.000Z"
   }
 ];
 
 export const initialAteliers: Atelier[] = [
-  // --- ORGANIZAÇÃO 1: ATELIÊ SAGRADO ---
   {
     id: "atl_sagrado_matriz",
     organizationId: "tenant_atelie_sagrado",
-    name: "Ateliê Sagrado - Matriz & Ourivesaria",
-    code: "ATL-MATRIZ",
-    slug: "matriz-ourivesaria",
-    address: "Rua Domingos de Morais, 500 - Vila Mariana, São Paulo/SP",
-    phone: "(11) 98765-4321",
+    name: "Ateliê Principal",
+    code: "ATL-PRINCIPAL",
+    slug: "atelie-principal",
+    address: "",
+    phone: "",
     managerId: "user_admin",
-    operatorIds: ["user_admin", "user_rosana", "user_lucas"],
+    operatorIds: ["user_admin"],
     isActive: true,
-    notes: "Bancada principal para ourivesaria fina, cravação de pedras e atendimento executivo.",
+    notes: "Ambiente único configurado em Configurações.",
     createdAt: "2026-05-01T08:00:00Z"
-  },
-  {
-    id: "atl_sagrado_restauro",
-    organizationId: "tenant_atelie_sagrado",
-    name: "Bancada Especial de Restauro e Polimento",
-    code: "ATL-RESTAURO",
-    slug: "bancada-restauro",
-    address: "Rua Domingos de Morais, 504 - Anexo Técnico, São Paulo/SP",
-    phone: "(11) 96543-2109",
-    managerId: "user_admin",
-    operatorIds: ["user_marcos"],
-    isActive: true,
-    notes: "Unidade técnica voltada para restauro devocional e banho químico.",
-    createdAt: "2026-05-05T09:00:00Z"
-  },
-
-  // --- ORGANIZAÇÃO 2: STUDIO LUZ DIVINA ---
-  {
-    id: "atl_luz_principal",
-    organizationId: "tenant_luz_divina",
-    name: "Studio Luz Divina - Cristal & Cera",
-    code: "ATL-LUZ-01",
-    slug: "studio-luz-cristal",
-    address: "Praça XV de Novembro, 34 - Centro, Rio de Janeiro/RJ",
-    phone: "(21) 98888-7777",
-    managerId: "user_admin_luz",
-    operatorIds: ["user_admin_luz", "user_carlos_luz", "user_mariana_luz"],
-    isActive: true,
-    notes: "Confecção artesanal de terços de cristal aurora boreal e decenários.",
-    createdAt: "2026-05-02T10:00:00Z"
   }
 ];
 

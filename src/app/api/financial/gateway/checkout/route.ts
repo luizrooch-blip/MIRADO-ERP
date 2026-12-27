@@ -1,20 +1,30 @@
 import {
-  authenticateRequest,
-  checkRole,
-  getTenantPaymentConfig,
-  getTenantSettings,
+  authenticateRequestAsync,
+  checkPermission,
+  checkSubscriptionAccessAsync,
   matchesTenant,
   saveDb,
   writeAuditLog,
 } from '../../../../../lib/server/erp-backend';
+import {
+  generateEntityId,
+  getSupabaseDb,
+  getTenantPaymentConfigAsync,
+  getTenantSettingsAsync,
+  mapPaymentChargeRow,
+  recordAuditLogAsync,
+  supabaseErrorResponse,
+} from '../../../../../lib/server/erp-supabase';
 import { buildPixBrCode } from '../../../../../lib/payments/pix';
 import { roundCurrency } from '../../../../../utils/finance';
 
 export async function POST(request: Request) {
-  const { user, tenantId, db, errorResponse } = authenticateRequest(request);
+  const { user, tenantId, db, errorResponse } = await authenticateRequestAsync(request);
   if (errorResponse) return errorResponse;
-  const roleError = checkRole(user, ['VENDEDOR', 'ADMIN']);
+  const roleError = checkPermission(user, 'financial', 'create', ['VENDEDOR', 'ADMIN']);
   if (roleError) return roleError;
+  const subError = await checkSubscriptionAccessAsync(db, tenantId);
+  if (subError) return subError;
 
   const { receivableId, orderId, customerName, customerDocument, amount, method, installments } =
     await request.json().catch(() => ({}));
@@ -32,7 +42,19 @@ export async function POST(request: Request) {
     method === 'credit_card' || method === 'bank_slip' ? method : 'pix';
 
   const idempotencyKey = (request.headers.get('idempotency-key') || '').trim();
-  if (idempotencyKey) {
+  const supabase = getSupabaseDb();
+
+  if (supabase && idempotencyKey) {
+    const { data: existing } = await supabase
+      .from('payment_charges')
+      .select('*')
+      .eq('tenant_id', tenantId)
+      .eq('idempotency_key', idempotencyKey)
+      .maybeSingle();
+    if (existing) {
+      return Response.json(mapPaymentChargeRow(existing), { status: 200 });
+    }
+  } else if (idempotencyKey) {
     const existingCharge = db.paymentCharges.find(
       (c) => matchesTenant(c, tenantId) && c.idempotencyKey === idempotencyKey
     );
@@ -41,8 +63,8 @@ export async function POST(request: Request) {
     }
   }
 
-  const paymentConfig = getTenantPaymentConfig(db, tenantId);
-  const settings = getTenantSettings(db, tenantId);
+  const paymentConfig = await getTenantPaymentConfigAsync(db, tenantId);
+  const settings = await getTenantSettingsAsync(db, tenantId);
 
   if (normalizedMethod === 'pix') {
     const pixKey = String(paymentConfig?.pixKey || '').trim();
@@ -67,7 +89,7 @@ export async function POST(request: Request) {
     );
   }
 
-  const chargeId = 'chg_' + Date.now() + '_' + Math.random().toString(36).substring(2, 6);
+  const chargeId = supabase ? generateEntityId() : 'chg_' + Date.now() + '_' + Math.random().toString(36).substring(2, 6);
   const effectiveIdempotency = idempotencyKey || 'idemp_' + chargeId;
 
   let pixCopyPaste: string | undefined;
@@ -80,6 +102,51 @@ export async function POST(request: Request) {
       amount: normalizedAmount,
       txId: chargeId.replace(/[^a-zA-Z0-9]/g, '').slice(0, 25),
     });
+  }
+
+  if (supabase) {
+    const { data, error } = await supabase
+      .from('payment_charges')
+      .insert({
+        id: chargeId,
+        tenant_id: tenantId,
+        receivable_id: receivableId || null,
+        order_id: orderId || null,
+        customer_name: cleanCustomerName,
+        customer_document: typeof customerDocument === 'string' ? customerDocument.trim() : '',
+        amount: normalizedAmount,
+        method: normalizedMethod,
+        status: 'pending',
+        provider: paymentConfig?.gateway || 'pix_bacen',
+        gateway_name: paymentConfig?.gateway || 'pix_bacen',
+        pix_copy_paste: pixCopyPaste || null,
+        installments: Math.max(1, Math.min(24, Number(installments) || 1)),
+        idempotency_key: effectiveIdempotency,
+      })
+      .select('*')
+      .single();
+    if (error) return supabaseErrorResponse('gateway:checkout', error);
+
+    if (receivableId) {
+      await supabase
+        .from('receivables')
+        .update({
+          gateway_charge_id: chargeId,
+          ...(pixCopyPaste ? { pix_copy_paste: pixCopyPaste } : {}),
+          payment_method: normalizedMethod,
+        })
+        .eq('id', receivableId)
+        .eq('tenant_id', tenantId);
+    }
+
+    await recordAuditLogAsync(
+      db,
+      user.email,
+      'Cobrança Gerada',
+      `Cobrança ${chargeId} (${normalizedMethod.toUpperCase()}) de R$ ${normalizedAmount.toFixed(2)} para ${cleanCustomerName}`,
+      tenantId
+    );
+    return Response.json(mapPaymentChargeRow(data), { status: 201 });
   }
 
   const newCharge = {

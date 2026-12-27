@@ -1,43 +1,43 @@
 import {
-  authenticateRequest,
+  authenticateRequestAsync,
   checkPermission,
-  getTenantSettings,
-  saveDb,
-  updateTenantSettings,
-  writeAuditLog,
+  checkSubscriptionAccessAsync,
 } from '../../../lib/server/erp-backend';
+import {
+  getTenantSettingsAsync,
+  recordAuditLogAsync,
+  supabaseErrorResponse,
+  updateTenantSettingsAsync,
+} from '../../../lib/server/erp-supabase';
 
 export async function GET(request: Request) {
-  const { tenantId, db, errorResponse } = authenticateRequest(request);
+  const { tenantId, db, errorResponse } = await authenticateRequestAsync(request);
   if (errorResponse) return errorResponse;
-  return Response.json(getTenantSettings(db, tenantId));
+  return Response.json(await getTenantSettingsAsync(db, tenantId));
 }
 
 export async function PUT(request: Request) {
-  const { user, tenantId, db, errorResponse } = authenticateRequest(request);
+  const { user, tenantId, db, errorResponse } = await authenticateRequestAsync(request);
   if (errorResponse) return errorResponse;
   const roleError = checkPermission(user, 'settings', 'edit', ['ADMIN']);
   if (roleError) return roleError;
+  const subError = await checkSubscriptionAccessAsync(db, tenantId);
+  if (subError) return subError;
 
-  const body = await request.json().catch(() => ({}));
-  const updatedSettings = updateTenantSettings(db, tenantId, body);
+  const body = { ...(await request.json().catch(() => ({}))) };
+  delete body.billingConfig;
 
-  const tIdx = db.tenants.findIndex((t) => t.id === tenantId);
-  if (tIdx !== -1) {
-    if (body.nomeFantasia || body.companyName) {
-      db.tenants[tIdx].name = body.nomeFantasia || body.companyName;
-      db.tenants[tIdx].nomeFantasia = body.nomeFantasia || db.tenants[tIdx].nomeFantasia;
-      db.tenants[tIdx].razaoSocial = body.razaoSocial || body.companyName || db.tenants[tIdx].razaoSocial;
-    }
-    if (body.cnpj !== undefined) db.tenants[tIdx].document = body.cnpj;
-    if (body.address !== undefined) db.tenants[tIdx].address = body.address;
-    if (body.phone !== undefined) db.tenants[tIdx].phone = body.phone;
-    if (body.email !== undefined) db.tenants[tIdx].email = body.email;
-    if (body.primaryColor !== undefined) db.tenants[tIdx].primaryColor = body.primaryColor;
-    db.tenants[tIdx].settings = updatedSettings;
+  try {
+    const updatedSettings = await updateTenantSettingsAsync(db, tenantId, body);
+    await recordAuditLogAsync(
+      db,
+      user.email,
+      'Configurações de Sistema atualizadas',
+      'Identidade do ateliê e configurações monetárias/fiscais sincronizadas',
+      tenantId
+    );
+    return Response.json(updatedSettings);
+  } catch (err: any) {
+    return supabaseErrorResponse('settings:PUT', err);
   }
-
-  saveDb(db);
-  writeAuditLog(db, user.email, 'Configurações de Sistema atualizadas', 'Identidade do ateliê e configurações monetárias/fiscais sincronizadas', tenantId);
-  return Response.json(updatedSettings);
 }

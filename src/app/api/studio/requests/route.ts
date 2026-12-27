@@ -1,6 +1,7 @@
 import {
-  authenticateRequest,
+  authenticateRequestAsync,
   checkPermission,
+  checkSubscriptionAccessAsync,
   computeTenantInventoryAvailability,
   getDb,
   getTenantSettings,
@@ -10,6 +11,18 @@ import {
   saveDb,
   writeAuditLog,
 } from '../../../../lib/server/erp-backend';
+import {
+  computeInventoryAvailabilityAsync,
+  generateEntityId,
+  getSupabaseDb,
+  getTenantSettingsAsync,
+  getTenantStudioConfigAsync,
+  mapInventoryRow,
+  mapStudioRequestRow,
+  recordAuditLogAsync,
+  resolvePublicTenantIdAsync,
+  supabaseErrorResponse,
+} from '../../../../lib/server/erp-supabase';
 import {
   calculateCreationBom,
   DEFAULT_ROSARY_TEMPLATES,
@@ -33,18 +46,8 @@ const VALID_STATUSES = new Set<StudioRequestStatus>([
   'cancelado',
 ]);
 
-function nextRequestCode(db: ReturnType<typeof getDb>, tenantId: string): string {
-  const year = new Date().getFullYear();
-  const count = db.studioRequests.filter((r) => r.tenantId === tenantId).length + 1;
-  return `SOL-${year}-${String(count).padStart(4, '0')}`;
-}
-
-/**
- * GET — Admin central listing (authenticated, tenant-isolated).
- * Supports ?status=, ?q=, ?summary=1 for sidebar pending badge.
- */
 export async function GET(request: Request) {
-  const { user, tenantId, db, errorResponse } = authenticateRequest(request);
+  const { user, tenantId, db, errorResponse } = await authenticateRequestAsync(request);
   if (errorResponse) return errorResponse;
   const roleError = checkPermission(user, 'studio', 'view', ['ADMIN', 'VENDEDOR', 'ESTOQUISTA', 'PRODUÇÃO']);
   if (roleError) return roleError;
@@ -52,10 +55,22 @@ export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
   const statusFilter = (searchParams.get('status') || 'all').trim();
   const q = (searchParams.get('q') || '').trim().toLowerCase();
+  const supabase = getSupabaseDb();
 
-  const tenantRequests = db.studioRequests
-    .filter((r) => r.tenantId === tenantId)
-    .sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime());
+  let tenantRequests: StudioRequest[];
+  if (supabase) {
+    const { data, error } = await supabase
+      .from('studio_requests')
+      .select('*')
+      .eq('tenant_id', tenantId)
+      .order('updated_at', { ascending: false });
+    if (error) return supabaseErrorResponse('studio:requests:GET', error);
+    tenantRequests = (data || []).map(mapStudioRequestRow);
+  } else {
+    tenantRequests = db.studioRequests
+      .filter((r) => r.tenantId === tenantId)
+      .sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime());
+  }
 
   const counts = {
     total: tenantRequests.length,
@@ -75,10 +90,7 @@ export async function GET(request: Request) {
   });
 
   if (searchParams.get('summary') === '1') {
-    return Response.json({
-      counts,
-      pendingBadge: counts.pendente_avaliacao,
-    });
+    return Response.json({ counts, pendingBadge: counts.pendente_avaliacao });
   }
 
   const filtered = tenantRequests.filter((r) => {
@@ -92,22 +104,38 @@ export async function GET(request: Request) {
     );
   });
 
-  return Response.json({
-    requests: filtered,
-    counts,
-    pendingBadge: counts.pendente_avaliacao,
-  });
+  return Response.json({ requests: filtered, counts, pendingBadge: counts.pendente_avaliacao });
 }
 
-/**
- * POST — Public client proposal submission (NO login required, ONLY Name + WhatsApp).
- * Does NOT expose prices, costs, suppliers or stock quantities back to the client.
- */
 export async function POST(request: Request) {
   const db = getDb();
   const body = await request.json().catch(() => ({}));
-  const tenantId = resolvePublicTenantId(db, body.tenantId || body.atelier);
-  const studioConfig = getTenantStudioConfig(db, tenantId);
+  const supabase = getSupabaseDb();
+
+  let tenantId: string;
+  let studioConfig: any;
+  let availableMap: Map<string, number>;
+  let inventoryMap = new Map<string, any>();
+  let settings: any;
+
+  if (supabase) {
+    tenantId = (await resolvePublicTenantIdAsync(body.tenantId || body.atelier)) || 'tenant_atelie_sagrado';
+    const [cfg, sett, availRes] = await Promise.all([
+      getTenantStudioConfigAsync(db, tenantId),
+      getTenantSettingsAsync(db, tenantId),
+      computeInventoryAvailabilityAsync(supabase, tenantId),
+    ]);
+    studioConfig = cfg;
+    settings = sett;
+    availableMap = availRes.availableMap;
+    availRes.inventoryRows.map(mapInventoryRow).forEach((i: any) => inventoryMap.set(i.id, i));
+  } else {
+    tenantId = resolvePublicTenantId(db, body.tenantId || body.atelier);
+    studioConfig = getTenantStudioConfig(db, tenantId);
+    settings = getTenantSettings(db, tenantId);
+    availableMap = computeTenantInventoryAvailability(db, tenantId);
+    db.inventory.filter((i) => matchesTenant(i, tenantId)).forEach((i) => inventoryMap.set(i.id, i));
+  }
 
   if (studioConfig.rules.enabled === false) {
     return Response.json(
@@ -136,20 +164,14 @@ export async function POST(request: Request) {
 
   const templateId = String(body.templateId || DEFAULT_ROSARY_TEMPLATES[0].id);
   const template =
-    studioConfig.templates.find((t) => t.id === templateId && t.enabled !== false) ||
-    studioConfig.templates.find((t) => t.enabled !== false) ||
+    studioConfig.templates.find((t: any) => t.id === templateId && t.enabled !== false) ||
+    studioConfig.templates.find((t: any) => t.enabled !== false) ||
     DEFAULT_ROSARY_TEMPLATES[0];
 
   const slots = body.slots && typeof body.slots === 'object' ? body.slots : {};
   const personalization =
     body.personalization && typeof body.personalization === 'object' ? body.personalization : {};
 
-  const availableMap = computeTenantInventoryAvailability(db, tenantId);
-  const inventoryMap = new Map<string, any>();
-  db.inventory.filter((i) => matchesTenant(i, tenantId)).forEach((i) => inventoryMap.set(i.id, i));
-  const settings = getTenantSettings(db, tenantId);
-
-  // Compute BOM internally for admin traceability (stripped of prices in public response!)
   const bomCalc = calculateCreationBom(
     template,
     slots,
@@ -173,28 +195,87 @@ export async function POST(request: Request) {
 
   const originalPhotoCheck = validatePublicImageField(body.clientPhotoOriginalUrl);
   if (!originalPhotoCheck.ok) {
-    return Response.json(
-      { error: 'Imagem inválida', message: originalPhotoCheck.message },
-      { status: 400 }
-    );
+    return Response.json({ error: 'Imagem inválida', message: originalPhotoCheck.message }, { status: 400 });
   }
   const processedPhotoCheck = validatePublicImageField(body.clientPhotoProcessedUrl);
   if (!processedPhotoCheck.ok) {
-    return Response.json(
-      { error: 'Imagem inválida', message: processedPhotoCheck.message },
-      { status: 400 }
-    );
+    return Response.json({ error: 'Imagem inválida', message: processedPhotoCheck.message }, { status: 400 });
   }
   const previewCheck = validatePublicImageField(body.previewImageUrl);
   if (!previewCheck.ok) {
-    return Response.json(
-      { error: 'Prévia inválida', message: previewCheck.message },
-      { status: 400 }
-    );
+    return Response.json({ error: 'Prévia inválida', message: previewCheck.message }, { status: 400 });
   }
 
   const now = new Date().toISOString();
-  const code = nextRequestCode(db, tenantId);
+  const year = new Date().getFullYear();
+
+  if (supabase) {
+    const { count } = await supabase
+      .from('studio_requests')
+      .select('id', { count: 'exact', head: true })
+      .eq('tenant_id', tenantId);
+    const code = `SOL-${year}-${String((count || 0) + 1).padStart(4, '0')}`;
+    const reqId = generateEntityId();
+
+    const { error } = await supabase.from('studio_requests').insert({
+      id: reqId,
+      code,
+      tenant_id: tenantId,
+      client_name: clientName,
+      client_whatsapp: wa.formatted,
+      template_id: template.id,
+      template_name: template.name,
+      original_slots: slots,
+      original_bom: sanitizedOriginalBom,
+      original_personalization: personalization,
+      client_photo_original_path: originalPhotoCheck.value || null,
+      client_photo_processed_path: processedPhotoCheck.value || null,
+      preview_image_path: previewCheck.value || null,
+      composition_description: bomCalc.compositionDescription || `Modelo ${template.name}`,
+      status: 'pendente_avaliacao',
+      history: [
+        {
+          id: 'h_' + generateEntityId().slice(0, 8),
+          date: now,
+          fromStatus: null,
+          toStatus: 'pendente_avaliacao',
+          user: clientName,
+          note: 'Proposta enviada pelo cliente através do Studio 2D.',
+        },
+      ],
+    });
+    if (error) return supabaseErrorResponse('studio:requests:POST', error);
+
+    await supabase.from('notifications').insert({
+      id: generateEntityId(),
+      tenant_id: tenantId,
+      title: `Nova Solicitação ${code}`,
+      message: `${clientName} (${wa.formatted}) enviou uma proposta do modelo "${template.name}" para avaliação.`,
+      type: 'info',
+      is_read: false,
+    });
+
+    await recordAuditLogAsync(
+      db,
+      wa.formatted,
+      'Solicitação Studio 2D recebida',
+      `Solicitação ${code} criada por ${clientName} (${template.name})`,
+      tenantId
+    );
+
+    return Response.json(
+      {
+        code,
+        status: 'pendente_avaliacao',
+        message:
+          'Sua proposta foi enviada com sucesso! Nossa equipe analisará sua personalização e entrará em contato pelo WhatsApp com o orçamento.',
+      },
+      { status: 201 }
+    );
+  }
+
+  const count = db.studioRequests.filter((r) => r.tenantId === tenantId).length + 1;
+  const code = `SOL-${year}-${String(count).padStart(4, '0')}`;
   const newReq: StudioRequest = {
     id: 'sol_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
     code,
@@ -226,8 +307,6 @@ export async function POST(request: Request) {
   };
 
   db.studioRequests.unshift(newReq);
-
-  // Single persistent notification for the administrator (never duplicated on updates)
   db.notifications.unshift({
     id: 'notif_sol_' + Date.now(),
     tenantId,
@@ -237,17 +316,9 @@ export async function POST(request: Request) {
     date: now,
     read: false,
   });
-
   saveDb(db);
-  writeAuditLog(
-    db,
-    wa.formatted,
-    'Solicitação Studio 2D recebida',
-    `Solicitação ${code} criada por ${clientName} (${template.name})`,
-    tenantId
-  );
+  writeAuditLog(db, wa.formatted, 'Solicitação Studio 2D recebida', `Solicitação ${code} criada por ${clientName} (${template.name})`, tenantId);
 
-  // Public confirmation only — NO price, NO internal stock, NO supplier cost!
   return Response.json(
     {
       code: newReq.code,
@@ -259,26 +330,69 @@ export async function POST(request: Request) {
   );
 }
 
-/**
- * PATCH — Administrative evaluation (status change, notes, assignment, adjusted composition).
- * Preserves originalSlots/originalBom untouched for full traceability.
- */
 export async function PATCH(request: Request) {
-  const { user, tenantId, db, errorResponse } = authenticateRequest(request);
+  const { user, tenantId, db, errorResponse } = await authenticateRequestAsync(request);
   if (errorResponse) return errorResponse;
   const roleError = checkPermission(user, 'studio', 'edit', ['ADMIN', 'VENDEDOR']);
   if (roleError) return roleError;
+  const subError = await checkSubscriptionAccessAsync(db, tenantId);
+  if (subError) return subError;
 
   const body = await request.json().catch(() => ({}));
   const id = String(body.id || '').trim();
-  const idx = db.studioRequests.findIndex((r) => r.id === id && r.tenantId === tenantId);
-  if (idx === -1) {
-    return Response.json({ error: 'Não encontrada', message: 'Solicitação não encontrada.' }, { status: 404 });
+  const now = new Date().toISOString();
+  const supabase = getSupabaseDb();
+
+  if (supabase) {
+    const { data: current, error: findErr } = await supabase
+      .from('studio_requests')
+      .select('*')
+      .eq('id', id)
+      .eq('tenant_id', tenantId)
+      .maybeSingle();
+    if (findErr) return supabaseErrorResponse('studio:requests:PATCH:find', findErr);
+    if (!current) return Response.json({ error: 'Não encontrada', message: 'Solicitação não encontrada.' }, { status: 404 });
+
+    const patch: Record<string, any> = {};
+    if (body.status && VALID_STATUSES.has(body.status) && body.status !== current.status) {
+      patch.status = body.status;
+      patch.history = [
+        {
+          id: 'h_' + generateEntityId().slice(0, 8),
+          date: now,
+          fromStatus: current.status,
+          toStatus: body.status,
+          user: user.email || user.name,
+          note: typeof body.statusNote === 'string' ? body.statusNote.trim() : undefined,
+        },
+        ...(Array.isArray(current.history) ? current.history : []),
+      ];
+    }
+    if (typeof body.assignedTo === 'string') patch.assigned_to = body.assignedTo.trim();
+    if (typeof body.internalNotes === 'string') patch.internal_notes = body.internalNotes;
+    if (body.adjustedSlots && typeof body.adjustedSlots === 'object') patch.adjusted_slots = body.adjustedSlots;
+    if (Array.isArray(body.adjustedBom)) patch.adjusted_bom = body.adjustedBom;
+    if (body.costSnapshot && typeof body.costSnapshot === 'object') {
+      patch.cost_snapshot = { ...body.costSnapshot, capturedAt: now };
+    }
+
+    const { data: updated, error: updErr } = await supabase
+      .from('studio_requests')
+      .update(patch)
+      .eq('id', id)
+      .eq('tenant_id', tenantId)
+      .select('*')
+      .single();
+    if (updErr) return supabaseErrorResponse('studio:requests:PATCH', updErr);
+
+    await recordAuditLogAsync(db, user.email, 'Solicitação Studio atualizada', `${updated.code} atualizada (status: ${updated.status})`, tenantId);
+    return Response.json({ request: mapStudioRequestRow(updated) });
   }
 
-  const reqObj = db.studioRequests[idx];
-  const now = new Date().toISOString();
+  const idx = db.studioRequests.findIndex((r) => r.id === id && r.tenantId === tenantId);
+  if (idx === -1) return Response.json({ error: 'Não encontrada', message: 'Solicitação não encontrada.' }, { status: 404 });
 
+  const reqObj = db.studioRequests[idx];
   if (body.status && VALID_STATUSES.has(body.status) && body.status !== reqObj.status) {
     const prev = reqObj.status;
     reqObj.status = body.status;
@@ -295,29 +409,15 @@ export async function PATCH(request: Request) {
 
   if (typeof body.assignedTo === 'string') reqObj.assignedTo = body.assignedTo.trim();
   if (typeof body.internalNotes === 'string') reqObj.internalNotes = body.internalNotes;
-  if (body.adjustedSlots && typeof body.adjustedSlots === 'object') {
-    reqObj.adjustedSlots = body.adjustedSlots;
-  }
-  if (Array.isArray(body.adjustedBom)) {
-    reqObj.adjustedBom = body.adjustedBom;
-  }
+  if (body.adjustedSlots && typeof body.adjustedSlots === 'object') reqObj.adjustedSlots = body.adjustedSlots;
+  if (Array.isArray(body.adjustedBom)) reqObj.adjustedBom = body.adjustedBom;
   if (body.costSnapshot && typeof body.costSnapshot === 'object') {
-    reqObj.costSnapshot = {
-      ...body.costSnapshot,
-      capturedAt: now,
-    };
+    reqObj.costSnapshot = { ...body.costSnapshot, capturedAt: now };
   }
   reqObj.updatedAt = now;
 
   db.studioRequests[idx] = reqObj;
   saveDb(db);
-  writeAuditLog(
-    db,
-    user.email,
-    'Solicitação Studio atualizada',
-    `${reqObj.code} atualizada (status: ${reqObj.status})`,
-    tenantId
-  );
-
+  writeAuditLog(db, user.email, 'Solicitação Studio atualizada', `${reqObj.code} atualizada (status: ${reqObj.status})`, tenantId);
   return Response.json({ request: reqObj });
 }

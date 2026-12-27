@@ -213,7 +213,38 @@ function makeCenterTransitionCurve(
 }
 
 /**
- * Generates crisp procedural fallback sprites when an inventory item has no photo.
+ * Blends two #RRGGBB colors for realistic highlight/shadow gradient stops on any solid color.
+ */
+function mixHex(hexA: string, hexB: string, weight: number): string {
+  const parse = (h: string): [number, number, number] => {
+    const clean = (h || '').trim().replace(/^#/, '');
+    if (/^[0-9a-fA-F]{6}$/.test(clean)) {
+      return [
+        parseInt(clean.slice(0, 2), 16),
+        parseInt(clean.slice(2, 4), 16),
+        parseInt(clean.slice(4, 6), 16),
+      ];
+    }
+    if (/^[0-9a-fA-F]{3}$/.test(clean)) {
+      return [
+        parseInt(clean[0] + clean[0], 16),
+        parseInt(clean[1] + clean[1], 16),
+        parseInt(clean[2] + clean[2], 16),
+      ];
+    }
+    return [212, 160, 57];
+  };
+  const [r1, g1, b1] = parse(hexA);
+  const [r2, g2, b2] = parse(hexB);
+  const t = Math.max(0, Math.min(1, weight));
+  const r = Math.round(r1 + (r2 - r1) * t);
+  const g = Math.round(g1 + (g2 - g1) * t);
+  const b = Math.round(b1 + (b2 - b1) * t);
+  return `#${r.toString(16).padStart(2, '0')}${g.toString(16).padStart(2, '0')}${b.toString(16).padStart(2, '0')}`;
+}
+
+/**
+ * Generates crisp procedural sprites for solid colors or when an inventory item has no photo.
  */
 function createProceduralSprite(
   role: StudioComponentRole,
@@ -222,6 +253,8 @@ function createProceduralSprite(
   const color = mat?.hexColor || (role === 'pai_nosso' || role === 'crucifixo' || role === 'entremeio' ? '#C99A3B' : '#F4EFE4');
   const finish = mat?.finish || (role === 'crucifixo' || role === 'entremeio' ? 'metal_dourado' : 'perola');
   const shape = mat?.shape || (role === 'crucifixo' ? 'cross' : role === 'entremeio' ? 'medal' : role === 'separador' ? 'rondelle' : 'sphere');
+  const lightStop = mixHex(color, '#FFFFFF', 0.52);
+  const darkStop = mixHex(color, '#120E0A', 0.38);
 
   const canvas = document.createElement('canvas');
   let w = 64;
@@ -249,11 +282,11 @@ function createProceduralSprite(
     ctx.arc(w / 2, 13, 8, 0, Math.PI * 2);
     ctx.stroke();
 
-    // Sculpted Latin Cross with metallic gradient
+    // Sculpted Latin Cross with dynamic shading for any solid color
     const grad = ctx.createLinearGradient(0, 18, w, h);
-    grad.addColorStop(0, '#FFF1C8');
+    grad.addColorStop(0, lightStop);
     grad.addColorStop(0.35, color);
-    grad.addColorStop(0.75, '#7E5D21');
+    grad.addColorStop(0.75, darkStop);
     grad.addColorStop(1, color);
     ctx.fillStyle = grad;
     ctx.shadowColor = 'rgba(0,0,0,0.22)';
@@ -298,11 +331,11 @@ function createProceduralSprite(
     ctx.arc(w / 2, h - 12, 7, 0, Math.PI * 2);
     ctx.stroke();
 
-    // Oval filigree medallion
+    // Oval filigree medallion with dynamic shading for any solid color
     const grad = ctx.createRadialGradient(w * 0.38, h * 0.36, 4, w / 2, h / 2, 46);
-    grad.addColorStop(0, '#FFF6DA');
+    grad.addColorStop(0, lightStop);
     grad.addColorStop(0.48, color);
-    grad.addColorStop(1, '#71541F');
+    grad.addColorStop(1, darkStop);
     ctx.fillStyle = grad;
     ctx.shadowColor = 'rgba(0,0,0,0.2)';
     ctx.shadowBlur = 5;
@@ -326,9 +359,9 @@ function createProceduralSprite(
     ctx.restore();
   } else if (role === 'separador') {
     const grad = ctx.createLinearGradient(0, 0, w, h);
-    grad.addColorStop(0, '#FFF0C2');
+    grad.addColorStop(0, lightStop);
     grad.addColorStop(0.5, color);
-    grad.addColorStop(1, '#846326');
+    grad.addColorStop(1, darkStop);
     ctx.fillStyle = grad;
     ctx.beginPath();
     ctx.roundRect(4, 4, w - 8, h - 8, 10);
@@ -344,10 +377,10 @@ function createProceduralSprite(
     const ry = shape === 'oval' ? 28 : shape === 'cylinder' ? 24 : 26;
 
     const grad = ctx.createRadialGradient(cx - rx * 0.34, cy - ry * 0.36, 2, cx, cy, Math.max(rx, ry));
-    grad.addColorStop(0, finish === 'madeira' ? '#A67850' : '#FFFFFF');
+    grad.addColorStop(0, finish === 'madeira' ? mixHex(color, '#FFFFFF', 0.36) : mixHex(color, '#FFFFFF', 0.72));
     grad.addColorStop(0.28, color);
     grad.addColorStop(0.86, color);
-    grad.addColorStop(1, 'rgba(18, 14, 10, 0.42)');
+    grad.addColorStop(1, mixHex(color, '#120E0A', 0.44));
 
     ctx.save();
     ctx.beginPath();
@@ -425,7 +458,7 @@ class RosaryAssetStore {
     role: StudioComponentRole,
     profileOverride?: StudioAnchorProfile
   ): Promise<PreparedCanvasAsset> {
-    const rawUrl = mat?.cutoutDataUrl || mat?.imageUrl || '';
+    const rawUrl = mat?.useSolidColor ? '' : (mat?.cutoutDataUrl || mat?.imageUrl || '');
     if (!rawUrl) {
       return createProceduralSprite(role, mat);
     }
@@ -855,8 +888,10 @@ export async function assembleRosaryScene2D(
 
   // Preload unique assets in parallel
   const needed = new Map<string, Promise<PreparedCanvasAsset>>();
+  const assetKeyFor = (mat: StudioCatalogMaterial | undefined, role: StudioComponentRole) =>
+    `${role}:${mat?.id || 'default'}:${mat?.useSolidColor ? 'solid' : 'img'}:${mat?.hexColor || ''}:${mat?.shape || ''}`;
   const fetchAsset = (mat: StudioCatalogMaterial | undefined, role: StudioComponentRole) => {
-    const id = `${role}:${mat?.id || 'default'}`;
+    const id = assetKeyFor(mat, role);
     if (!needed.has(id)) {
       needed.set(id, rosaryAssetStore.load(mat, role, mat?.anchorProfile));
     }
@@ -876,7 +911,7 @@ export async function assembleRosaryScene2D(
     })
   );
   const getAsset = (mat: StudioCatalogMaterial | undefined, role: StudioComponentRole) =>
-    resolvedAssets.get(`${role}:${mat?.id || 'default'}`)!;
+    resolvedAssets.get(assetKeyFor(mat, role))!;
 
   const boxFor = (role: StudioComponentRole, mat?: StudioCatalogMaterial): [number, number] => {
     const mm = mat?.beadSizeMm || (role === 'pai_nosso' ? 10 : role === 'ave_maria' ? 8 : 22);

@@ -1,5 +1,6 @@
 import { GoogleGenAI } from '@google/genai';
-import { authenticateRequest, checkRole, writeAuditLog } from '../../../../lib/server/erp-backend';
+import { authenticateRequestAsync, checkPermission, checkSubscriptionAccessAsync } from '../../../../lib/server/erp-backend';
+import { recordAuditLogAsync } from '../../../../lib/server/erp-supabase';
 import {
   ALLOWED_RECEIPT_MIME_TYPES,
   sanitizeOcrReceiptPayload,
@@ -9,10 +10,12 @@ import {
 const MAX_RECEIPT_BYTES = 10 * 1024 * 1024; // 10 MB decoded limit
 
 export async function POST(request: Request) {
-  const { user, tenantId, db, errorResponse } = authenticateRequest(request);
+  const { user, tenantId, db, errorResponse } = await authenticateRequestAsync(request);
   if (errorResponse) return errorResponse;
-  const roleError = checkRole(user, ['VENDEDOR', 'ADMIN']);
+  const roleError = checkPermission(user, 'purchases', 'create', ['VENDEDOR', 'ADMIN']);
   if (roleError) return roleError;
+  const subError = await checkSubscriptionAccessAsync(db, tenantId);
+  if (subError) return subError;
 
   const { imageBase64 } = await request.json().catch(() => ({}));
   const validatedFile = validateBase64Upload(imageBase64, {
@@ -89,7 +92,7 @@ export async function POST(request: Request) {
     const rawParsed = JSON.parse(cleanJson);
     const parsedData = sanitizeOcrReceiptPayload(rawParsed);
 
-    writeAuditLog(
+    await recordAuditLogAsync(
       db,
       user.email,
       'OCR Recibo Efetuado',

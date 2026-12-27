@@ -57,6 +57,7 @@ export interface StudioMaterialConfig {
   shape?: StudioBeadShape;
   cutoutDataUrl?: string;
   useOriginalPhoto?: boolean;
+  useSolidColor?: boolean;
   sortOrder?: number;
   isPremium?: boolean;
   priceAddon?: number;
@@ -82,6 +83,7 @@ export interface StudioCatalogMaterial {
   imageUrl: string;
   cutoutDataUrl?: string;
   useOriginalPhoto?: boolean;
+  useSolidColor?: boolean;
   unit: string;
   stockUnit: string;
   consumptionUnit: string;

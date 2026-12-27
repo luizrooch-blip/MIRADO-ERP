@@ -1,6 +1,6 @@
 -- =============================================================================
 -- MIRADO — ERP & Ateliê Católico (Setup Consolidado Idempotente)
--- Inclui: 001 a 008 (schema inicial, RLS, upgrades, profiles, Studio 2D, RBAC, hardening e Trial 20 dias/Stripe)
+-- Inclui: 001 a 011 (schema inicial, RLS, upgrades, profiles, Studio 2D, RBAC, hardening, Trial 20 dias/Stripe, blindagem Owner/Profiles e tabelas completas do ERP com RLS otimizada)
 -- Seguro para rodar mesmo se alguma tabela já existir parcialmente no banco.
 -- =============================================================================
 
@@ -625,7 +625,7 @@ CREATE TABLE IF NOT EXISTS public.studio_configs (
 CREATE TABLE IF NOT EXISTS public.studio_clients (
   id TEXT PRIMARY KEY DEFAULT ('stc_' || replace(gen_random_uuid()::text, '-', '')),
   tenant_id TEXT NOT NULL REFERENCES public.tenants(id) ON DELETE CASCADE,
-  erp_client_id UUID REFERENCES public.clients(id) ON DELETE SET NULL,
+  erp_client_id TEXT REFERENCES public.clients(id) ON DELETE SET NULL,
   name TEXT NOT NULL,
   email TEXT NOT NULL,
   phone TEXT,
@@ -643,7 +643,7 @@ CREATE TABLE IF NOT EXISTS public.studio_creations (
   tenant_id TEXT NOT NULL REFERENCES public.tenants(id) ON DELETE CASCADE,
   share_slug TEXT NOT NULL UNIQUE,
   studio_client_id TEXT REFERENCES public.studio_clients(id) ON DELETE SET NULL,
-  erp_client_id UUID REFERENCES public.clients(id) ON DELETE SET NULL,
+  erp_client_id TEXT REFERENCES public.clients(id) ON DELETE SET NULL,
   client_name TEXT,
   client_email TEXT,
   name TEXT NOT NULL,
@@ -661,8 +661,8 @@ CREATE TABLE IF NOT EXISTS public.studio_creations (
   preview_image_path TEXT,
   version INTEGER NOT NULL DEFAULT 1,
   status TEXT NOT NULL DEFAULT 'saved' CHECK (status IN ('saved', 'quote_requested', 'quoted', 'converted')),
-  quote_id UUID REFERENCES public.quotes(id) ON DELETE SET NULL,
-  order_id UUID REFERENCES public.orders(id) ON DELETE SET NULL,
+  quote_id TEXT REFERENCES public.quotes(id) ON DELETE SET NULL,
+  order_id TEXT REFERENCES public.orders(id) ON DELETE SET NULL,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
@@ -677,7 +677,7 @@ ALTER TABLE public.quotes
   ADD COLUMN IF NOT EXISTS studio_share_slug TEXT;
 
 ALTER TABLE public.orders
-  ADD COLUMN IF NOT EXISTS origin_quote_id UUID REFERENCES public.quotes(id) ON DELETE SET NULL;
+  ADD COLUMN IF NOT EXISTS origin_quote_id TEXT REFERENCES public.quotes(id) ON DELETE SET NULL;
 
 -- 5. RLS estrita por tenant_id (isolamento total entre ateliês)
 ALTER TABLE public.studio_configs ENABLE ROW LEVEL SECURITY;
@@ -765,7 +765,7 @@ CREATE TABLE IF NOT EXISTS public.studio_requests (
   assigned_to TEXT,
   internal_notes TEXT,
   cost_snapshot JSONB,
-  quote_id UUID REFERENCES public.quotes(id) ON DELETE SET NULL,
+  quote_id TEXT REFERENCES public.quotes(id) ON DELETE SET NULL,
   quote_number TEXT,
   history JSONB NOT NULL DEFAULT '[]'::jsonb,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
@@ -952,6 +952,7 @@ DECLARE
   v_company TEXT;
   v_name TEXT;
   v_email TEXT;
+  v_slug TEXT;
   v_trial_already_used BOOLEAN;
   v_now TIMESTAMPTZ := now();
   v_trial_end TIMESTAMPTZ := now() + interval '20 days';
@@ -968,19 +969,23 @@ BEGIN
     SELECT 1 FROM public.trial_eligibility WHERE identity_key = v_email OR lower(email) = v_email
   ) INTO v_trial_already_used;
 
+  v_slug := trim(both '-' from lower(regexp_replace(v_company, '[^a-zA-Z0-9]+', '-', 'g')));
+  IF v_slug = '' THEN v_slug := 'atelie'; END IF;
+  v_slug := v_slug || '-' || substr(replace(NEW.id::text, '-', ''), 1, 6);
+
   INSERT INTO public.tenants (id, name, slug, email, status, owner_id)
   VALUES (
     v_tenant_id,
     v_company,
-    lower(regexp_replace(v_company, '[^a-zA-Z0-9]+', '-', 'g')),
+    v_slug,
     v_email,
     CASE WHEN v_trial_already_used THEN 'suspended' ELSE 'trial' END,
     NEW.id
   )
   ON CONFLICT (id) DO NOTHING;
 
-  INSERT INTO public.profiles (id, tenant_id, email, name, role, role_label)
-  VALUES (NEW.id, v_tenant_id, v_email, v_name, 'ADMIN', 'Administrador')
+  INSERT INTO public.profiles (id, tenant_id, email, name, role, role_label, is_owner)
+  VALUES (NEW.id, v_tenant_id, v_email, v_name, 'admin', 'Administrador', true)
   ON CONFLICT (id) DO NOTHING;
 
   IF v_trial_already_used THEN
@@ -1015,3 +1020,902 @@ BEGIN
   RETURN NEW;
 END;
 $$;
+
+
+-- =============================================================================
+-- Migration 009: Fix handle_new_auth_user role casing, unique slug & RLS safety
+-- Corrige falha silenciosa no signup do Supabase Auth (CHECK constraint de role
+-- e colisão de tenants.slug UNIQUE) e garante is_owner = true.
+-- Totalmente idempotente — seguro para reexecutar em projetos existentes.
+-- =============================================================================
+
+-- Normalizar eventuais perfis antigos salvos com 'ADMIN' maiúsculo
+UPDATE public.profiles
+SET role = lower(role)
+WHERE role IN ('ADMIN', 'MANAGER', 'SELLER', 'ARTISAN', 'STOCKIST', 'VIEWER');
+
+-- Atualizar função handle_new_auth_user()
+CREATE OR REPLACE FUNCTION public.handle_new_auth_user()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_tenant_id TEXT;
+  v_company TEXT;
+  v_name TEXT;
+  v_email TEXT;
+  v_slug TEXT;
+  v_role TEXT;
+  v_role_label TEXT;
+  v_is_invited BOOLEAN;
+  v_trial_already_used BOOLEAN;
+  v_now TIMESTAMPTZ := now();
+  v_trial_end TIMESTAMPTZ := now() + interval '20 days';
+BEGIN
+  v_email := lower(COALESCE(NEW.email, ''));
+  v_name := COALESCE(NEW.raw_user_meta_data->>'name', NEW.raw_user_meta_data->>'full_name', 'Administrador');
+  v_company := COALESCE(NEW.raw_user_meta_data->>'company_name', v_name || ' Ateliê');
+  v_is_invited := COALESCE((NEW.raw_user_meta_data->>'is_invited')::boolean, false);
+  v_role := lower(COALESCE(NEW.raw_user_meta_data->>'role', CASE WHEN v_is_invited THEN 'viewer' ELSE 'admin' END));
+  IF v_role NOT IN ('admin', 'manager', 'seller', 'artisan', 'stockist', 'viewer') THEN
+    v_role := CASE WHEN v_is_invited THEN 'viewer' ELSE 'admin' END;
+  END IF;
+  v_role_label := COALESCE(
+    NEW.raw_user_meta_data->>'role_label',
+    CASE WHEN v_is_invited THEN 'Colaborador' ELSE 'Administrador' END
+  );
+
+  -- Invited collaborator: bind to existing workspace WITHOUT creating a new tenant or trial
+  IF v_is_invited AND (NEW.raw_user_meta_data->>'tenant_id') IS NOT NULL THEN
+    v_tenant_id := NEW.raw_user_meta_data->>'tenant_id';
+    IF EXISTS (SELECT 1 FROM public.tenants WHERE id = v_tenant_id) THEN
+      INSERT INTO public.profiles (id, tenant_id, email, name, role, role_label, is_owner, is_active)
+      VALUES (NEW.id, v_tenant_id, v_email, v_name, v_role, v_role_label, false, true)
+      ON CONFLICT (id) DO NOTHING;
+      RETURN NEW;
+    END IF;
+  END IF;
+
+  v_tenant_id := COALESCE(
+    NEW.raw_user_meta_data->>'tenant_id',
+    'tenant_' || replace(gen_random_uuid()::text, '-', '')
+  );
+  v_slug := trim(both '-' from lower(regexp_replace(v_company, '[^a-zA-Z0-9]+', '-', 'g')));
+  IF v_slug = '' THEN v_slug := 'atelie'; END IF;
+  v_slug := v_slug || '-' || substr(replace(NEW.id::text, '-', ''), 1, 6);
+
+  SELECT EXISTS (
+    SELECT 1 FROM public.trial_eligibility WHERE identity_key = v_email OR lower(email) = v_email
+  ) INTO v_trial_already_used;
+
+  INSERT INTO public.tenants (id, name, slug, email, status, owner_id)
+  VALUES (
+    v_tenant_id,
+    v_company,
+    v_slug,
+    v_email,
+    CASE WHEN v_trial_already_used THEN 'suspended' ELSE 'trial' END,
+    NEW.id
+  )
+  ON CONFLICT (id) DO NOTHING;
+
+  INSERT INTO public.profiles (id, tenant_id, email, name, role, role_label, is_owner, is_active)
+  VALUES (NEW.id, v_tenant_id, v_email, v_name, 'admin', 'Administrador', true, true)
+  ON CONFLICT (id) DO NOTHING;
+
+  IF v_trial_already_used THEN
+    INSERT INTO public.subscriptions (
+      tenant_id, owner_user_id, plan_id, status, canonical_status,
+      billing_cycle, price_brl, current_period_start, current_period_end,
+      trial_used
+    )
+    VALUES (
+      v_tenant_id, NEW.id, 'basic', 'expired', 'TRIAL_EXPIRED',
+      'monthly', 0, v_now, v_now, true
+    )
+    ON CONFLICT (tenant_id) DO NOTHING;
+  ELSE
+    INSERT INTO public.subscriptions (
+      tenant_id, owner_user_id, plan_id, status, canonical_status,
+      billing_cycle, price_brl, current_period_start, current_period_end,
+      trial_started_at, trial_ends_at, trial_used
+    )
+    VALUES (
+      v_tenant_id, NEW.id, 'basic', 'trialing', 'TRIAL',
+      'monthly', 0, v_now, v_trial_end,
+      v_now, v_trial_end, true
+    )
+    ON CONFLICT (tenant_id) DO NOTHING;
+
+    INSERT INTO public.trial_eligibility (identity_key, email, user_id, tenant_id, started_at)
+    VALUES (v_email, v_email, NEW.id, v_tenant_id, v_now)
+    ON CONFLICT (identity_key) DO NOTHING;
+  END IF;
+
+  RETURN NEW;
+END;
+$$;
+
+REVOKE EXECUTE ON FUNCTION public.handle_new_auth_user() FROM PUBLIC, anon, authenticated;
+
+-- Garantir trigger conectada
+DROP TRIGGER IF EXISTS on_auth_user_created ON auth.users;
+CREATE TRIGGER on_auth_user_created
+  AFTER INSERT ON auth.users
+  FOR EACH ROW EXECUTE FUNCTION public.handle_new_auth_user();
+
+
+-- =============================================================================
+-- MIRADO — ERP & Ateliê Católico - Migration 010
+-- Blindagem de RLS em profiles, proteção do titular (owner), RBAC seguro,
+-- correção do trigger de cadastro/convite e índices de correlação Conta/Stripe.
+-- Totalmente idempotente — seguro para reexecutar em projetos existentes.
+-- =============================================================================
+
+-- 1. Garantir colunas defensivas em public.profiles e public.subscriptions
+ALTER TABLE public.profiles
+  ADD COLUMN IF NOT EXISTS photo_url TEXT,
+  ADD COLUMN IF NOT EXISTS is_owner BOOLEAN NOT NULL DEFAULT false,
+  ADD COLUMN IF NOT EXISTS is_active BOOLEAN NOT NULL DEFAULT true,
+  ADD COLUMN IF NOT EXISTS rbac_preset TEXT NOT NULL DEFAULT 'custom',
+  ADD COLUMN IF NOT EXISTS rbac_matrix JSONB NOT NULL DEFAULT '{}'::jsonb,
+  ADD COLUMN IF NOT EXISTS suspended_at TIMESTAMPTZ,
+  ADD COLUMN IF NOT EXISTS removed_at TIMESTAMPTZ;
+
+ALTER TABLE public.subscriptions
+  ADD COLUMN IF NOT EXISTS owner_user_id UUID,
+  ADD COLUMN IF NOT EXISTS trial_started_at TIMESTAMPTZ,
+  ADD COLUMN IF NOT EXISTS trial_ends_at TIMESTAMPTZ,
+  ADD COLUMN IF NOT EXISTS trial_used BOOLEAN NOT NULL DEFAULT false,
+  ADD COLUMN IF NOT EXISTS reactivated_at TIMESTAMPTZ,
+  ADD COLUMN IF NOT EXISTS canonical_status TEXT NOT NULL DEFAULT 'TRIAL';
+
+-- Backfill de correlação tenant.owner_id <-> profile(is_owner=true) <-> subscriptions.owner_user_id
+UPDATE public.tenants t
+SET owner_id = p.id
+FROM public.profiles p
+WHERE t.owner_id IS NULL
+  AND p.tenant_id = t.id
+  AND p.is_owner = true;
+
+UPDATE public.subscriptions s
+SET owner_user_id = t.owner_id
+FROM public.tenants t
+WHERE s.owner_user_id IS NULL
+  AND s.tenant_id = t.id
+  AND t.owner_id IS NOT NULL;
+
+-- Garantir rbac_preset = 'admin' para titulares antigos sem preset definido
+UPDATE public.profiles
+SET rbac_preset = 'admin', role = 'admin'
+WHERE is_owner = true AND (rbac_preset IS NULL OR rbac_preset = 'custom');
+
+-- 2. Helper estrito de titular (único autorizado a pagar e gerenciar assinatura)
+CREATE OR REPLACE FUNCTION public.is_current_user_owner()
+RETURNS BOOLEAN
+LANGUAGE SQL
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+  SELECT EXISTS (
+    SELECT 1
+    FROM public.profiles p
+    LEFT JOIN public.tenants t ON t.id = p.tenant_id
+    WHERE p.id = auth.uid()
+      AND p.is_active = true
+      AND (p.is_owner = true OR t.owner_id = auth.uid())
+  );
+$$;
+
+REVOKE EXECUTE ON FUNCTION public.is_current_user_owner() FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.is_current_user_owner() TO authenticated, service_role;
+
+-- 3. Trigger anti-escalação de privilégio em public.profiles
+-- Bloqueia que usuários autenticados alterem role, is_owner, tenant_id, rbac_matrix,
+-- is_active ou email diretamente via PostgREST/Supabase Client.
+CREATE OR REPLACE FUNCTION public.prevent_profile_privilege_escalation()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_jwt_role TEXT := COALESCE(current_setting('request.jwt.claim.role', true), auth.role(), '');
+  v_actor_uid UUID := auth.uid();
+  v_is_admin BOOLEAN;
+BEGIN
+  -- Operações internas (service_role, triggers, migrations, SQL Editor) são permitidas
+  IF v_jwt_role = 'service_role' OR current_user IN ('postgres', 'supabase_admin') OR v_actor_uid IS NULL THEN
+    RETURN NEW;
+  END IF;
+
+  -- Ninguém (exceto service_role) pode trocar id, tenant_id, email ou is_owner
+  IF NEW.id IS DISTINCT FROM OLD.id THEN
+    RAISE EXCEPTION 'Operação não permitida: alteração de ID de perfil bloqueada.';
+  END IF;
+  IF NEW.tenant_id IS DISTINCT FROM OLD.tenant_id THEN
+    RAISE EXCEPTION 'Operação não permitida: alteração de tenant_id bloqueada.';
+  END IF;
+  IF lower(COALESCE(NEW.email, '')) IS DISTINCT FROM lower(COALESCE(OLD.email, '')) THEN
+    RAISE EXCEPTION 'Operação não permitida: alteração direta de e-mail bloqueada.';
+  END IF;
+  IF NEW.is_owner IS DISTINCT FROM OLD.is_owner THEN
+    RAISE EXCEPTION 'Operação não permitida: apenas o sistema pode alterar a titularidade da conta.';
+  END IF;
+
+  -- Proteção do titular principal: nunca pode ser desativado/rebaixado via cliente
+  IF OLD.is_owner = true AND (
+    NEW.is_active = false
+    OR lower(COALESCE(NEW.role, '')) <> 'admin'
+    OR NEW.suspended_at IS NOT NULL
+    OR NEW.removed_at IS NOT NULL
+  ) THEN
+    RAISE EXCEPTION 'Operação protegida: o administrador titular não pode ser rebaixado, suspenso ou removido.';
+  END IF;
+
+  SELECT public.is_current_user_admin() INTO v_is_admin;
+
+  -- Colaborador comum (não-admin) editando o próprio perfil: só nome/foto/telefone/preferências/idioma
+  IF NOT COALESCE(v_is_admin, false) THEN
+    IF NEW.role IS DISTINCT FROM OLD.role
+       OR NEW.role_label IS DISTINCT FROM OLD.role_label
+       OR NEW.is_active IS DISTINCT FROM OLD.is_active
+       OR NEW.rbac_preset IS DISTINCT FROM OLD.rbac_preset
+       OR NEW.rbac_matrix IS DISTINCT FROM OLD.rbac_matrix
+       OR NEW.atelier_id IS DISTINCT FROM OLD.atelier_id
+       OR NEW.suspended_at IS DISTINCT FROM OLD.suspended_at
+       OR NEW.removed_at IS DISTINCT FROM OLD.removed_at THEN
+      RAISE EXCEPTION 'Permissão insuficiente: você não pode alterar papel, permissões ou status de acesso.';
+    END IF;
+  END IF;
+
+  -- Admin não-titular não pode editar perfil do titular
+  IF OLD.is_owner = true AND v_actor_uid IS DISTINCT FROM OLD.id THEN
+    RAISE EXCEPTION 'Operação protegida: apenas o próprio titular pode alterar seus dados.';
+  END IF;
+
+  NEW.updated_at := now();
+  RETURN NEW;
+END;
+$$;
+
+REVOKE EXECUTE ON FUNCTION public.prevent_profile_privilege_escalation() FROM PUBLIC, anon, authenticated;
+
+DROP TRIGGER IF EXISTS trg_prevent_profile_privilege_escalation ON public.profiles;
+CREATE TRIGGER trg_prevent_profile_privilege_escalation
+  BEFORE UPDATE ON public.profiles
+  FOR EACH ROW EXECUTE FUNCTION public.prevent_profile_privilege_escalation();
+
+-- 4. Endurecer políticas RLS de profiles, subscriptions e billing_invoices
+DROP POLICY IF EXISTS "profiles_select_tenant" ON public.profiles;
+CREATE POLICY "profiles_select_tenant" ON public.profiles
+  FOR SELECT USING (id = auth.uid() OR tenant_id = public.current_user_tenant_id());
+
+DROP POLICY IF EXISTS "profiles_update_self_or_admin" ON public.profiles;
+CREATE POLICY "profiles_update_self_or_admin" ON public.profiles
+  FOR UPDATE
+  USING (
+    id = auth.uid()
+    OR (tenant_id = public.current_user_tenant_id() AND public.is_current_user_admin())
+  )
+  WITH CHECK (
+    (id = auth.uid() AND tenant_id = public.current_user_tenant_id())
+    OR (tenant_id = public.current_user_tenant_id() AND public.is_current_user_admin())
+  );
+
+-- Assinaturas e faturas: somente leitura pelo tenant (escrita exclusiva service_role/Stripe webhook)
+DROP POLICY IF EXISTS "subscriptions_select_tenant" ON public.subscriptions;
+CREATE POLICY "subscriptions_select_tenant" ON public.subscriptions
+  FOR SELECT USING (tenant_id = public.current_user_tenant_id());
+
+DROP POLICY IF EXISTS "billing_invoices_select_tenant" ON public.billing_invoices;
+CREATE POLICY "billing_invoices_select_tenant" ON public.billing_invoices
+  FOR SELECT USING (tenant_id = public.current_user_tenant_id());
+
+-- Tenants: somente o titular (owner) pode atualizar dados da organização; leitura para membros do tenant
+DROP POLICY IF EXISTS "tenants_select_own" ON public.tenants;
+CREATE POLICY "tenants_select_own" ON public.tenants
+  FOR SELECT USING (id = public.current_user_tenant_id());
+
+DROP POLICY IF EXISTS "tenants_update_admin" ON public.tenants;
+CREATE POLICY "tenants_update_admin" ON public.tenants
+  FOR UPDATE
+  USING (id = public.current_user_tenant_id() AND (public.is_current_user_owner() OR public.is_current_user_admin()))
+  WITH CHECK (id = public.current_user_tenant_id());
+
+-- 5. Trigger handle_new_auth_user() blindado:
+-- - Detecta convite por metadata OU por convite pendente válido na tabela invitations
+-- - Colaborador convidado NUNCA recebe is_owner = true nem cria tenant/trial órfão
+-- - Titular sempre recebe tenant + profile(is_owner=true, rbac_preset='admin') + subscription(owner_user_id=NEW.id)
+CREATE OR REPLACE FUNCTION public.handle_new_auth_user()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_tenant_id TEXT;
+  v_atelier_id TEXT;
+  v_company TEXT;
+  v_name TEXT;
+  v_email TEXT;
+  v_slug TEXT;
+  v_role TEXT;
+  v_role_label TEXT;
+  v_preset TEXT;
+  v_is_invited BOOLEAN;
+  v_pending_invite RECORD;
+  v_trial_already_used BOOLEAN;
+  v_now TIMESTAMPTZ := now();
+  v_trial_end TIMESTAMPTZ := now() + interval '20 days';
+BEGIN
+  v_email := lower(COALESCE(NEW.email, ''));
+  v_name := COALESCE(NEW.raw_user_meta_data->>'name', NEW.raw_user_meta_data->>'full_name', split_part(v_email, '@', 1), 'Administrador');
+  v_company := COALESCE(NEW.raw_user_meta_data->>'company_name', v_name || ' Ateliê');
+  v_is_invited := COALESCE((NEW.raw_user_meta_data->>'is_invited')::boolean, false);
+  v_role := lower(COALESCE(NEW.raw_user_meta_data->>'role', CASE WHEN v_is_invited THEN 'viewer' ELSE 'admin' END));
+  IF v_role NOT IN ('admin', 'manager', 'seller', 'artisan', 'stockist', 'viewer') THEN
+    v_role := CASE WHEN v_is_invited THEN 'viewer' ELSE 'admin' END;
+  END IF;
+  v_role_label := COALESCE(
+    NEW.raw_user_meta_data->>'role_label',
+    CASE
+      WHEN v_role = 'admin' THEN 'Administrador'
+      WHEN v_role = 'manager' THEN 'Gestor de Ateliê'
+      WHEN v_role = 'seller' THEN 'Comercial / Vendas'
+      WHEN v_role = 'artisan' THEN 'Artesão / Produção'
+      WHEN v_role = 'stockist' THEN 'Estoquista'
+      ELSE 'Visualizador'
+    END
+  );
+
+  -- 1) Se o cadastro veio de convite explícito via metadata
+  IF v_is_invited AND (NEW.raw_user_meta_data->>'tenant_id') IS NOT NULL THEN
+    v_tenant_id := NEW.raw_user_meta_data->>'tenant_id';
+    v_atelier_id := NULLIF(NEW.raw_user_meta_data->>'atelier_id', '');
+    v_preset := CASE
+      WHEN v_role = 'admin' THEN 'admin'
+      WHEN v_role = 'manager' THEN 'manager'
+      WHEN v_role = 'seller' THEN 'commercial'
+      WHEN v_role = 'stockist' THEN 'stockist'
+      WHEN v_role = 'artisan' THEN 'production'
+      ELSE 'custom'
+    END;
+    IF EXISTS (SELECT 1 FROM public.tenants WHERE id = v_tenant_id) THEN
+      INSERT INTO public.profiles (id, tenant_id, atelier_id, email, name, role, role_label, is_owner, is_active, rbac_preset)
+      VALUES (NEW.id, v_tenant_id, v_atelier_id, v_email, v_name, v_role, v_role_label, false, true, v_preset)
+      ON CONFLICT (id) DO NOTHING;
+      RETURN NEW;
+    END IF;
+  END IF;
+
+  -- 2) Se há convite pendente válido na tabela public.invitations para este e-mail
+  IF v_email <> '' AND to_regclass('public.invitations') IS NOT NULL THEN
+    SELECT id, tenant_id, atelier_id, role
+      INTO v_pending_invite
+    FROM public.invitations
+    WHERE lower(email) = v_email
+      AND accepted_at IS NULL
+      AND expires_at > v_now
+    ORDER BY created_at DESC
+    LIMIT 1;
+
+    IF v_pending_invite.id IS NOT NULL THEN
+      v_role := lower(COALESCE(v_pending_invite.role, 'viewer'));
+      v_preset := CASE
+        WHEN v_role = 'admin' THEN 'admin'
+        WHEN v_role = 'manager' THEN 'manager'
+        WHEN v_role = 'seller' THEN 'commercial'
+        WHEN v_role = 'stockist' THEN 'stockist'
+        WHEN v_role = 'artisan' THEN 'production'
+        ELSE 'custom'
+      END;
+      v_role_label := CASE
+        WHEN v_role = 'admin' THEN 'Administrador'
+        WHEN v_role = 'manager' THEN 'Gestor de Ateliê'
+        WHEN v_role = 'seller' THEN 'Comercial / Vendas'
+        WHEN v_role = 'stockist' THEN 'Estoquista'
+        WHEN v_role = 'artisan' THEN 'Artesão / Produção'
+        ELSE 'Visualizador'
+      END;
+      INSERT INTO public.profiles (id, tenant_id, atelier_id, email, name, role, role_label, is_owner, is_active, rbac_preset)
+      VALUES (NEW.id, v_pending_invite.tenant_id, v_pending_invite.atelier_id, v_email, v_name, v_role, v_role_label, false, true, v_preset)
+      ON CONFLICT (id) DO NOTHING;
+      RETURN NEW;
+    END IF;
+  END IF;
+
+  -- 3) Cadastro normal de novo Titular (cria tenant + profile owner + subscription trial 20d + elegibilidade)
+  v_tenant_id := COALESCE(
+    NEW.raw_user_meta_data->>'tenant_id',
+    'tenant_' || replace(gen_random_uuid()::text, '-', '')
+  );
+  v_slug := trim(both '-' from lower(regexp_replace(v_company, '[^a-zA-Z0-9]+', '-', 'g')));
+  IF v_slug = '' THEN v_slug := 'atelie'; END IF;
+  v_slug := v_slug || '-' || substr(replace(NEW.id::text, '-', ''), 1, 6);
+
+  SELECT EXISTS (
+    SELECT 1 FROM public.trial_eligibility WHERE identity_key = v_email OR lower(email) = v_email
+  ) INTO v_trial_already_used;
+
+  INSERT INTO public.tenants (id, name, slug, email, status, owner_id, plan_id)
+  VALUES (
+    v_tenant_id,
+    v_company,
+    v_slug,
+    v_email,
+    CASE WHEN v_trial_already_used THEN 'suspended' ELSE 'trial' END,
+    NEW.id,
+    COALESCE(NEW.raw_user_meta_data->>'plan_id', 'basic')
+  )
+  ON CONFLICT (id) DO UPDATE
+    SET owner_id = COALESCE(public.tenants.owner_id, EXCLUDED.owner_id);
+
+  INSERT INTO public.profiles (id, tenant_id, email, name, role, role_label, is_owner, is_active, rbac_preset)
+  VALUES (NEW.id, v_tenant_id, v_email, v_name, 'admin', 'Administrador', true, true, 'admin')
+  ON CONFLICT (id) DO NOTHING;
+
+  IF v_trial_already_used THEN
+    INSERT INTO public.subscriptions (
+      tenant_id, owner_user_id, plan_id, status, canonical_status,
+      billing_cycle, price_brl, current_period_start, current_period_end,
+      trial_used
+    )
+    VALUES (
+      v_tenant_id, NEW.id, 'basic', 'expired', 'TRIAL_EXPIRED',
+      'monthly', 0, v_now, v_now, true
+    )
+    ON CONFLICT (tenant_id) DO UPDATE
+      SET owner_user_id = COALESCE(public.subscriptions.owner_user_id, EXCLUDED.owner_user_id);
+  ELSE
+    INSERT INTO public.subscriptions (
+      tenant_id, owner_user_id, plan_id, status, canonical_status,
+      billing_cycle, price_brl, current_period_start, current_period_end,
+      trial_started_at, trial_ends_at, trial_used
+    )
+    VALUES (
+      v_tenant_id, NEW.id, 'basic', 'trialing', 'TRIAL',
+      'monthly', 0, v_now, v_trial_end,
+      v_now, v_trial_end, true
+    )
+    ON CONFLICT (tenant_id) DO UPDATE
+      SET owner_user_id = COALESCE(public.subscriptions.owner_user_id, EXCLUDED.owner_user_id);
+
+    INSERT INTO public.trial_eligibility (identity_key, email, user_id, tenant_id, started_at)
+    VALUES (v_email, v_email, NEW.id, v_tenant_id, v_now)
+    ON CONFLICT (identity_key) DO NOTHING;
+  END IF;
+
+  RETURN NEW;
+END;
+$$;
+
+REVOKE EXECUTE ON FUNCTION public.handle_new_auth_user() FROM PUBLIC, anon, authenticated;
+
+DROP TRIGGER IF EXISTS on_auth_user_created ON auth.users;
+CREATE TRIGGER on_auth_user_created
+  AFTER INSERT ON auth.users
+  FOR EACH ROW EXECUTE FUNCTION public.handle_new_auth_user();
+
+-- 6. Índices de performance e correlação Conta <-> Equipe <-> Assinatura
+CREATE INDEX IF NOT EXISTS idx_profiles_email_lower ON public.profiles(lower(email));
+CREATE INDEX IF NOT EXISTS idx_profiles_tenant_email ON public.profiles(tenant_id, lower(email));
+CREATE INDEX IF NOT EXISTS idx_subscriptions_owner_user_id ON public.subscriptions(owner_user_id);
+CREATE INDEX IF NOT EXISTS idx_tenants_owner_id ON public.tenants(owner_id);
+CREATE INDEX IF NOT EXISTS idx_tenants_email_lower ON public.tenants(lower(email));
+CREATE INDEX IF NOT EXISTS idx_invitations_token_hash ON public.invitations(token_hash);
+
+
+-- =============================================================================
+-- MIRADO — ERP & Ateliê Católico - Migration 011
+-- Tabelas faltantes do ERP (production_tasks, payables, receivables,
+-- notifications, tenant_settings, password_reset_tokens, agenda_activities),
+-- alinhamento de colunas nas tabelas existentes e RLS otimizada com (SELECT ...).
+-- Totalmente idempotente e compatível com PKs TEXT ou UUID existentes.
+-- =============================================================================
+
+-- -----------------------------------------------------------------------------
+-- 1. Alinhamento defensivo de colunas em tabelas já criadas (001–010)
+-- -----------------------------------------------------------------------------
+ALTER TABLE public.tenants
+  ADD COLUMN IF NOT EXISTS is_deleted BOOLEAN NOT NULL DEFAULT false;
+
+ALTER TABLE public.ateliers
+  ADD COLUMN IF NOT EXISTS slug TEXT,
+  ADD COLUMN IF NOT EXISTS manager_id TEXT,
+  ADD COLUMN IF NOT EXISTS operator_ids JSONB NOT NULL DEFAULT '[]'::jsonb,
+  ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ NOT NULL DEFAULT now();
+
+ALTER TABLE public.clients
+  ADD COLUMN IF NOT EXISTS cpf TEXT,
+  ADD COLUMN IF NOT EXISTS cnpj TEXT,
+  ADD COLUMN IF NOT EXISTS cep TEXT,
+  ADD COLUMN IF NOT EXISTS street TEXT,
+  ADD COLUMN IF NOT EXISTS number TEXT,
+  ADD COLUMN IF NOT EXISTS complement TEXT,
+  ADD COLUMN IF NOT EXISTS neighborhood TEXT,
+  ADD COLUMN IF NOT EXISTS city TEXT,
+  ADD COLUMN IF NOT EXISTS state TEXT,
+  ADD COLUMN IF NOT EXISTS responsavel TEXT,
+  ADD COLUMN IF NOT EXISTS nome_fantasia TEXT,
+  ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ NOT NULL DEFAULT now();
+
+ALTER TABLE public.inventory_items
+  ADD COLUMN IF NOT EXISTS description TEXT,
+  ADD COLUMN IF NOT EXISTS purchase_unit TEXT,
+  ADD COLUMN IF NOT EXISTS stock_unit TEXT,
+  ADD COLUMN IF NOT EXISTS consumption_unit TEXT,
+  ADD COLUMN IF NOT EXISTS package_qty NUMERIC(14, 4) NOT NULL DEFAULT 1,
+  ADD COLUMN IF NOT EXISTS package_weight_g NUMERIC(14, 4) NOT NULL DEFAULT 0,
+  ADD COLUMN IF NOT EXISTS conversion_factor NUMERIC(14, 4) NOT NULL DEFAULT 1,
+  ADD COLUMN IF NOT EXISTS weight_g NUMERIC(14, 4) NOT NULL DEFAULT 0,
+  ADD COLUMN IF NOT EXISTS reserved NUMERIC(14, 4) NOT NULL DEFAULT 0,
+  ADD COLUMN IF NOT EXISTS material_type TEXT,
+  ADD COLUMN IF NOT EXISTS dimensions TEXT,
+  ADD COLUMN IF NOT EXISTS image_url TEXT,
+  ADD COLUMN IF NOT EXISTS purchase_url TEXT,
+  ADD COLUMN IF NOT EXISTS notes TEXT,
+  ADD COLUMN IF NOT EXISTS movements JSONB NOT NULL DEFAULT '[]'::jsonb,
+  ADD COLUMN IF NOT EXISTS deleted_at TIMESTAMPTZ,
+  ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ NOT NULL DEFAULT now();
+
+ALTER TABLE public.products
+  ADD COLUMN IF NOT EXISTS image TEXT,
+  ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ NOT NULL DEFAULT now();
+
+ALTER TABLE public.quotes
+  ADD COLUMN IF NOT EXISTS quote_number TEXT,
+  ADD COLUMN IF NOT EXISTS date DATE,
+  ADD COLUMN IF NOT EXISTS valid_until DATE,
+  ADD COLUMN IF NOT EXISTS notes TEXT,
+  ADD COLUMN IF NOT EXISTS converted_order_id TEXT,
+  ADD COLUMN IF NOT EXISTS converted_order_number TEXT,
+  ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ NOT NULL DEFAULT now();
+
+ALTER TABLE public.orders
+  ADD COLUMN IF NOT EXISTS origin_quote_id TEXT,
+  ADD COLUMN IF NOT EXISTS origin_quote_code TEXT,
+  ADD COLUMN IF NOT EXISTS date DATE,
+  ADD COLUMN IF NOT EXISTS production_progress INTEGER NOT NULL DEFAULT 0,
+  ADD COLUMN IF NOT EXISTS cancelled_at TIMESTAMPTZ,
+  ADD COLUMN IF NOT EXISTS metadata JSONB NOT NULL DEFAULT '{}'::jsonb,
+  ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ NOT NULL DEFAULT now();
+
+ALTER TABLE public.financial_transactions
+  ADD COLUMN IF NOT EXISTS reconciled BOOLEAN NOT NULL DEFAULT false,
+  ADD COLUMN IF NOT EXISTS reconciled_to_id TEXT,
+  ADD COLUMN IF NOT EXISTS reconciled_to_type TEXT,
+  ADD COLUMN IF NOT EXISTS reconciled_to_number TEXT,
+  ADD COLUMN IF NOT EXISTS payable_id TEXT,
+  ADD COLUMN IF NOT EXISTS receivable_id TEXT,
+  ADD COLUMN IF NOT EXISTS charge_id TEXT,
+  ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ NOT NULL DEFAULT now();
+
+ALTER TABLE public.payment_charges
+  ADD COLUMN IF NOT EXISTS receivable_id TEXT,
+  ADD COLUMN IF NOT EXISTS pix_copy_paste TEXT,
+  ADD COLUMN IF NOT EXISTS installments INTEGER NOT NULL DEFAULT 1,
+  ADD COLUMN IF NOT EXISTS gateway_name TEXT,
+  ADD COLUMN IF NOT EXISTS paid_at TIMESTAMPTZ,
+  ADD COLUMN IF NOT EXISTS refunded_at TIMESTAMPTZ,
+  ADD COLUMN IF NOT EXISTS refund_reason TEXT,
+  ADD COLUMN IF NOT EXISTS webhook_received_at TIMESTAMPTZ,
+  ADD COLUMN IF NOT EXISTS metadata JSONB NOT NULL DEFAULT '{}'::jsonb,
+  ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ NOT NULL DEFAULT now();
+
+-- -----------------------------------------------------------------------------
+-- 2. Novas tabelas faltantes do ERP
+-- Nota: colunas de referência cruzada para clients/orders/quotes são TEXT
+-- indexadas para manter compatibilidade com bancos onde PKs legadas são UUID.
+-- -----------------------------------------------------------------------------
+
+-- 2.1 Tarefas de Produção (Chão de Fábrica / Kanban)
+CREATE TABLE IF NOT EXISTS public.production_tasks (
+  id TEXT PRIMARY KEY DEFAULT gen_random_uuid()::text,
+  tenant_id TEXT NOT NULL REFERENCES public.tenants(id) ON DELETE CASCADE,
+  order_id TEXT,
+  order_number TEXT,
+  product_id TEXT,
+  product_name TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'todo' CHECK (status IN ('todo', 'in_progress', 'producing', 'quality_check', 'done')),
+  responsible TEXT,
+  start_date TIMESTAMPTZ,
+  end_date TIMESTAMPTZ,
+  time_spent_minutes INTEGER NOT NULL DEFAULT 0,
+  total_estimated_minutes INTEGER NOT NULL DEFAULT 60,
+  is_cancelled BOOLEAN NOT NULL DEFAULT false,
+  is_deleted BOOLEAN NOT NULL DEFAULT false,
+  metadata JSONB NOT NULL DEFAULT '{}'::jsonb,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- 2.2 Contas a Pagar
+CREATE TABLE IF NOT EXISTS public.payables (
+  id TEXT PRIMARY KEY DEFAULT gen_random_uuid()::text,
+  tenant_id TEXT NOT NULL REFERENCES public.tenants(id) ON DELETE CASCADE,
+  description TEXT NOT NULL,
+  supplier_name TEXT NOT NULL,
+  category TEXT NOT NULL DEFAULT 'Compra de Materiais',
+  issue_date DATE NOT NULL DEFAULT CURRENT_DATE,
+  due_date DATE NOT NULL DEFAULT CURRENT_DATE,
+  amount NUMERIC(12, 2) NOT NULL DEFAULT 0 CHECK (amount >= 0),
+  paid_amount NUMERIC(12, 2) NOT NULL DEFAULT 0 CHECK (paid_amount >= 0),
+  installment_number INTEGER NOT NULL DEFAULT 1,
+  total_installments INTEGER NOT NULL DEFAULT 1,
+  status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'partially_paid', 'paid', 'overdue', 'cancelled')),
+  payment_date DATE,
+  payment_method TEXT,
+  barcode TEXT,
+  pix_key TEXT,
+  notes TEXT,
+  is_deleted BOOLEAN NOT NULL DEFAULT false,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- 2.3 Contas a Receber
+CREATE TABLE IF NOT EXISTS public.receivables (
+  id TEXT PRIMARY KEY DEFAULT gen_random_uuid()::text,
+  tenant_id TEXT NOT NULL REFERENCES public.tenants(id) ON DELETE CASCADE,
+  description TEXT NOT NULL,
+  client_name TEXT NOT NULL,
+  client_id TEXT,
+  order_id TEXT,
+  order_number TEXT,
+  category TEXT NOT NULL DEFAULT 'Venda de Produtos',
+  issue_date DATE NOT NULL DEFAULT CURRENT_DATE,
+  due_date DATE NOT NULL DEFAULT CURRENT_DATE,
+  amount NUMERIC(12, 2) NOT NULL DEFAULT 0 CHECK (amount >= 0),
+  received_amount NUMERIC(12, 2) NOT NULL DEFAULT 0 CHECK (received_amount >= 0),
+  installment_number INTEGER NOT NULL DEFAULT 1,
+  total_installments INTEGER NOT NULL DEFAULT 1,
+  status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'partially_received', 'received', 'overdue', 'cancelled')),
+  receipt_date DATE,
+  payment_method TEXT,
+  payment_link TEXT,
+  gateway_charge_id TEXT,
+  pix_copy_paste TEXT,
+  notes TEXT,
+  is_deleted BOOLEAN NOT NULL DEFAULT false,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- 2.4 Notificações do Sistema
+CREATE TABLE IF NOT EXISTS public.notifications (
+  id TEXT PRIMARY KEY DEFAULT gen_random_uuid()::text,
+  tenant_id TEXT NOT NULL REFERENCES public.tenants(id) ON DELETE CASCADE,
+  user_id UUID,
+  title TEXT NOT NULL,
+  message TEXT NOT NULL,
+  type TEXT NOT NULL DEFAULT 'info' CHECK (type IN ('info', 'success', 'warning', 'error')),
+  is_read BOOLEAN NOT NULL DEFAULT false,
+  link TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- 2.5 Configurações e Gateway por Tenant
+CREATE TABLE IF NOT EXISTS public.tenant_settings (
+  tenant_id TEXT PRIMARY KEY REFERENCES public.tenants(id) ON DELETE CASCADE,
+  settings JSONB NOT NULL DEFAULT '{}'::jsonb,
+  payment_config JSONB NOT NULL DEFAULT '{"enabled":false,"gateway":"pix_bacen","pixKey":"","autoReconcile":true,"sandbox":false}'::jsonb,
+  notification_prefs JSONB NOT NULL DEFAULT '{}'::jsonb,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- 2.6 Agenda e Atividades
+CREATE TABLE IF NOT EXISTS public.agenda_activities (
+  id TEXT PRIMARY KEY DEFAULT gen_random_uuid()::text,
+  tenant_id TEXT NOT NULL REFERENCES public.tenants(id) ON DELETE CASCADE,
+  title TEXT NOT NULL,
+  description TEXT,
+  activity_date DATE NOT NULL DEFAULT CURRENT_DATE,
+  activity_time TEXT,
+  status TEXT NOT NULL DEFAULT 'pending',
+  type TEXT NOT NULL DEFAULT 'general',
+  related_id TEXT,
+  is_deleted BOOLEAN NOT NULL DEFAULT false,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- 2.7 Tokens de Recuperação de Senha (somente service_role, hash SHA-256)
+CREATE TABLE IF NOT EXISTS public.password_reset_tokens (
+  id TEXT PRIMARY KEY DEFAULT gen_random_uuid()::text,
+  email TEXT NOT NULL,
+  user_id TEXT,
+  token_hash TEXT NOT NULL UNIQUE,
+  expires_at TIMESTAMPTZ NOT NULL,
+  used BOOLEAN NOT NULL DEFAULT false,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- -----------------------------------------------------------------------------
+-- 3. Índices de performance (FK tenant_id + filtros frequentes + ordenação)
+-- -----------------------------------------------------------------------------
+CREATE INDEX IF NOT EXISTS idx_production_tasks_tenant_status ON public.production_tasks(tenant_id, status) WHERE is_deleted = false;
+CREATE INDEX IF NOT EXISTS idx_production_tasks_tenant_order ON public.production_tasks(tenant_id, order_id);
+
+CREATE INDEX IF NOT EXISTS idx_payables_tenant_status_due ON public.payables(tenant_id, status, due_date) WHERE is_deleted = false;
+CREATE INDEX IF NOT EXISTS idx_receivables_tenant_status_due ON public.receivables(tenant_id, status, due_date) WHERE is_deleted = false;
+CREATE INDEX IF NOT EXISTS idx_receivables_tenant_order ON public.receivables(tenant_id, order_id);
+
+CREATE INDEX IF NOT EXISTS idx_notifications_tenant_created ON public.notifications(tenant_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_notifications_tenant_unread ON public.notifications(tenant_id, is_read) WHERE is_read = false;
+
+CREATE INDEX IF NOT EXISTS idx_agenda_tenant_date ON public.agenda_activities(tenant_id, activity_date) WHERE is_deleted = false;
+
+CREATE INDEX IF NOT EXISTS idx_password_reset_email ON public.password_reset_tokens(lower(email));
+CREATE INDEX IF NOT EXISTS idx_password_reset_expires ON public.password_reset_tokens(expires_at) WHERE used = false;
+
+CREATE INDEX IF NOT EXISTS idx_clients_tenant_active ON public.clients(tenant_id) WHERE is_deleted = false;
+CREATE INDEX IF NOT EXISTS idx_inventory_tenant_active ON public.inventory_items(tenant_id) WHERE is_deleted = false;
+CREATE INDEX IF NOT EXISTS idx_products_tenant_active ON public.products(tenant_id) WHERE is_deleted = false;
+CREATE INDEX IF NOT EXISTS idx_quotes_tenant_active ON public.quotes(tenant_id) WHERE is_deleted = false;
+CREATE INDEX IF NOT EXISTS idx_orders_tenant_active ON public.orders(tenant_id, created_at DESC) WHERE is_deleted = false;
+CREATE INDEX IF NOT EXISTS idx_financial_tenant_active ON public.financial_transactions(tenant_id, occurred_on DESC) WHERE is_deleted = false;
+CREATE INDEX IF NOT EXISTS idx_payment_charges_tenant_receivable ON public.payment_charges(tenant_id, receivable_id);
+CREATE INDEX IF NOT EXISTS idx_audit_logs_tenant_created ON public.audit_logs(tenant_id, created_at DESC);
+
+-- -----------------------------------------------------------------------------
+-- 4. Row Level Security (RLS) otimizada com (SELECT public.current_user_tenant_id())
+-- Avalia o contexto uma única vez por statement (5–10x mais rápido em tabelas grandes).
+-- -----------------------------------------------------------------------------
+ALTER TABLE public.production_tasks ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.payables ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.receivables ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.notifications ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.tenant_settings ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.agenda_activities ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.password_reset_tokens ENABLE ROW LEVEL SECURITY;
+
+-- Novas tabelas multi-tenant
+DROP POLICY IF EXISTS "production_tasks_tenant_isolation" ON public.production_tasks;
+CREATE POLICY "production_tasks_tenant_isolation" ON public.production_tasks
+  FOR ALL TO authenticated
+  USING (tenant_id = (SELECT public.current_user_tenant_id()))
+  WITH CHECK (tenant_id = (SELECT public.current_user_tenant_id()));
+
+DROP POLICY IF EXISTS "payables_tenant_isolation" ON public.payables;
+CREATE POLICY "payables_tenant_isolation" ON public.payables
+  FOR ALL TO authenticated
+  USING (tenant_id = (SELECT public.current_user_tenant_id()))
+  WITH CHECK (tenant_id = (SELECT public.current_user_tenant_id()));
+
+DROP POLICY IF EXISTS "receivables_tenant_isolation" ON public.receivables;
+CREATE POLICY "receivables_tenant_isolation" ON public.receivables
+  FOR ALL TO authenticated
+  USING (tenant_id = (SELECT public.current_user_tenant_id()))
+  WITH CHECK (tenant_id = (SELECT public.current_user_tenant_id()));
+
+DROP POLICY IF EXISTS "notifications_tenant_isolation" ON public.notifications;
+CREATE POLICY "notifications_tenant_isolation" ON public.notifications
+  FOR ALL TO authenticated
+  USING (tenant_id = (SELECT public.current_user_tenant_id()))
+  WITH CHECK (tenant_id = (SELECT public.current_user_tenant_id()));
+
+DROP POLICY IF EXISTS "tenant_settings_select_tenant" ON public.tenant_settings;
+CREATE POLICY "tenant_settings_select_tenant" ON public.tenant_settings
+  FOR SELECT TO authenticated
+  USING (tenant_id = (SELECT public.current_user_tenant_id()));
+
+DROP POLICY IF EXISTS "tenant_settings_write_admin" ON public.tenant_settings;
+CREATE POLICY "tenant_settings_write_admin" ON public.tenant_settings
+  FOR ALL TO authenticated
+  USING (
+    tenant_id = (SELECT public.current_user_tenant_id())
+    AND (SELECT public.is_current_user_admin())
+  )
+  WITH CHECK (
+    tenant_id = (SELECT public.current_user_tenant_id())
+    AND (SELECT public.is_current_user_admin())
+  );
+
+DROP POLICY IF EXISTS "agenda_activities_tenant_isolation" ON public.agenda_activities;
+CREATE POLICY "agenda_activities_tenant_isolation" ON public.agenda_activities
+  FOR ALL TO authenticated
+  USING (tenant_id = (SELECT public.current_user_tenant_id()))
+  WITH CHECK (tenant_id = (SELECT public.current_user_tenant_id()));
+
+DROP POLICY IF EXISTS "password_reset_tokens_service_only" ON public.password_reset_tokens;
+CREATE POLICY "password_reset_tokens_service_only" ON public.password_reset_tokens
+  FOR ALL
+  USING ((SELECT auth.role()) = 'service_role')
+  WITH CHECK ((SELECT auth.role()) = 'service_role');
+
+-- Otimização das políticas existentes em tabelas operacionais (initplan cache)
+DROP POLICY IF EXISTS "ateliers_tenant_isolation" ON public.ateliers;
+CREATE POLICY "ateliers_tenant_isolation" ON public.ateliers
+  FOR ALL TO authenticated
+  USING (tenant_id = (SELECT public.current_user_tenant_id()))
+  WITH CHECK (tenant_id = (SELECT public.current_user_tenant_id()));
+
+DROP POLICY IF EXISTS "clients_tenant_isolation" ON public.clients;
+CREATE POLICY "clients_tenant_isolation" ON public.clients
+  FOR ALL TO authenticated
+  USING (tenant_id = (SELECT public.current_user_tenant_id()))
+  WITH CHECK (tenant_id = (SELECT public.current_user_tenant_id()));
+
+DROP POLICY IF EXISTS "inventory_tenant_isolation" ON public.inventory_items;
+CREATE POLICY "inventory_tenant_isolation" ON public.inventory_items
+  FOR ALL TO authenticated
+  USING (tenant_id = (SELECT public.current_user_tenant_id()))
+  WITH CHECK (tenant_id = (SELECT public.current_user_tenant_id()));
+
+DROP POLICY IF EXISTS "products_tenant_isolation" ON public.products;
+CREATE POLICY "products_tenant_isolation" ON public.products
+  FOR ALL TO authenticated
+  USING (tenant_id = (SELECT public.current_user_tenant_id()))
+  WITH CHECK (tenant_id = (SELECT public.current_user_tenant_id()));
+
+DROP POLICY IF EXISTS "quotes_tenant_isolation" ON public.quotes;
+CREATE POLICY "quotes_tenant_isolation" ON public.quotes
+  FOR ALL TO authenticated
+  USING (tenant_id = (SELECT public.current_user_tenant_id()))
+  WITH CHECK (tenant_id = (SELECT public.current_user_tenant_id()));
+
+DROP POLICY IF EXISTS "orders_tenant_isolation" ON public.orders;
+CREATE POLICY "orders_tenant_isolation" ON public.orders
+  FOR ALL TO authenticated
+  USING (tenant_id = (SELECT public.current_user_tenant_id()))
+  WITH CHECK (tenant_id = (SELECT public.current_user_tenant_id()));
+
+DROP POLICY IF EXISTS "financial_tenant_isolation" ON public.financial_transactions;
+CREATE POLICY "financial_tenant_isolation" ON public.financial_transactions
+  FOR ALL TO authenticated
+  USING (tenant_id = (SELECT public.current_user_tenant_id()))
+  WITH CHECK (tenant_id = (SELECT public.current_user_tenant_id()));
+
+DROP POLICY IF EXISTS "payment_charges_tenant_isolation" ON public.payment_charges;
+CREATE POLICY "payment_charges_tenant_isolation" ON public.payment_charges
+  FOR ALL TO authenticated
+  USING (tenant_id = (SELECT public.current_user_tenant_id()))
+  WITH CHECK (tenant_id = (SELECT public.current_user_tenant_id()));
+
+DROP POLICY IF EXISTS "audit_logs_select_tenant" ON public.audit_logs;
+CREATE POLICY "audit_logs_select_tenant" ON public.audit_logs
+  FOR SELECT TO authenticated
+  USING (tenant_id = (SELECT public.current_user_tenant_id()));
+
+DROP POLICY IF EXISTS "audit_logs_insert_tenant" ON public.audit_logs;
+CREATE POLICY "audit_logs_insert_tenant" ON public.audit_logs
+  FOR INSERT TO authenticated
+  WITH CHECK (tenant_id = (SELECT public.current_user_tenant_id()));
+
+-- Trigger genérico de updated_at para manter rastreabilidade
+CREATE OR REPLACE FUNCTION public.touch_updated_at()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+BEGIN
+  NEW.updated_at := now();
+  RETURN NEW;
+END;
+$$;
+
+REVOKE EXECUTE ON FUNCTION public.touch_updated_at() FROM PUBLIC, anon, authenticated;
+
+DO $$
+DECLARE
+  tbl TEXT;
+BEGIN
+  FOREACH tbl IN ARRAY ARRAY[
+    'ateliers','clients','inventory_items','products','quotes','orders',
+    'financial_transactions','payment_charges','production_tasks',
+    'payables','receivables','tenant_settings','agenda_activities'
+  ] LOOP
+    IF to_regclass('public.' || tbl) IS NOT NULL THEN
+      EXECUTE format('DROP TRIGGER IF EXISTS trg_%I_updated_at ON public.%I', tbl, tbl);
+      EXECUTE format(
+        'CREATE TRIGGER trg_%I_updated_at BEFORE UPDATE ON public.%I FOR EACH ROW EXECUTE FUNCTION public.touch_updated_at()',
+        tbl, tbl
+      );
+    END IF;
+  END LOOP;
+END $$;

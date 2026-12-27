@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useAuthContext } from '../context/AuthContext';
 import { safeStorage } from '../utils/storage';
 import { BillingService } from '../domain/billing/BillingService';
+import type { BillingInvoice, UserSubscription } from '../domain/types/auth';
 import type {
   CanonicalSubscriptionStatus,
   TrialCommunicationStage,
@@ -14,6 +15,8 @@ export interface UseSubscriptionOptions {
 }
 
 interface ServerBillingSnapshot {
+  subscription?: Partial<UserSubscription> | null;
+  invoices?: BillingInvoice[];
   canonicalStatus: CanonicalSubscriptionStatus;
   statusLabel: string;
   writeAllowed: boolean;
@@ -36,6 +39,7 @@ export const useSubscription = (
 ) => {
   const {
     user,
+    session,
     subscription,
     currentPlan,
     availablePlans,
@@ -57,16 +61,31 @@ export const useSubscription = (
   const [serverSnapshot, setServerSnapshot] = useState<ServerBillingSnapshot | null>(null);
 
   const fetchServerSnapshot = useCallback(async () => {
-    const jwt = safeStorage.getItem('as_jwt');
+    const jwt =
+      session?.accessToken ||
+      safeStorage.getItem('as_jwt') ||
+      safeStorage.getItem('as_access_token');
     if (!jwt) return;
+    const tenantId =
+      user?.activeTenantId ||
+      user?.tenantId ||
+      subscription?.organizationId ||
+      safeStorage.getItem('as_active_tenant_id') ||
+      '';
     try {
+      const headers: Record<string, string> = {
+        Authorization: `Bearer ${jwt}`,
+      };
+      if (tenantId) headers['x-tenant-id'] = tenantId;
       const res = await fetch('/api/billing/subscription', {
-        headers: { Authorization: `Bearer ${jwt}` },
+        headers,
         cache: 'no-store',
       });
       if (!res.ok) return;
       const data = await res.json();
       setServerSnapshot({
+        subscription: data.subscription || null,
+        invoices: Array.isArray(data.invoices) ? data.invoices : undefined,
         canonicalStatus: data.canonicalStatus,
         statusLabel: data.statusLabel,
         writeAllowed: Boolean(data.writeAllowed),
@@ -85,7 +104,7 @@ export const useSubscription = (
     } catch {
       // Fall back gracefully to persisted local repository state when API is offline
     }
-  }, []);
+  }, [session?.accessToken, user?.activeTenantId, user?.tenantId, subscription?.organizationId]);
 
   useEffect(() => {
     if (!user) {
@@ -93,7 +112,7 @@ export const useSubscription = (
       return;
     }
     fetchServerSnapshot();
-  }, [user?.id, fetchServerSnapshot]);
+  }, [user?.id, session?.accessToken, fetchServerSnapshot]);
 
   const options: UseSubscriptionOptions = useMemo(() => {
     if (typeof onNavigateOrOptions === 'function') {
@@ -185,23 +204,38 @@ export const useSubscription = (
 
   const canManageSubscription =
     serverSnapshot?.canManageSubscription ??
-    (user?.role === 'admin' ||
-      (user?.roleLabel || '').toLowerCase().includes('admin'));
+    Boolean(user?.isOwner === true);
 
   const trialStartedAt = serverSnapshot?.trialStartedAt ?? subscription?.trialStartedAt ?? null;
   const trialEndsAt = serverSnapshot?.trialEndsAt ?? subscription?.trialEndsAt ?? null;
   const reactivatedAt = serverSnapshot?.reactivatedAt ?? subscription?.reactivatedAt ?? null;
 
+  const effectiveSubscription = useMemo(() => {
+    if (!serverSnapshot?.subscription) return subscription;
+    if (!subscription) return serverSnapshot.subscription as UserSubscription;
+    return {
+      ...subscription,
+      ...serverSnapshot.subscription,
+    } as UserSubscription;
+  }, [subscription, serverSnapshot?.subscription]);
+
+  const effectiveInvoices = useMemo(() => {
+    if (serverSnapshot?.invoices && serverSnapshot.invoices.length > 0) {
+      return serverSnapshot.invoices;
+    }
+    return invoices;
+  }, [serverSnapshot?.invoices, invoices]);
+
   const hasDefaultPaymentMethod = (paymentMethods || []).some((pm) => Boolean(pm && pm.isDefault));
   const isAutoRenewActive = Boolean(
-    subscription &&
-      !subscription.cancelAtPeriodEnd &&
+    effectiveSubscription &&
+      !effectiveSubscription.cancelAtPeriodEnd &&
       canonicalStatus === 'ACTIVE' &&
       hasDefaultPaymentMethod
   );
 
   return {
-    subscription,
+    subscription: effectiveSubscription,
     canonicalStatus,
     statusLabel,
     status,
@@ -221,7 +255,7 @@ export const useSubscription = (
     expiryDate,
     currentPlan,
     availablePlans,
-    invoices,
+    invoices: effectiveInvoices,
     paymentMethods,
     trialDaysRemaining,
     canManageSubscription,

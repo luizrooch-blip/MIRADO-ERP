@@ -1,4 +1,4 @@
-import { authenticateRequest, checkRole } from '../../../../lib/server/erp-backend';
+import { authenticateRequestAsync, checkRole, checkSubscriptionAccessAsync } from '../../../../lib/server/erp-backend';
 import { sendTransactionalEmail } from '../../../../lib/email/resend';
 import {
   welcomeEmailTemplate,
@@ -8,10 +8,12 @@ import {
 } from '../../../../lib/email/templates';
 
 export async function POST(request: Request) {
-  const { user, errorResponse } = authenticateRequest(request);
+  const { user, tenantId, db, errorResponse } = await authenticateRequestAsync(request);
   if (errorResponse) return errorResponse;
   const roleError = checkRole(user, ['VENDEDOR', 'ADMIN']);
   if (roleError) return roleError;
+  const subError = await checkSubscriptionAccessAsync(db, tenantId);
+  if (subError) return subError;
 
   try {
     const body = await request.json();

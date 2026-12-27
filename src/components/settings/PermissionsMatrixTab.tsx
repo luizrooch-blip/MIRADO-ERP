@@ -14,6 +14,7 @@ import {
 } from '../../domain/types/rbac';
 import { safeStorage } from '../../utils/storage';
 import { useDb } from '../../context/DbContext';
+import { useAuth } from '../../hooks/useAuth';
 import { Badge, Button, Card, EmptyState } from '../ui';
 import { toast } from '../Toast';
 
@@ -30,19 +31,30 @@ interface TeamMemberRow {
 
 export const PermissionsMatrixTab: React.FC = () => {
   const { currentTenant, users } = useDb();
+  const { user: authUser, session: authSession } = useAuth();
   const [members, setMembers] = useState<TeamMemberRow[]>([]);
   const [selectedId, setSelectedId] = useState<string>('');
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
 
+  const activeTenantId =
+    authUser?.activeTenantId ||
+    authUser?.tenantId ||
+    currentTenant?.id ||
+    safeStorage.getItem('as_active_tenant_id') ||
+    '';
+
   const getHeaders = useCallback(() => {
-    const token = safeStorage.getItem('as_jwt') || safeStorage.getItem('as_access_token');
+    const token =
+      authSession?.accessToken ||
+      safeStorage.getItem('as_jwt') ||
+      safeStorage.getItem('as_access_token');
     return {
       'Content-Type': 'application/json',
-      'x-tenant-id': currentTenant?.id || 'tenant_atelie_sagrado',
+      ...(activeTenantId ? { 'x-tenant-id': activeTenantId } : {}),
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
     };
-  }, [currentTenant?.id]);
+  }, [authSession?.accessToken, activeTenantId]);
 
   const loadMembers = useCallback(async () => {
     setLoading(true);

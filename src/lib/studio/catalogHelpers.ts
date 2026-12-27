@@ -581,6 +581,7 @@ export function buildStudioCatalogMaterial(
     imageUrl: item.imageUrl || '',
     cutoutDataUrl: config?.cutoutDataUrl,
     useOriginalPhoto: config?.useOriginalPhoto,
+    useSolidColor: config?.useSolidColor,
     unit: item.unit || 'unidade',
     stockUnit: item.stockUnit || item.unit || 'unidade',
     consumptionUnit: item.consumptionUnit || item.unit || 'unidade',

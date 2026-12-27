@@ -2,7 +2,8 @@
 
 import React, { useEffect, useState, useCallback } from 'react';
 import { useDb } from '../../context/DbContext';
-import { Users, MailPlus, Trash2, Copy, Clock, CheckCircle2, RefreshCw } from 'lucide-react';
+import { useAuth } from '../../hooks/useAuth';
+import { Users, MailPlus, Trash2, Copy, Clock, CheckCircle2, RefreshCw, Building2 } from 'lucide-react';
 import { Button, Badge, Card, EmptyState } from '../ui';
 import { toast } from '../Toast';
 import { formatDateBR } from '../../utils/date';
@@ -19,6 +20,16 @@ interface InvitationRecord {
   created_at: string;
 }
 
+interface TeamMemberRecord {
+  id: string;
+  name: string;
+  email: string;
+  role: string;
+  roleLabel?: string;
+  isOwner?: boolean;
+  isActive?: boolean;
+}
+
 const ROLE_LABELS: Record<string, string> = {
   admin: 'Administrador',
   manager: 'Gestor de Ateliê',
@@ -32,28 +43,47 @@ const inputClass =
   'w-full px-3.5 py-2.5 rounded-xl border border-[var(--input-border)] bg-[var(--input-bg)] text-[var(--fg)] placeholder:text-[var(--fg-subtle)] text-xs font-medium focus:outline-none focus:border-[var(--primary)] focus:ring-2 focus:ring-[var(--focus-ring)]';
 
 export const TeamInvitationsTab: React.FC = () => {
-  const { users, currentTenant, ateliers, settings } = useDb();
+  const { users, currentTenant, settings } = useDb();
+  const { user: authUser, session: authSession } = useAuth();
   const [invitations, setInvitations] = useState<InvitationRecord[]>([]);
+  const [serverMembers, setServerMembers] = useState<TeamMemberRecord[] | null>(null);
   const [source, setSource] = useState<string>('loading');
   const [loading, setLoading] = useState(false);
 
   const [inviteEmail, setInviteEmail] = useState('');
   const [inviteRole, setInviteRole] = useState('artisan');
-  const [inviteAtelierId, setInviteAtelierId] = useState('');
   const [sending, setSending] = useState(false);
   const [lastInviteLink, setLastInviteLink] = useState<string | null>(null);
+  const [lastInviteNotice, setLastInviteNotice] = useState<{ ok: boolean; text: string } | null>(null);
+
+  const activeTenantId =
+    authUser?.activeTenantId ||
+    authUser?.tenantId ||
+    currentTenant?.id ||
+    safeStorage.getItem('as_active_tenant_id') ||
+    'tenant_atelie_sagrado';
+
+  const registeredCompanyName =
+    settings?.nomeFantasia ||
+    settings?.companyName ||
+    currentTenant?.nomeFantasia ||
+    currentTenant?.name ||
+    'Meu Ateliê';
 
   const getAuthHeaders = useCallback((): Record<string, string> => {
-    const token = safeStorage.getItem('as_jwt') || safeStorage.getItem('as_access_token');
+    const token =
+      authSession?.accessToken ||
+      safeStorage.getItem('as_jwt') ||
+      safeStorage.getItem('as_access_token');
     return {
       'Content-Type': 'application/json',
-      'x-tenant-id': currentTenant?.id || 'tenant_atelie_sagrado',
+      'x-tenant-id': activeTenantId,
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
     };
-  }, [currentTenant?.id]);
+  }, [authSession?.accessToken, activeTenantId]);
 
   const loadInvitations = useCallback(async () => {
-    if (!currentTenant?.id) return;
+    if (!activeTenantId) return;
     setLoading(true);
     try {
       const res = await fetch('/api/invitations', {
@@ -63,6 +93,9 @@ export const TeamInvitationsTab: React.FC = () => {
       const data = await res.json();
       if (res.ok) {
         setInvitations(data.invitations || []);
+        if (Array.isArray(data.members)) {
+          setServerMembers(data.members);
+        }
         setSource(data.source || 'supabase');
       } else {
         setSource('error');
@@ -72,7 +105,7 @@ export const TeamInvitationsTab: React.FC = () => {
     } finally {
       setLoading(false);
     }
-  }, [currentTenant?.id, getAuthHeaders]);
+  }, [activeTenantId, getAuthHeaders]);
 
   useEffect(() => {
     loadInvitations();
@@ -80,28 +113,51 @@ export const TeamInvitationsTab: React.FC = () => {
 
   const handleSendInvite = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!inviteEmail.trim() || !currentTenant?.id) return;
+    if (!inviteEmail.trim() || !activeTenantId) return;
     setSending(true);
     setLastInviteLink(null);
+    setLastInviteNotice(null);
     try {
       const res = await fetch('/api/invitations', {
         method: 'POST',
         headers: getAuthHeaders(),
         body: JSON.stringify({
-          atelierId: inviteAtelierId || null,
           email: inviteEmail.trim(),
           role: inviteRole,
-          companyName: settings?.nomeFantasia || currentTenant.name || 'MIRADO',
+          companyName: registeredCompanyName,
         }),
       });
       const data = await res.json();
       if (!res.ok) {
-        toast.error('Convite não enviado', data.error || 'Verifique a configuração do Supabase.');
+        toast.error('Convite não enviado', data.error || data.message || 'Verifique a configuração do Supabase.');
         return;
       }
       setInviteEmail('');
       setLastInviteLink(data.inviteLink || null);
-      toast.success('Convite enviado', 'Um link seguro válido por 7 dias foi gerado.');
+
+      if (data.emailDelivered) {
+        const via =
+          data.emailProvider === 'supabase'
+            ? 'via Supabase Auth'
+            : data.emailProvider === 'resend'
+              ? 'por e-mail (Resend)'
+              : '';
+        setLastInviteNotice({
+          ok: true,
+          text: `E-mail de convite enviado ${via}. O link também pode ser copiado abaixo.`,
+        });
+        toast.success('Convite enviado', `E-mail disparado ${via} com link válido por 7 dias.`);
+      } else {
+        const reason = data.emailError
+          ? `Falha no envio do e-mail: ${data.emailError}.`
+          : 'Serviço de e-mail não configurado no servidor.';
+        setLastInviteNotice({
+          ok: false,
+          text: `${reason} Compartilhe manualmente o link seguro abaixo.`,
+        });
+        toast.error('Convite criado sem entrega de e-mail', reason);
+      }
+
       loadInvitations();
     } catch {
       toast.error('Erro de conexão', 'Não foi possível enviar o convite agora.');
@@ -127,31 +183,44 @@ export const TeamInvitationsTab: React.FC = () => {
     }
   };
 
+  const displayMembers: TeamMemberRecord[] =
+    serverMembers && serverMembers.length > 0
+      ? serverMembers
+      : users.map((u) => ({
+          id: u.id,
+          name: u.name,
+          email: u.email,
+          role: String(u.role || 'viewer').toLowerCase(),
+          roleLabel: u.role,
+          isActive: u.isActive !== false,
+        }));
+
   return (
     <div className="space-y-6">
       <div>
         <h3 className="text-base font-bold text-[var(--fg)]">Equipe &amp; Convites</h3>
         <p className="text-xs text-[var(--fg-muted)] mt-0.5">
-          Visualize os colaboradores ativos e envie convites seguros por e-mail com perfil de acesso definido.
+          Gerencie os colaboradores de <strong>{registeredCompanyName}</strong> e envie convites seguros por e-mail.
         </p>
       </div>
 
       {/* Enviar Novo Convite */}
       <Card padding="md" className="space-y-4">
-        <div className="flex items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <MailPlus size={16} className="text-[var(--primary)]" />
             <h4 className="text-xs font-bold uppercase tracking-wider text-[var(--fg)]">
               Convidar Colaborador
             </h4>
           </div>
-          {source === 'unconfigured' && (
-            <Badge variant="warning">Supabase não configurado</Badge>
-          )}
+          <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[var(--surface-subtle)] border border-[var(--border)] text-[11px] font-semibold text-[var(--fg-secondary)]">
+            <Building2 size={12} className="text-[var(--primary)]" />
+            <span>{registeredCompanyName}</span>
+          </div>
         </div>
 
         <form onSubmit={handleSendInvite} className="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
-          <div className="sm:col-span-5">
+          <div className="sm:col-span-6">
             <input
               type="email"
               value={inviteEmail}
@@ -161,7 +230,7 @@ export const TeamInvitationsTab: React.FC = () => {
               required
             />
           </div>
-          <div className="sm:col-span-3">
+          <div className="sm:col-span-4">
             <select
               value={inviteRole}
               onChange={(e) => setInviteRole(e.target.value)}
@@ -170,20 +239,6 @@ export const TeamInvitationsTab: React.FC = () => {
               {Object.entries(ROLE_LABELS).map(([k, label]) => (
                 <option key={k} value={k}>
                   {label}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div className="sm:col-span-2">
-            <select
-              value={inviteAtelierId}
-              onChange={(e) => setInviteAtelierId(e.target.value)}
-              className={inputClass}
-            >
-              <option value="">Todos</option>
-              {ateliers.map((a) => (
-                <option key={a.id} value={a.id}>
-                  {a.name}
                 </option>
               ))}
             </select>
@@ -200,6 +255,18 @@ export const TeamInvitationsTab: React.FC = () => {
             </Button>
           </div>
         </form>
+
+        {lastInviteNotice && (
+          <p
+            className={`text-xs font-medium px-3 py-2 rounded-xl border ${
+              lastInviteNotice.ok
+                ? 'bg-emerald-500/10 border-emerald-500/25 text-emerald-700 dark:text-emerald-300'
+                : 'bg-amber-500/10 border-amber-500/30 text-amber-800 dark:text-amber-300'
+            }`}
+          >
+            {lastInviteNotice.text}
+          </p>
+        )}
 
         {lastInviteLink && (
           <div className="p-3 rounded-xl bg-[var(--primary-soft)] border border-[var(--primary-soft-border)] flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
@@ -237,9 +304,9 @@ export const TeamInvitationsTab: React.FC = () => {
 
         {invitations.length === 0 ? (
           <p className="text-xs text-[var(--fg-muted)] py-4 text-center">
-            {source === 'unconfigured'
-              ? 'Configure SUPABASE_SERVICE_ROLE_KEY no servidor para persistir e disparar convites.'
-              : 'Nenhum convite registrado para esta empresa ainda.'}
+            {source === 'error'
+              ? 'Não foi possível carregar os convites agora. Verifique sua sessão.'
+              : `Nenhum convite registrado para ${registeredCompanyName} ainda.`}
           </p>
         ) : (
           <div className="divide-y divide-[var(--border-subtle)]">
@@ -286,25 +353,30 @@ export const TeamInvitationsTab: React.FC = () => {
         <div className="flex items-center gap-2">
           <Users size={16} className="text-[var(--primary)]" />
           <h4 className="text-xs font-bold uppercase tracking-wider text-[var(--fg)]">
-            Usuários da Organização ({users.length})
+            Colaboradores de {registeredCompanyName} ({displayMembers.length})
           </h4>
         </div>
 
-        {users.length === 0 ? (
+        {displayMembers.length === 0 ? (
           <EmptyState
             icon={<Users size={22} />}
-            title="Nenhum usuário listado"
-            description="Os membros da equipe aparecerão aqui assim que forem cadastrados."
+            title="Nenhum colaborador listado"
+            description="Os membros da equipe aparecerão aqui assim que aceitarem o convite."
           />
         ) : (
           <div className="divide-y divide-[var(--border-subtle)]">
-            {users.map((u) => (
+            {displayMembers.map((u) => (
               <div key={u.id} className="py-2.5 flex items-center justify-between gap-3 text-xs">
                 <div className="min-w-0">
                   <p className="font-semibold text-[var(--fg)] truncate">{u.name}</p>
                   <p className="text-[11px] text-[var(--fg-muted)] truncate">{u.email}</p>
                 </div>
-                <Badge variant="neutral">{u.role || 'Operador'}</Badge>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  {u.isActive === false && <Badge variant="warning">Suspenso</Badge>}
+                  <Badge variant="neutral">
+                    {u.roleLabel || ROLE_LABELS[u.role] || u.role || 'Operador'}
+                  </Badge>
+                </div>
               </div>
             ))}
           </div>

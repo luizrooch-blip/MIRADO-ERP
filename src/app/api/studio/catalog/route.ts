@@ -5,6 +5,14 @@ import {
   getTenantStudioConfig,
   matchesTenant,
 } from '../../../../lib/server/erp-backend';
+import {
+  computeInventoryAvailabilityAsync,
+  getSupabaseDb,
+  getTenantSettingsAsync,
+  getTenantStudioConfigAsync,
+  mapInventoryRow,
+  resolvePublicTenantIdAsync,
+} from '../../../../lib/server/erp-supabase';
 import { buildStudioCatalogMaterial } from '../../../../lib/studio/catalogHelpers';
 import type { StudioAtelierPublicInfo, StudioCatalogMaterial } from '../../../../types/studio';
 
@@ -15,22 +23,45 @@ export async function GET(request: Request) {
   const requestedTenant = searchParams.get('tenantId') || searchParams.get('atelier') || 'tenant_atelie_sagrado';
 
   const db = getDb();
-  const matchedTenant =
-    db.tenants.find((t) => t.id === requestedTenant || t.slug === requestedTenant) ||
-    db.tenants[0];
-  const tenantId = matchedTenant?.id || 'tenant_atelie_sagrado';
+  const supabase = getSupabaseDb();
+  let tenantId = requestedTenant;
+  let matchedTenant: any = null;
+  let studioConfig: any;
+  let settings: any;
+  let availableMap: Map<string, number>;
+  let activeInventory: any[];
 
-  const studioConfig = getTenantStudioConfig(db, tenantId);
-  const settings = getTenantSettings(db, tenantId);
-  const availableMap = computeTenantInventoryAvailability(db, tenantId);
-
-  const activeInventory = db.inventory.filter(
-    (item) => matchesTenant(item, tenantId) && item.status !== 'inactive'
-  );
+  if (supabase) {
+    const resolvedId = await resolvePublicTenantIdAsync(requestedTenant);
+    tenantId = resolvedId || requestedTenant;
+    const [tenantRes, cfg, sett, availRes] = await Promise.all([
+      supabase.from('tenants').select('*').eq('id', tenantId).maybeSingle(),
+      getTenantStudioConfigAsync(db, tenantId),
+      getTenantSettingsAsync(db, tenantId),
+      computeInventoryAvailabilityAsync(supabase, tenantId),
+    ]);
+    matchedTenant = tenantRes.data;
+    studioConfig = cfg;
+    settings = sett;
+    availableMap = availRes.availableMap;
+    activeInventory = availRes.inventoryRows
+      .filter((row: any) => row.status !== 'inactive')
+      .map(mapInventoryRow);
+  } else {
+    matchedTenant =
+      db.tenants.find((t) => t.id === requestedTenant || t.slug === requestedTenant) ||
+      db.tenants[0];
+    tenantId = matchedTenant?.id || 'tenant_atelie_sagrado';
+    studioConfig = getTenantStudioConfig(db, tenantId);
+    settings = getTenantSettings(db, tenantId);
+    availableMap = computeTenantInventoryAvailability(db, tenantId);
+    activeInventory = db.inventory.filter(
+      (item) => matchesTenant(item, tenantId) && item.status !== 'inactive'
+    );
+  }
 
   const publicRules = {
     ...studioConfig.rules,
-    // Public Studio never exposes internal prices, costs, margins or suppliers
     showPrices: false,
   };
 
@@ -40,7 +71,6 @@ export async function GET(request: Request) {
     if (cfg && cfg.enabled === false) return;
     const available = availableMap.get(item.id) ?? 0;
     const mat = buildStudioCatalogMaterial(item, cfg, available, publicRules, settings);
-    // Strip internal financial/cost metadata before returning publicly
     mat.estimatedUnitPrice = undefined;
     mat.priceAddon = undefined;
     materials.push(mat);
@@ -54,15 +84,20 @@ export async function GET(request: Request) {
   });
 
   const enabledTemplates = studioConfig.templates
-    .filter((t) => t.enabled !== false)
-    .sort((a, b) => (a.sortOrder ?? 999) - (b.sortOrder ?? 999));
+    .filter((t: any) => t.enabled !== false)
+    .sort((a: any, b: any) => (a.sortOrder ?? 999) - (b.sortOrder ?? 999));
 
   const atelier: StudioAtelierPublicInfo = {
     tenantId,
-    companyName: matchedTenant?.nomeFantasia || matchedTenant?.name || settings.companyName || 'MIRADO',
+    companyName:
+      matchedTenant?.nome_fantasia ||
+      matchedTenant?.nomeFantasia ||
+      matchedTenant?.name ||
+      settings.companyName ||
+      'MIRADO',
     logo: settings.logo || '📿',
     slogan: settings.slogan || 'Personalização Artesanal 2D',
-    primaryColor: settings.primaryColor || matchedTenant?.primaryColor || '#2D5BE3',
+    primaryColor: settings.primaryColor || matchedTenant?.primary_color || matchedTenant?.primaryColor || '#2D5BE3',
     phone: settings.phone || matchedTenant?.phone || '',
     whatsapp: settings.whatsapp || settings.phone || matchedTenant?.phone || '',
     email: settings.email || matchedTenant?.email || '',

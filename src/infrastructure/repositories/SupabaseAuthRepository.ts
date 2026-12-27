@@ -8,12 +8,44 @@ import {
   UserRole,
 } from '../../domain/types/auth';
 import { createSupabaseBrowserClient } from '../../lib/supabase/client';
+import { safeStorage } from '../../utils/storage';
 import type { User, Session } from '@supabase/supabase-js';
 
-function mapSupabaseUser(supaUser: User): UserAccount {
+function normalizeUserRole(rawRole?: string | null): UserRole {
+  const lower = String(rawRole || 'admin').toLowerCase();
+  if (lower === 'admin' || lower === 'administrador' || lower === 'super_admin') return 'admin';
+  if (lower === 'moderator' || lower === 'manager' || lower === 'gerente') return 'moderator';
+  return 'authenticated';
+}
+
+function mapSupabaseUser(
+  supaUser: User,
+  profile?: {
+    tenant_id?: string | null;
+    role?: string | null;
+    role_label?: string | null;
+    is_owner?: boolean | null;
+    is_active?: boolean | null;
+    name?: string | null;
+    phone?: string | null;
+    photo_url?: string | null;
+    atelier_id?: string | null;
+    rbac_preset?: string | null;
+    rbac_matrix?: Record<string, Record<string, boolean>> | null;
+  } | null
+): UserAccount {
   const meta = (supaUser.user_metadata || {}) as Record<string, any>;
-  const tenantId = meta.tenant_id || 'tenant_atelie_sagrado';
-  const role = (meta.role as UserRole) || 'admin';
+  const tenantId = profile?.tenant_id || meta.tenant_id || '';
+  const isOwner = Boolean(profile?.is_owner === true);
+  // Fail-closed: if profile is missing, never grant admin blindly from mutable user_metadata
+  const role = normalizeUserRole(profile?.role || (isOwner ? 'admin' : 'viewer'));
+  const roleLabel =
+    profile?.role_label ||
+    (isOwner ? 'Administrador' : role === 'admin' ? 'Administrador' : 'Colaborador');
+  const hasMatrix =
+    profile?.rbac_matrix &&
+    typeof profile.rbac_matrix === 'object' &&
+    Object.keys(profile.rbac_matrix).length > 0;
 
   return {
     id: supaUser.id,
@@ -21,11 +53,15 @@ function mapSupabaseUser(supaUser: User): UserAccount {
     activeTenantId: tenantId,
     email: supaUser.email || '',
     username: meta.username || (supaUser.email ? supaUser.email.split('@')[0] : 'usuario'),
-    name: meta.name || meta.full_name || 'Usuário do Ateliê',
+    name: profile?.name || meta.name || meta.full_name || 'Usuário do Ateliê',
     role,
-    roleLabel: meta.role_label || 'Administrador',
-    phone: meta.phone || supaUser.phone,
-    photoUrl: meta.avatar_url || meta.photo_url,
+    roleLabel,
+    isOwner,
+    isAdmin: isOwner || role === 'admin',
+    rbacPreset: profile?.rbac_preset || (isOwner ? 'admin' : undefined),
+    rbacMatrix: hasMatrix ? (profile!.rbac_matrix as Record<string, Record<string, boolean>>) : undefined,
+    phone: profile?.phone || meta.phone || supaUser.phone,
+    photoUrl: profile?.photo_url || meta.avatar_url || meta.photo_url,
     companyName: meta.company_name || 'MIRADO',
     emailVerified: Boolean(supaUser.email_confirmed_at),
     twoFactorEnabled: false,
@@ -54,6 +90,77 @@ function mapSupabaseSession(supaSession: Session): AuthSession {
   };
 }
 
+export function syncSupabaseSessionToStorage(
+  user: UserAccount,
+  supaSession: Session,
+  dispatchEvent = true
+): void {
+  const tenantId = user.activeTenantId || user.tenantId || '';
+  const isOwner = Boolean(user.isOwner === true);
+  const isAdmin =
+    isOwner ||
+    user.role === 'admin' ||
+    (user.roleLabel || '').toLowerCase().includes('admin');
+  const m = user.rbacMatrix;
+
+  safeStorage.setItem('as_jwt', supaSession.access_token);
+  safeStorage.setItem('as_access_token', supaSession.access_token);
+  if (supaSession.refresh_token) {
+    safeStorage.setItem('as_refresh_token', supaSession.refresh_token);
+  }
+  if (tenantId) {
+    safeStorage.setItem('as_active_tenant_id', tenantId);
+  }
+  safeStorage.setItem(
+    'as_user',
+    JSON.stringify({
+      id: user.id,
+      tenantId,
+      activeTenantId: tenantId,
+      username: user.username || user.name,
+      name: user.name,
+      email: user.email,
+      role: user.roleLabel || user.role,
+      isOwner,
+      isAdmin,
+      rbacPreset: user.rbacPreset,
+      rbacMatrix: user.rbacMatrix,
+      photoUrl: user.photoUrl,
+      createdAt: user.createdAt,
+      permissions: {
+        dashboard: m ? Boolean(m.dashboard?.view) : true,
+        inventory: m ? Boolean(m.inventory?.view) : isAdmin,
+        purchases: m ? Boolean(m.purchases?.view) : isAdmin,
+        products: m ? Boolean(m.products?.view) : isAdmin,
+        pricing: m ? Boolean(m.pricing?.view) : isAdmin,
+        clients: m ? Boolean(m.clients?.view) : isAdmin,
+        quotes: m ? Boolean(m.quotes?.view) : isAdmin,
+        orders: m ? Boolean(m.orders?.view) : isAdmin,
+        production: m ? Boolean(m.production?.view) : isAdmin,
+        financial: m ? Boolean(m.financial?.view) : isAdmin,
+        settings: m ? Boolean(m.settings?.view) : isAdmin,
+        subscription: isOwner,
+        users: m ? Boolean(m.team?.view) : isAdmin,
+      },
+    })
+  );
+
+  if (dispatchEvent && typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('as_auth_changed'));
+  }
+}
+
+export function clearSupabaseSessionStorage(): void {
+  safeStorage.removeItem('as_user');
+  safeStorage.removeItem('as_jwt');
+  safeStorage.removeItem('as_access_token');
+  safeStorage.removeItem('as_refresh_token');
+  safeStorage.removeItem('as_active_tenant_id');
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('as_auth_changed'));
+  }
+}
+
 /**
  * Supabase implementation of IAuthRepository (PostgreSQL + Supabase Auth + RLS).
  */
@@ -64,6 +171,25 @@ export class SupabaseAuthRepository implements IAuthRepository {
       throw new Error('Supabase não está configurado nas variáveis de ambiente.');
     }
     return client;
+  }
+
+  private async resolveUserWithProfile(supaUser: User): Promise<UserAccount> {
+    try {
+      const { data: profile, error } = await this.client
+        .from('profiles')
+        .select(
+          'tenant_id, role, role_label, is_owner, is_active, name, phone, photo_url, atelier_id, rbac_preset, rbac_matrix'
+        )
+        .eq('id', supaUser.id)
+        .maybeSingle();
+
+      if (error) {
+        console.warn('[SupabaseAuth] Falha ao carregar profile:', error.message);
+      }
+      return mapSupabaseUser(supaUser, profile);
+    } catch {
+      return mapSupabaseUser(supaUser, null);
+    }
   }
 
   async login(credentials: AuthCredentials): Promise<AuthResponse> {
@@ -79,17 +205,22 @@ export class SupabaseAuthRepository implements IAuthRepository {
       };
     }
 
+    const user = await this.resolveUserWithProfile(data.user);
+    syncSupabaseSessionToStorage(user, data.session, true);
+
     return {
       success: true,
-      user: mapSupabaseUser(data.user),
+      user,
       session: mapSupabaseSession(data.session),
+      activeTenantId: user.tenantId,
     };
   }
 
-  async loginWithGoogle(): Promise<AuthResponse> {
+  async loginWithGoogle(googleTokenOrIntent?: string): Promise<AuthResponse> {
+    const intent = googleTokenOrIntent === 'register' ? 'register' : 'login';
     const redirectTo =
       typeof window !== 'undefined'
-        ? `${window.location.origin}/api/auth/callback`
+        ? `${window.location.origin}/api/auth/callback?intent=${intent}`
         : undefined;
 
     const { error } = await this.client.auth.signInWithOAuth({
@@ -109,40 +240,57 @@ export class SupabaseAuthRepository implements IAuthRepository {
       return { success: false, error: 'Você precisa aceitar os termos de uso para continuar.' };
     }
 
-    const { data: signUpData, error } = await this.client.auth.signUp({
-      email: data.email.trim(),
-      password: data.password || '',
-      options: {
-        data: {
+    // Unified atomic signup flow: creates Supabase Auth user + tenant + owner profile
+    // + 20-day trial subscription + trial_eligibility + Stripe Customer + welcome email.
+    try {
+      const apiRes = await fetch('/api/auth/register', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
           name: data.name,
-          company_name: data.companyName || `${data.name} Ateliê`,
+          email: data.email.trim().toLowerCase(),
+          password: data.password || '',
+          companyName: data.companyName || `${data.name} Ateliê`,
           phone: data.phone,
-          role: data.role || 'admin',
-          plan_id: data.planId || 'free_trial',
-        },
-      },
-    });
+          planId: data.planId || 'basic',
+        }),
+      });
+      const json = await apiRes.json().catch(() => ({}));
+      if (!apiRes.ok) {
+        return {
+          success: false,
+          error: json?.message || json?.error || 'Erro ao registrar conta no Supabase.',
+        };
+      }
 
-    if (error || !signUpData.user) {
+      // Establish real Supabase SSR session + cookies immediately after server-side provisioning
+      const { data: signInData, error: signInErr } = await this.client.auth.signInWithPassword({
+        email: data.email.trim().toLowerCase(),
+        password: data.password || '',
+      });
+
+      if (signInErr || !signInData.user || !signInData.session) {
+        return {
+          success: false,
+          error: signInErr?.message || 'Conta criada! Faça login para iniciar sua sessão.',
+        };
+      }
+
+      const user = await this.resolveUserWithProfile(signInData.user);
+      syncSupabaseSessionToStorage(user, signInData.session, true);
+
+      return {
+        success: true,
+        user,
+        session: mapSupabaseSession(signInData.session),
+        activeTenantId: user.tenantId,
+      };
+    } catch (err) {
       return {
         success: false,
-        error: error?.message || 'Erro ao registrar conta no Supabase Auth.',
+        error: err instanceof Error ? err.message : 'Erro ao conectar com o servidor de cadastro.',
       };
     }
-
-    if (!signUpData.session) {
-      return {
-        success: false,
-        requiresEmailConfirmation: true,
-        error: 'Confirme seu e-mail para ativar sua conta.',
-      };
-    }
-
-    return {
-      success: true,
-      user: mapSupabaseUser(signUpData.user),
-      session: mapSupabaseSession(signUpData.session),
-    };
   }
 
   async recoverPassword(email: string): Promise<{ success: boolean; message: string }> {
@@ -204,7 +352,11 @@ export class SupabaseAuthRepository implements IAuthRepository {
   }
 
   async logout(): Promise<{ success: boolean }> {
-    await this.client.auth.signOut();
+    try {
+      await this.client.auth.signOut();
+    } finally {
+      clearSupabaseSessionStorage();
+    }
     return { success: true };
   }
 
@@ -213,20 +365,27 @@ export class SupabaseAuthRepository implements IAuthRepository {
     if (error || !data.user || !data.session) {
       return { success: false, error: error?.message || 'Sessão expirada' };
     }
+    const user = await this.resolveUserWithProfile(data.user);
+    syncSupabaseSessionToStorage(user, data.session, false);
     return {
       success: true,
-      user: mapSupabaseUser(data.user),
+      user,
       session: mapSupabaseSession(data.session),
+      activeTenantId: user.tenantId,
     };
   }
 
   async getCurrentUser(): Promise<UserAccount | null> {
     const { data } = await this.client.auth.getUser();
-    return data.user ? mapSupabaseUser(data.user) : null;
+    if (!data.user) return null;
+    return this.resolveUserWithProfile(data.user);
   }
 
   async getCurrentSession(): Promise<AuthSession | null> {
     const { data } = await this.client.auth.getSession();
-    return data.session ? mapSupabaseSession(data.session) : null;
+    if (!data.session) return null;
+    const user = await this.resolveUserWithProfile(data.session.user);
+    syncSupabaseSessionToStorage(user, data.session, false);
+    return mapSupabaseSession(data.session);
   }
 }

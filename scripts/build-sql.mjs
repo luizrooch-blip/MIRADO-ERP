@@ -8,6 +8,9 @@ const p5 = fs.readFileSync('supabase/migrations/005_studio_upgrades.sql', 'utf8'
 const p6 = fs.readFileSync('supabase/migrations/006_mirada_master_evolution.sql', 'utf8');
 const p7 = fs.readFileSync('supabase/migrations/007_security_hardening.sql', 'utf8');
 const p8 = fs.readFileSync('supabase/migrations/008_trial_20_days.sql', 'utf8');
+const p9 = fs.readFileSync('supabase/migrations/009_fix_auth_billing_constraints.sql', 'utf8');
+const p10 = fs.readFileSync('supabase/migrations/010_security_rls_and_billing_owner.sql', 'utf8');
+const p11 = fs.readFileSync('supabase/migrations/011_erp_core_tables_and_rls.sql', 'utf8');
 
 const guardProfiles = `
 -- Garantia de compatibilidade caso public.profiles já existisse com outro schema
@@ -51,11 +54,19 @@ const p2Final = p2.replace(
   'DROP POLICY IF EXISTS "$1" ON $2;\nCREATE POLICY "$1" ON $2'
 );
 
+// Align FK column types in 005/006 with 001 TEXT primary keys on fresh installs
+const p5Fixed = p5
+  .replace(/UUID REFERENCES public\.clients\(id\)/g, 'TEXT REFERENCES public.clients(id)')
+  .replace(/UUID REFERENCES public\.quotes\(id\)/g, 'TEXT REFERENCES public.quotes(id)')
+  .replace(/UUID REFERENCES public\.orders\(id\)/g, 'TEXT REFERENCES public.orders(id)');
+const p6Fixed = p6
+  .replace(/UUID REFERENCES public\.quotes\(id\)/g, 'TEXT REFERENCES public.quotes(id)');
+
 const header = `-- =============================================================================
 -- MIRADO — ERP & Ateliê Católico (Setup Consolidado Idempotente)
--- Inclui: 001 a 008 (schema inicial, RLS, upgrades, profiles, Studio 2D, RBAC, hardening e Trial 20 dias/Stripe)
+-- Inclui: 001 a 011 (schema inicial, RLS, upgrades, profiles, Studio 2D, RBAC, hardening, Trial 20 dias/Stripe, blindagem Owner/Profiles e tabelas completas do ERP com RLS otimizada)
 -- Seguro para rodar mesmo se alguma tabela já existir parcialmente no banco.
 -- =============================================================================\n\n`;
 
-fs.writeFileSync('supabase/MIRADO_SETUP_COMPLETO.sql', header + [p1Final, p2Final, p3, p4, p5, p6, p7, p8].join('\n\n'), 'utf8');
-console.log('OK - supabase/MIRADO_SETUP_COMPLETO.sql rebuilt cleanly (001..008, UTF-8, idempotent)');
+fs.writeFileSync('supabase/MIRADO_SETUP_COMPLETO.sql', header + [p1Final, p2Final, p3, p4, p5Fixed, p6Fixed, p7, p8, p9, p10, p11].join('\n\n'), 'utf8');
+console.log('OK - supabase/MIRADO_SETUP_COMPLETO.sql rebuilt cleanly (001..011, UTF-8, idempotent)');

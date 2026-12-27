@@ -4,6 +4,7 @@ import { useSubscription } from '../hooks/useSubscription';
 import { Product, ProductMaterialComposition, ProductStatus, ProductPaymentVariation } from '../types/erp';
 import { calculateProductCostBreakdown } from '../utils/pricing';
 import { calculateOfficialProductPrice } from '../utils/costing';
+import { PRODUCT_CATEGORIES, generateNextProductSku, getCategoryPrefix } from '../utils/sku';
 import { getChartPalette } from '../utils/theme';
 import {
   Plus,
@@ -83,25 +84,25 @@ export const ProductsView: React.FC<ProductsViewProps> = ({ initialScreen = 'lis
   // Detail active tab
   const [detailTab, setDetailTab] = useState<'bom' | 'indirects' | 'payments'>('bom');
 
-  // Form states for Create/Edit
+  // Form states for Create/Edit (blank defaults for new products)
   const [compositionItems, setCompositionItems] = useState<ProductMaterialComposition[]>([]);
   const [formData, setFormData] = useState({
     name: '',
-    category: 'Terços de Noiva',
+    category: '',
     sku: '',
     description: '',
     image: '',
-    productionTimeMin: 45,
-    finalWeightG: 80,
-    sellingPrice: 150,
+    productionTimeMin: 0,
+    finalWeightG: 0,
+    sellingPrice: 0,
     status: 'active' as ProductStatus,
-    lossPercent: 5,
-    laborHourlyRate: 30,
-    costEmbalagem: 2.5,
-    costEnergia: 1.0,
-    costFerramentas: 0.5,
-    costOperacional: 2.0,
-    targetMarginPercent: 50,
+    lossPercent: 0,
+    laborHourlyRate: 0,
+    costEmbalagem: 0,
+    costEnergia: 0,
+    costFerramentas: 0,
+    costOperacional: 0,
+    targetMarginPercent: 0,
   });
 
   // Payment variations form state for custom overrides
@@ -222,24 +223,24 @@ export const ProductsView: React.FC<ProductsViewProps> = ({ initialScreen = 'lis
 
     setFormData({
       name: '',
-      category: 'Terços de Noiva',
-      sku: 'PROD-' + Math.floor(1000 + Math.random() * 9000),
+      category: '',
+      sku: '',
       description: '',
       image: '',
-      productionTimeMin: 45,
-      finalWeightG: 80,
-      sellingPrice: 120,
+      productionTimeMin: 0,
+      finalWeightG: 0,
+      sellingPrice: 0,
       status: 'active',
-      lossPercent: 5,
-      laborHourlyRate: settings?.laborHourlyRate || 30,
-      costEmbalagem: 2.5,
-      costEnergia: 1.0,
-      costFerramentas: 0.5,
-      costOperacional: 2.0,
-      targetMarginPercent: settings?.defaultMarginPercent || 50,
+      lossPercent: 0,
+      laborHourlyRate: settings?.laborHourlyRate || 0,
+      costEmbalagem: 0,
+      costEnergia: 0,
+      costFerramentas: 0,
+      costOperacional: 0,
+      targetMarginPercent: settings?.defaultMarginPercent || 0,
     });
     setCompositionItems([]);
-    setTempMaterialId(activeInsumos[0]?.id || '');
+    setTempMaterialId('');
     setTempQty(1);
 
     setCustomFeePix(0);
@@ -407,24 +408,35 @@ export const ProductsView: React.FC<ProductsViewProps> = ({ initialScreen = 'lis
 
   const handleSaveAdd = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!formData.name || !formData.sku) {
-      toast.error('Validação', 'Informe o nome e SKU do produto.');
+    if (!formData.name.trim()) {
+      toast.error('Validação', 'Informe o nome do produto.');
+      return;
+    }
+    if (!formData.category) {
+      toast.error('Validação', 'Selecione a categoria do produto.');
+      return;
+    }
+    const resolvedSku =
+      formData.sku.trim() || generateNextProductSku(formData.category, products);
+    if (!resolvedSku) {
+      toast.error('Validação', 'Informe o SKU / código do produto.');
       return;
     }
 
-    const draft = { ...formData, composition: compositionItems };
+    const payload = { ...formData, name: formData.name.trim(), sku: resolvedSku };
+    const draft = { ...payload, composition: compositionItems };
     const b = calculateProductCostBreakdown(draft, inventory, settings);
-    const variations = buildPaymentVariationsFromForm(b.totalBaseCost, formData.sellingPrice);
+    const variations = buildPaymentVariationsFromForm(b.totalBaseCost, payload.sellingPrice);
 
     addProduct({
-      ...formData,
+      ...payload,
       composition: compositionItems,
       paymentVariations: variations,
     });
 
     toast.success(
       'Produto criado!',
-      `O produto "${formData.name}" foi cadastrado com ficha técnica e custos.`
+      `O produto "${payload.name}" (${resolvedSku}) foi cadastrado com ficha técnica e custos.`
     );
     setActiveScreen('list');
   };
@@ -576,17 +588,33 @@ export const ProductsView: React.FC<ProductsViewProps> = ({ initialScreen = 'lis
                   <div>
                     <label className="block font-semibold text-[var(--fg-secondary)] mb-1">Categoria *</label>
                     <select
+                      required
                       value={formData.category}
-                      onChange={(e) => setFormData({ ...formData, category: e.target.value })}
+                      onChange={(e) => {
+                        const nextCategory = e.target.value;
+                        const nextSku = nextCategory
+                          ? generateNextProductSku(
+                              nextCategory,
+                              products,
+                              isEditMode ? selectedProduct?.id : undefined
+                            )
+                          : '';
+                        setFormData({
+                          ...formData,
+                          category: nextCategory,
+                          sku: !isEditMode || !formData.sku || /^[A-Z]{2,4}-\d{3,}$/i.test(formData.sku.trim())
+                            ? nextSku
+                            : formData.sku,
+                        });
+                      }}
                       className={`${fieldCls} cursor-pointer`}
                     >
-                      <option value="Terços de Noiva">Terços de Noiva</option>
-                      <option value="Terços Tradicionais">Terços Tradicionais</option>
-                      <option value="Pulseiras">Pulseiras</option>
-                      <option value="Dezenas e Chaveiros">Dezenas e Chaveiros</option>
-                      <option value="Artigos Religiosos">Artigos Religiosos</option>
-                      <option value="Customizados">Customizados</option>
-                      <option value="Outros">Outros</option>
+                      <option value="">Selecione uma categoria...</option>
+                      {PRODUCT_CATEGORIES.map((cat) => (
+                        <option key={cat.name} value={cat.name}>
+                          {cat.name} ({cat.prefix})
+                        </option>
+                      ))}
                     </select>
                   </div>
 
@@ -598,9 +626,13 @@ export const ProductsView: React.FC<ProductsViewProps> = ({ initialScreen = 'lis
                       type="text"
                       required
                       value={formData.sku}
-                      onChange={(e) => setFormData({ ...formData, sku: e.target.value })}
-                      placeholder="PROD-1001"
-                      className={`${fieldCls} font-mono font-bold`}
+                      onChange={(e) => setFormData({ ...formData, sku: e.target.value.toUpperCase() })}
+                      placeholder={
+                        formData.category
+                          ? `${getCategoryPrefix(formData.category)}-001`
+                          : 'Selecione a categoria...'
+                      }
+                      className={`${fieldCls} font-mono font-bold uppercase`}
                     />
                   </div>
 
@@ -613,11 +645,14 @@ export const ProductsView: React.FC<ProductsViewProps> = ({ initialScreen = 'lis
                       step="0.01"
                       min="0"
                       required
-                      value={formData.sellingPrice}
+                      value={formData.sellingPrice || ''}
                       onChange={(e) =>
-                        setFormData({ ...formData, sellingPrice: Number(e.target.value) })
+                        setFormData({
+                          ...formData,
+                          sellingPrice: e.target.value === '' ? 0 : Number(e.target.value),
+                        })
                       }
-                      placeholder="120.00"
+                      placeholder="0,00"
                       className={`${fieldCls} font-mono tabular-nums font-bold text-sm`}
                     />
                   </div>
@@ -628,12 +663,15 @@ export const ProductsView: React.FC<ProductsViewProps> = ({ initialScreen = 'lis
                     </label>
                     <input
                       type="number"
-                      min="1"
-                      value={formData.productionTimeMin}
+                      min="0"
+                      value={formData.productionTimeMin || ''}
                       onChange={(e) =>
-                        setFormData({ ...formData, productionTimeMin: Number(e.target.value) })
+                        setFormData({
+                          ...formData,
+                          productionTimeMin: e.target.value === '' ? 0 : Number(e.target.value),
+                        })
                       }
-                      placeholder="45"
+                      placeholder="Ex: 45"
                       className={`${fieldCls} font-mono tabular-nums`}
                     />
                   </div>
@@ -644,12 +682,15 @@ export const ProductsView: React.FC<ProductsViewProps> = ({ initialScreen = 'lis
                     </label>
                     <input
                       type="number"
-                      min="1"
-                      value={formData.finalWeightG}
+                      min="0"
+                      value={formData.finalWeightG || ''}
                       onChange={(e) =>
-                        setFormData({ ...formData, finalWeightG: Number(e.target.value) })
+                        setFormData({
+                          ...formData,
+                          finalWeightG: e.target.value === '' ? 0 : Number(e.target.value),
+                        })
                       }
-                      placeholder="80"
+                      placeholder="Ex: 80"
                       className={`${fieldCls} font-mono tabular-nums`}
                     />
                   </div>
@@ -1003,11 +1044,16 @@ export const ProductsView: React.FC<ProductsViewProps> = ({ initialScreen = 'lis
                     </label>
                     <input
                       type="number"
-                      step="0.1"
-                      value={formData.costEmbalagem}
+                      step="0.01"
+                      min="0"
+                      value={formData.costEmbalagem || ''}
                       onChange={(e) =>
-                        setFormData({ ...formData, costEmbalagem: Number(e.target.value) })
+                        setFormData({
+                          ...formData,
+                          costEmbalagem: e.target.value === '' ? 0 : Number(e.target.value),
+                        })
                       }
+                      placeholder="0,00"
                       className={`${fieldCls} font-mono tabular-nums font-bold`}
                     />
                   </div>
@@ -1017,11 +1063,16 @@ export const ProductsView: React.FC<ProductsViewProps> = ({ initialScreen = 'lis
                     </label>
                     <input
                       type="number"
-                      step="0.1"
-                      value={formData.costEnergia}
+                      step="0.01"
+                      min="0"
+                      value={formData.costEnergia || ''}
                       onChange={(e) =>
-                        setFormData({ ...formData, costEnergia: Number(e.target.value) })
+                        setFormData({
+                          ...formData,
+                          costEnergia: e.target.value === '' ? 0 : Number(e.target.value),
+                        })
                       }
+                      placeholder="0,00"
                       className={`${fieldCls} font-mono tabular-nums font-bold`}
                     />
                   </div>
@@ -1031,11 +1082,16 @@ export const ProductsView: React.FC<ProductsViewProps> = ({ initialScreen = 'lis
                     </label>
                     <input
                       type="number"
-                      step="0.1"
-                      value={formData.costFerramentas}
+                      step="0.01"
+                      min="0"
+                      value={formData.costFerramentas || ''}
                       onChange={(e) =>
-                        setFormData({ ...formData, costFerramentas: Number(e.target.value) })
+                        setFormData({
+                          ...formData,
+                          costFerramentas: e.target.value === '' ? 0 : Number(e.target.value),
+                        })
                       }
+                      placeholder="0,00"
                       className={`${fieldCls} font-mono tabular-nums font-bold`}
                     />
                   </div>
@@ -1045,11 +1101,16 @@ export const ProductsView: React.FC<ProductsViewProps> = ({ initialScreen = 'lis
                     </label>
                     <input
                       type="number"
-                      step="0.1"
-                      value={formData.costOperacional}
+                      step="0.01"
+                      min="0"
+                      value={formData.costOperacional || ''}
                       onChange={(e) =>
-                        setFormData({ ...formData, costOperacional: Number(e.target.value) })
+                        setFormData({
+                          ...formData,
+                          costOperacional: e.target.value === '' ? 0 : Number(e.target.value),
+                        })
                       }
+                      placeholder="0,00"
                       className={`${fieldCls} font-mono tabular-nums font-bold`}
                     />
                   </div>

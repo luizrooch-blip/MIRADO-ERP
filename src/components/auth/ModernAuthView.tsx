@@ -156,6 +156,49 @@ export const ModernAuthView: React.FC<ModernAuthViewProps> = ({
         applyThemeMode(resolved);
       }
     } catch {}
+
+    // Display OAuth callback errors (e.g. Google email not registered or suspended)
+    if (typeof window !== 'undefined') {
+      const params = new URLSearchParams(window.location.search);
+      const authError = params.get('auth_error');
+      const emailParam = params.get('email');
+      if (emailParam) {
+        setEmailOrUsername(emailParam);
+        setRegEmail(emailParam);
+      }
+      if (authError === 'google_email_not_registered') {
+        pushNotice(
+          'error',
+          emailParam
+            ? `O e-mail ${emailParam} não está cadastrado nem possui convite ativo. Solicite um convite ao administrador ou crie uma conta.`
+            : 'Este e-mail Google não está cadastrado nem possui convite ativo.',
+          7500
+        );
+      } else if (authError === 'account_suspended') {
+        pushNotice(
+          'error',
+          'Seu acesso a este ambiente está suspenso. Procure o administrador.',
+          6500
+        );
+      } else if (authError === 'callback_failed') {
+        pushNotice(
+          'error',
+          'Não foi possível concluir a autenticação com o Google. Tente novamente.',
+          6000
+        );
+      }
+      if (authError) {
+        params.delete('auth_error');
+        params.delete('email');
+        const nextQuery = params.toString();
+        window.history.replaceState(
+          {},
+          '',
+          `${window.location.pathname}${nextQuery ? `?${nextQuery}` : ''}`
+        );
+      }
+    }
+
     return () => {
       if (noticeTimerRef.current) window.clearTimeout(noticeTimerRef.current);
     };
@@ -214,8 +257,8 @@ export const ModernAuthView: React.FC<ModernAuthViewProps> = ({
       pushNotice('error', 'Preencha nome completo, e-mail e senha.');
       return;
     }
-    if (regPassword.length < 6) {
-      pushNotice('error', 'A senha precisa ter pelo menos 6 caracteres.');
+    if (regPassword.length < 8) {
+      pushNotice('error', 'A senha precisa ter pelo menos 8 caracteres.');
       return;
     }
     if (!acceptTerms) {
@@ -331,8 +374,8 @@ export const ModernAuthView: React.FC<ModernAuthViewProps> = ({
 
   const handleResetSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newPassword || newPassword.length < 6) {
-      pushNotice('error', 'A nova senha deve ter no mínimo 6 caracteres.');
+    if (!newPassword || newPassword.length < 8) {
+      pushNotice('error', 'A nova senha deve ter no mínimo 8 caracteres.');
       return;
     }
     if (newPassword !== confirmNewPassword) {
@@ -357,12 +400,12 @@ export const ModernAuthView: React.FC<ModernAuthViewProps> = ({
     }
   };
 
-  const handleGoogleClick = async () => {
+  const handleGoogleClick = async (intent: 'login' | 'register' = 'login') => {
     setSubmitting(true);
     try {
-      const res = await loginWithGoogle();
+      const res = await loginWithGoogle(intent);
       if (res.success) {
-        pushNotice('success', 'Acesso autorizado via Google! Entrando...');
+        pushNotice('info', 'Redirecionando para o Google...');
         window.setTimeout(() => {
           if (onSuccess) onSuccess();
         }, 380);
@@ -684,7 +727,7 @@ export const ModernAuthView: React.FC<ModernAuthViewProps> = ({
 
                   <button
                     type="button"
-                    onClick={handleGoogleClick}
+                    onClick={() => handleGoogleClick('login')}
                     disabled={isBusy}
                     className={`w-full h-11 rounded-xl border text-[12.5px] font-semibold transition-all inline-flex items-center justify-center gap-2.5 cursor-pointer disabled:opacity-60 ${
                       isDark
@@ -933,7 +976,7 @@ export const ModernAuthView: React.FC<ModernAuthViewProps> = ({
 
                   <button
                     type="button"
-                    onClick={handleGoogleClick}
+                    onClick={() => handleGoogleClick('register')}
                     disabled={isBusy}
                     className={`w-full h-10 rounded-xl border text-[12px] font-semibold transition-all inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60 ${
                       isDark

@@ -42,6 +42,13 @@ import {
   validatePublicImageField,
 } from '../src/lib/security/fileValidation.ts';
 import { computeOnboardingProgress } from '../src/components/dashboard/AtelierOnboardingChecklist.tsx';
+import {
+  getCategoryPrefix,
+  getInventoryCategoryPrefix,
+  generateNextProductSku,
+  generateNextInventoryCode,
+  buildMergedInventoryCategories,
+} from '../src/utils/sku.ts';
 
 let passed = 0;
 let failed = 0;
@@ -355,6 +362,55 @@ const ob1 = computeOnboardingProgress({ inventoryCount: 3, productsCount: 0, cli
 assert(ob1.completedCount === 1 && ob1.percent === 25 && ob1.nextStep?.id === 'products' && ob1.allCompleted === false, 'Onboarding persists after step 01 and advances next step');
 const ob4 = computeOnboardingProgress({ inventoryCount: 5, productsCount: 2, clientsCount: 1, quotesOrOrdersCount: 1 });
 assert(ob4.completedCount === 4 && ob4.percent === 100 && ob4.allCompleted === true && ob4.nextStep === null, 'Onboarding marks 100% complete at first quote/order');
+
+console.log('\n--- 10. SEQUENTIAL CATEGORY SKU GENERATOR ---');
+
+assert(getCategoryPrefix('Terços de Noiva') === 'TN', 'Prefix for Terços de Noiva is TN');
+assert(getCategoryPrefix('Terços Tradicionais') === 'TT', 'Prefix for Terços Tradicionais is TT');
+assert(getCategoryPrefix('Pulseiras') === 'PL', 'Prefix for Pulseiras is PL');
+assert(getCategoryPrefix('Dezenas e Chaveiros') === 'DC', 'Prefix for Dezenas e Chaveiros is DC');
+assert(getCategoryPrefix('Artigos Religiosos') === 'AR', 'Prefix for Artigos Religiosos is AR');
+assert(getCategoryPrefix('Customizados') === 'CT', 'Prefix for Customizados is CT');
+assert(getCategoryPrefix('Outros') === 'OT', 'Prefix for Outros is OT');
+assert(getCategoryPrefix('Terços Infantis') === 'TI', 'Fallback initials ignore stop-words and pick TI');
+
+assert(generateNextProductSku('Terços de Noiva', []) === 'TN-001', 'Empty list starts sequence at 001');
+assert(
+  generateNextProductSku('Terços de Noiva', [
+    { id: '1', sku: 'TN-001' },
+    { id: '2', sku: 'TN-002' },
+    { id: '3', sku: 'PL-005' },
+  ]) === 'TN-003',
+  'Increments only matching category prefix (TN-003)'
+);
+assert(
+  generateNextProductSku('Pulseiras', [{ id: '1', sku: 'PL-009' }]) === 'PL-010',
+  'Zero-pads 010 accurately'
+);
+assert(generateNextProductSku('', [{ id: '1', sku: 'TN-001' }]) === '', 'Empty category returns empty SKU');
+
+assert(getInventoryCategoryPrefix('Contas e Pérolas') === 'CP', 'Inventory prefix Contas e Pérolas is CP');
+assert(getInventoryCategoryPrefix('Cristais e Pedras') === 'CR', 'Inventory prefix Cristais e Pedras is CR');
+assert(getInventoryCategoryPrefix('Metais e Entremeios') === 'ME', 'Inventory prefix Metais e Entremeios is ME');
+assert(getInventoryCategoryPrefix('Cruzes e Crucifixos') === 'CC', 'Inventory prefix Cruzes e Crucifixos is CC');
+assert(getInventoryCategoryPrefix('Cordões e Fios') === 'CF', 'Inventory prefix Cordões e Fios is CF');
+assert(getInventoryCategoryPrefix('Embalagens e Sacos') === 'ES', 'Inventory prefix Embalagens e Sacos is ES');
+assert(getInventoryCategoryPrefix('Outros') === 'OT', 'Inventory prefix Outros is OT');
+assert(generateNextInventoryCode('Contas e Pérolas', []) === 'CP-001', 'Inventory sequence starts at CP-001');
+assert(
+  generateNextInventoryCode('Contas e Pérolas', [
+    { id: '1', code: 'CP-001' },
+    { id: '2', code: 'CP-002' },
+    { id: '3', code: 'ME-004' },
+  ]) === 'CP-003',
+  'Inventory increments only matching prefix (CP-003)'
+);
+const mergedInvCats = buildMergedInventoryCategories(['Contas e Pérolas', 'Fitas Especiais']);
+assert(
+  mergedInvCats.filter((c) => c === 'Contas e Pérolas').length === 1 &&
+    mergedInvCats.includes('Fitas Especiais'),
+  'buildMergedInventoryCategories deduplicates standard and keeps custom categories'
+);
 
 console.log(`\n========================================`);
 console.log(`TEST SUMMARY: ${passed} PASSED, ${failed} FAILED`);

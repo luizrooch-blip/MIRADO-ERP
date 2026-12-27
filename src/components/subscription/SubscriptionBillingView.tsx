@@ -1,6 +1,8 @@
 import React, { useState, useMemo, useEffect } from 'react';
+import { useAuth } from '../../hooks/useAuth';
 import { useSubscription } from '../../hooks/useSubscription';
 import { useDb } from '../../context/DbContext';
+import { safeStorage } from '../../utils/storage';
 import { toast } from '../Toast';
 import { Pagination } from '../Pagination';
 import { formatDateBR as formatSafeDateBR } from '../../utils/date';
@@ -99,6 +101,7 @@ export const SubscriptionBillingView: React.FC<SubscriptionBillingViewProps> = (
   const [isRenewing, setIsRenewing] = useState(false);
   const [showConfirmModal, setShowConfirmModal] = useState(false);
 
+  const { user, session } = useAuth();
   const {
     subscription,
     canonicalStatus,
@@ -174,45 +177,79 @@ export const SubscriptionBillingView: React.FC<SubscriptionBillingViewProps> = (
     setIsRenewing(true);
     try {
       const jwt =
-        typeof window !== 'undefined' ? window.localStorage.getItem('as_jwt') : null;
+        session?.accessToken ||
+        safeStorage.getItem('as_jwt') ||
+        safeStorage.getItem('as_access_token');
+      const resolvedTenantId =
+        user?.activeTenantId ||
+        user?.tenantId ||
+        subscription?.organizationId ||
+        safeStorage.getItem('as_active_tenant_id') ||
+        undefined;
+
+      const headers: Record<string, string> = {
+        'Content-Type': 'application/json',
+      };
+      if (jwt) headers['Authorization'] = `Bearer ${jwt}`;
+      if (resolvedTenantId) headers['x-tenant-id'] = resolvedTenantId;
+
       const checkoutRes = await fetch('/api/stripe/checkout', {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          ...(jwt ? { Authorization: `Bearer ${jwt}` } : {}),
-        },
+        headers,
         body: JSON.stringify({
           mode: 'subscription',
           billingCycle: selectedCycle,
-          tenantId: subscription?.organizationId || undefined,
+          tenantId: resolvedTenantId,
+          customerEmail: user?.email || undefined,
+          customerName: user?.name || undefined,
         }),
       });
 
-      if (checkoutRes.ok) {
-        const checkoutData = await checkoutRes.json();
-        if (checkoutData?.provider === 'stripe' && checkoutData?.url) {
-          window.location.assign(checkoutData.url);
-          return;
-        }
+      const checkoutData = await checkoutRes.json().catch(() => ({}));
+
+      if (!checkoutRes.ok) {
+        toast.error(
+          'Falha ao iniciar checkout',
+          checkoutData?.message ||
+            checkoutData?.error ||
+            'Não foi possível autenticar ou abrir o checkout da Stripe.'
+        );
+        return;
+      }
+
+      if (checkoutData?.provider === 'stripe' && checkoutData?.url) {
+        window.location.assign(checkoutData.url);
+        return;
       }
 
       if (stripeConfigured) {
         toast.error(
           'Falha ao iniciar checkout',
-          'Não foi possível abrir o checkout da Stripe. Tente novamente em instantes.'
+          checkoutData?.error || 'Não foi possível obter o link de pagamento da Stripe.'
         );
         return;
       }
 
       // Sandbox-only fallback when STRIPE_SECRET_KEY is not configured
-      await renewSubscription(selectedCycle);
-      toast.success(
-        'Assinatura Atualizada (Sandbox)',
-        `Ambiente ativado no ciclo ${activeCycleOption.name} (+${activeCycleOption.durationDays} dias).`
+      if (checkoutData?.provider === 'sandbox') {
+        await renewSubscription(selectedCycle);
+        toast.success(
+          'Assinatura Atualizada (Sandbox)',
+          `Ambiente ativado no ciclo ${activeCycleOption.name} (+${activeCycleOption.durationDays} dias).`
+        );
+        setShowConfirmModal(false);
+        return;
+      }
+
+      toast.error(
+        'Falha ao iniciar checkout',
+        'Resposta inesperada do servidor de checkout.'
       );
-      setShowConfirmModal(false);
-    } catch {
-      toast.error('Erro ao Renovar', 'Não foi possível renovar a assinatura no momento.');
+    } catch (err) {
+      toast.error(
+        'Erro ao Renovar',
+        err instanceof Error ? err.message : 'Não foi possível renovar a assinatura no momento.'
+      );
     } finally {
       setIsRenewing(false);
     }

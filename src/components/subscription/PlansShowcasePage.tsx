@@ -18,6 +18,7 @@ import {
 import type { BillingCycle, BillingCyclePricing, BillingPlan } from '../../domain/billing/types';
 import { DEFAULT_CYCLE_PRICING, BILLING_PLANS, TRIAL_DURATION_DAYS } from '../../domain/billing/plans';
 import { safeStorage } from '../../utils/storage';
+import { createSupabaseBrowserClient, isSupabaseConfigured } from '../../lib/supabase/client';
 import { MiradoLogo } from '../ui/MiradoLogo';
 
 export interface PlansShowcasePageProps {
@@ -77,8 +78,43 @@ export const PlansShowcasePage: React.FC<PlansShowcasePageProps> = ({
   }, []);
 
   const handleSelectCycle = async (cycle: BillingCycle) => {
-    const jwt = safeStorage.getItem('as_jwt');
-    const activeTenantId = safeStorage.getItem('as_active_tenant_id') || '';
+    let jwt = safeStorage.getItem('as_jwt') || safeStorage.getItem('as_access_token');
+    let activeTenantId = safeStorage.getItem('as_active_tenant_id') || '';
+    let customerEmail: string | undefined;
+    let customerName: string | undefined;
+
+    // Resolve live Supabase Auth session if localStorage token is missing/expired
+    if (isSupabaseConfigured()) {
+      try {
+        const supabase = createSupabaseBrowserClient();
+        if (supabase) {
+          const { data } = await supabase.auth.getSession();
+          if (data.session?.access_token) {
+            jwt = data.session.access_token;
+            safeStorage.setItem('as_jwt', jwt);
+            safeStorage.setItem('as_access_token', jwt);
+            customerEmail = data.session.user.email || undefined;
+            customerName =
+              (data.session.user.user_metadata?.name as string) ||
+              (data.session.user.user_metadata?.full_name as string) ||
+              undefined;
+            if (!activeTenantId) {
+              const { data: prof } = await supabase
+                .from('profiles')
+                .select('tenant_id')
+                .eq('id', data.session.user.id)
+                .maybeSingle();
+              if (prof?.tenant_id) {
+                activeTenantId = prof.tenant_id;
+                safeStorage.setItem('as_active_tenant_id', activeTenantId);
+              }
+            }
+          }
+        }
+      } catch {
+        // continue with local fallback token if any
+      }
+    }
 
     // Visitors go straight to registration with the chosen cycle
     if (!jwt) {
@@ -90,16 +126,21 @@ export const PlansShowcasePage: React.FC<PlansShowcasePageProps> = ({
     setStatusMessage(null);
     try {
       const origin = window.location.origin;
+      const headers: Record<string, string> = {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${jwt}`,
+      };
+      if (activeTenantId) headers['x-tenant-id'] = activeTenantId;
+
       const res = await fetch('/api/stripe/checkout', {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${jwt}`,
-        },
+        headers,
         body: JSON.stringify({
           mode: 'subscription',
           billingCycle: cycle,
           tenantId: activeTenantId || undefined,
+          customerEmail,
+          customerName,
           successUrl: `${origin}/?checkout=success&cycle=${cycle}&session_id={CHECKOUT_SESSION_ID}`,
           cancelUrl: `${origin}/planos?checkout=cancelled&cycle=${cycle}`,
         }),
@@ -107,6 +148,10 @@ export const PlansShowcasePage: React.FC<PlansShowcasePageProps> = ({
 
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
+        if (res.status === 401) {
+          window.location.assign(`/auth?mode=login&cycle=${cycle}`);
+          return;
+        }
         setStatusMessage(
           data.message ||
             data.error ||
@@ -117,6 +162,13 @@ export const PlansShowcasePage: React.FC<PlansShowcasePageProps> = ({
 
       if (data?.provider === 'stripe' && data?.url) {
         window.location.assign(data.url);
+        return;
+      }
+
+      if (stripeConfigured) {
+        setStatusMessage(
+          data?.error || 'Não foi possível abrir o checkout da Stripe agora. Tente novamente.'
+        );
         return;
       }
 

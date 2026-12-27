@@ -251,7 +251,7 @@ export function StudioVirtualApp({
   useEffect(() => {
     let cancelled = false;
     const pending = rawMaterials.filter(
-      (m) => m.imageUrl && !m.cutoutDataUrl && !processedCutouts[m.id]
+      (m) => m.imageUrl && !m.useSolidColor && !m.cutoutDataUrl && !processedCutouts[m.id]
     );
     if (pending.length === 0) return;
 
@@ -333,6 +333,7 @@ export function StudioVirtualApp({
         displayName: m.displayName,
         finish: m.finish,
         cutoutDataUrl: m.cutoutDataUrl,
+        useSolidColor: m.useSolidColor,
         updatedAt: '',
       };
     });
@@ -684,7 +685,9 @@ export function StudioVirtualApp({
                       {filteredRoleMaterials.map((mat) => {
                         const isSelected = activeAssignedId === mat.id;
                         const isBead = mat.role === 'ave_maria' || mat.role === 'pai_nosso';
-                        const thumb = mat.cutoutDataUrl || resolveCorsSafeImageUrl(mat.imageUrl);
+                        const thumb = mat.useSolidColor
+                          ? ''
+                          : mat.cutoutDataUrl || resolveCorsSafeImageUrl(mat.imageUrl);
                         return (
                           <button
                             key={mat.id}

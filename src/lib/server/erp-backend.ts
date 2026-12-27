@@ -2,7 +2,14 @@ import fs from 'fs';
 import path from 'path';
 import crypto from 'crypto';
 import { DEFAULT_ROSARY_TEMPLATES, DEFAULT_STUDIO_RULES } from '../studio/catalogHelpers';
-import type { RbacActionId, RbacMatrix, RbacModuleId } from '../../domain/types/rbac';
+import { BillingService } from '../../domain/billing/BillingService';
+import {
+  buildRbacPresetMatrix,
+  type RbacActionId,
+  type RbacMatrix,
+  type RbacModuleId,
+  type RbacPresetId,
+} from '../../domain/types/rbac';
 import type {
   StudioClientAccount,
   StudioCreation,
@@ -12,10 +19,18 @@ import type {
 
 const DATA_DIR = path.join(process.cwd(), 'data');
 const DB_FILE = path.join(DATA_DIR, 'database.json');
-const RUNTIME_ENCRYPTION_KEY = crypto.randomBytes(32).toString('hex');
-const RUNTIME_JWT_SECRET = crypto.randomBytes(32).toString('hex');
-const ENCRYPTION_KEY = process.env.ENCRYPTION_KEY || RUNTIME_ENCRYPTION_KEY;
-const JWT_SECRET = process.env.JWT_SECRET || RUNTIME_JWT_SECRET;
+const globalForSecrets = globalThis as typeof globalThis & {
+  __miradoRuntimeEncryptionKey?: string;
+  __miradoRuntimeJwtSecret?: string;
+};
+if (!globalForSecrets.__miradoRuntimeEncryptionKey) {
+  globalForSecrets.__miradoRuntimeEncryptionKey = crypto.randomBytes(32).toString('hex');
+}
+if (!globalForSecrets.__miradoRuntimeJwtSecret) {
+  globalForSecrets.__miradoRuntimeJwtSecret = crypto.randomBytes(32).toString('hex');
+}
+const ENCRYPTION_KEY = process.env.ENCRYPTION_KEY || globalForSecrets.__miradoRuntimeEncryptionKey;
+const JWT_SECRET = process.env.JWT_SECRET || globalForSecrets.__miradoRuntimeJwtSecret;
 const IV_LENGTH = 16;
 
 export interface ErpDatabaseSchema {
@@ -115,6 +130,78 @@ export function decryptField(text: string): string {
     return decrypted.toString();
   } catch {
     return text || '';
+  }
+}
+
+export const MIN_PASSWORD_LENGTH = 8;
+
+export function validatePasswordPolicy(password: unknown): { valid: boolean; message?: string } {
+  if (typeof password !== 'string' || password.length < MIN_PASSWORD_LENGTH) {
+    return {
+      valid: false,
+      message: `A senha deve ter pelo menos ${MIN_PASSWORD_LENGTH} caracteres.`,
+    };
+  }
+  return { valid: true };
+}
+
+export function mapSupabaseRoleToRbac(role: string): {
+  supabaseRole: 'admin' | 'manager' | 'seller' | 'artisan' | 'stockist' | 'viewer';
+  appRole: string;
+  preset: RbacPresetId;
+  label: string;
+} {
+  const lower = String(role || '').trim().toLowerCase();
+  switch (lower) {
+    case 'admin':
+    case 'administrador':
+    case 'super_admin':
+      return { supabaseRole: 'admin', appRole: 'ADMIN', preset: 'admin', label: 'Administrador' };
+    case 'manager':
+    case 'gerente':
+      return { supabaseRole: 'manager', appRole: 'GERENTE', preset: 'manager', label: 'Gestor de Ateliê' };
+    case 'seller':
+    case 'commercial':
+    case 'comercial':
+    case 'vendedor':
+    case 'atendimento':
+      return { supabaseRole: 'seller', appRole: 'VENDEDOR', preset: 'commercial', label: 'Comercial / Vendas' };
+    case 'stockist':
+    case 'estoquista':
+    case 'almoxarife':
+    case 'estoque':
+      return { supabaseRole: 'stockist', appRole: 'ESTOQUISTA', preset: 'stockist', label: 'Estoquista' };
+    case 'artisan':
+    case 'production':
+    case 'producao':
+    case 'produção':
+    case 'artesao':
+    case 'artesão':
+    case 'fabrica':
+      return { supabaseRole: 'artisan', appRole: 'PRODUÇÃO', preset: 'production', label: 'Artesão / Produção' };
+    default:
+      return { supabaseRole: 'viewer', appRole: 'VISUALIZADOR', preset: 'custom', label: 'Visualizador' };
+  }
+}
+
+export function mapPresetToSupabaseRole(
+  preset: RbacPresetId
+): 'admin' | 'manager' | 'seller' | 'artisan' | 'stockist' | 'viewer' {
+  switch (preset) {
+    case 'admin':
+      return 'admin';
+    case 'manager':
+      return 'manager';
+    case 'commercial':
+      return 'seller';
+    case 'stockist':
+      return 'stockist';
+    case 'production':
+      return 'artisan';
+    case 'financial':
+    case 'custom':
+    default:
+      return 'viewer';
   }
 }
 
@@ -582,6 +669,278 @@ export function authenticateRequest(request: Request): {
   return { user, tenantId, db };
 }
 
+/**
+ * Authenticates API requests using either the local HS256 ERP JWT OR
+ * an active Supabase Auth session (Bearer access_token or SSR cookies).
+ * Preserves full multi-tenant isolation via x-tenant-id verification.
+ */
+export async function authenticateRequestAsync(request: Request): Promise<{
+  user: RequestUser;
+  tenantId: string;
+  db: ErpDatabaseSchema;
+  errorResponse?: Response;
+}> {
+  const localResult = authenticateRequest(request);
+  if (!localResult.errorResponse) {
+    return localResult;
+  }
+
+  try {
+    const { isSupabaseConfigured } = await import('../supabase/client');
+    if (!isSupabaseConfigured()) {
+      return localResult;
+    }
+
+    const { createSupabaseServerClient } = await import('../supabase/server');
+    const { cookies } = await import('next/headers');
+    const cookieStore = await cookies();
+    const supabase = createSupabaseServerClient(cookieStore);
+
+    const authHeader = request.headers.get('authorization');
+    const rawBearer =
+      authHeader && authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+    const validBearer =
+      rawBearer && rawBearer !== 'null' && rawBearer !== 'undefined' && rawBearer.split('.').length === 3
+        ? rawBearer
+        : '';
+
+    let supaUser: any = null;
+    if (validBearer) {
+      const { data } = await supabase.auth.getUser(validBearer);
+      supaUser = data?.user || null;
+    }
+    if (!supaUser) {
+      const { data } = await supabase.auth.getUser();
+      supaUser = data?.user || null;
+    }
+
+    if (!supaUser || !supaUser.id) {
+      return localResult;
+    }
+
+    const db = localResult.db;
+    const email = String(supaUser.email || '').trim().toLowerCase();
+    const meta = (supaUser.user_metadata || {}) as Record<string, any>;
+
+    // Resolve authoritative tenant/role/RBAC from Supabase public.profiles (trigger-provisioned)
+    let supaProfile: {
+      tenant_id?: string | null;
+      role?: string | null;
+      is_owner?: boolean | null;
+      is_active?: boolean | null;
+      name?: string | null;
+      role_label?: string | null;
+      atelier_id?: string | null;
+      rbac_preset?: string | null;
+      rbac_matrix?: RbacMatrix | null;
+      suspended_at?: string | null;
+      removed_at?: string | null;
+    } | null = null;
+    let supaTenant: {
+      id?: string;
+      name?: string | null;
+      slug?: string | null;
+      email?: string | null;
+      status?: string | null;
+      owner_id?: string | null;
+      plan_id?: string | null;
+      created_at?: string | null;
+    } | null = null;
+
+    try {
+      const { createSupabaseAdminClient } = await import('../supabase/admin');
+      const dbClient = createSupabaseAdminClient() || supabase;
+      const { data: profileRow, error: profileErr } = await dbClient
+        .from('profiles')
+        .select(
+          'tenant_id, role, is_owner, is_active, name, role_label, atelier_id, rbac_preset, rbac_matrix, suspended_at, removed_at'
+        )
+        .eq('id', supaUser.id)
+        .maybeSingle();
+      if (profileErr) {
+        console.error('[auth] Erro ao consultar public.profiles:', profileErr.message);
+      }
+      supaProfile = (profileRow as typeof supaProfile) || null;
+
+      if (supaProfile?.tenant_id) {
+        const { data: tenantRow, error: tenantErr } = await dbClient
+          .from('tenants')
+          .select('id, name, slug, email, status, owner_id, plan_id, created_at')
+          .eq('id', supaProfile.tenant_id)
+          .maybeSingle();
+        if (tenantErr) {
+          console.error('[auth] Erro ao consultar public.tenants:', tenantErr.message);
+        }
+        supaTenant = tenantRow || null;
+      }
+    } catch (err) {
+      console.error('[auth] Falha ao consultar profile/tenant no Supabase:', err);
+    }
+
+    const storedUser = db.users.find(
+      (u: any) =>
+        u.isDeleted !== true &&
+        (u.id === supaUser.id || (email && String(u.email || '').toLowerCase() === email))
+    );
+
+    if (
+      supaProfile?.is_active === false ||
+      Boolean(supaProfile?.removed_at) ||
+      Boolean(supaProfile?.suspended_at) ||
+      (!supaProfile && storedUser && (storedUser.isActive === false || Boolean(storedUser.removedAt)))
+    ) {
+      return {
+        user: { id: '', name: '', email: '', role: '' },
+        tenantId: '',
+        db,
+        errorResponse: Response.json(
+          { error: 'Acesso suspenso', message: 'Seu acesso a este ambiente foi suspenso ou encerrado pelo administrador.' },
+          { status: 403 }
+        ),
+      };
+    }
+
+    // Fail-closed: never default missing profiles to ADMIN
+    const isSupaTenantOwner = Boolean(supaTenant?.owner_id && supaTenant.owner_id === supaUser.id);
+    const isOwner = Boolean(
+      supaProfile
+        ? supaProfile.is_owner === true || isSupaTenantOwner
+        : isSupaTenantOwner || storedUser?.isOwner === true
+    );
+
+    const mappedRole = mapSupabaseRoleToRbac(
+      supaProfile?.role || storedUser?.role || (isOwner ? 'admin' : 'viewer')
+    );
+    const rawRole = isOwner ? 'ADMIN' : mappedRole.appRole;
+    const isAdminRole =
+      isOwner ||
+      rawRole === 'ADMIN' ||
+      rawRole === 'ADMINISTRADOR' ||
+      rawRole === 'SUPER_ADMIN';
+
+    const resolvedPreset = (
+      supaProfile?.rbac_preset ||
+      storedUser?.rbacPreset ||
+      (isOwner ? 'admin' : mappedRole.preset)
+    ) as RbacPresetId;
+
+    const rawSupaMatrix = supaProfile?.rbac_matrix;
+    const hasSupaMatrix =
+      rawSupaMatrix && typeof rawSupaMatrix === 'object' && Object.keys(rawSupaMatrix).length > 0;
+    const resolvedMatrix: RbacMatrix | undefined = hasSupaMatrix
+      ? (rawSupaMatrix as RbacMatrix)
+      : storedUser?.rbacMatrix || buildRbacPresetMatrix(resolvedPreset);
+
+    const defaultTenant =
+      supaProfile?.tenant_id ||
+      storedUser?.activeTenantId ||
+      storedUser?.tenantId ||
+      meta.active_tenant_id ||
+      meta.tenant_id ||
+      '';
+
+    if (!defaultTenant) {
+      return {
+        user: { id: '', name: '', email: '', role: '' },
+        tenantId: '',
+        db,
+        errorResponse: Response.json(
+          {
+            error: 'Conta sem ambiente vinculado',
+            message: 'Sua conta ainda não está vinculada a um ateliê. Conclua o cadastro ou solicite um convite.',
+          },
+          { status: 403 }
+        ),
+      };
+    }
+
+    // Ensure the authoritative Supabase tenant is mirrored into local fallback store
+    const existingTenantIdx = db.tenants.findIndex((t: any) => t.id === defaultTenant);
+    if (existingTenantIdx === -1) {
+      db.tenants.push({
+        id: defaultTenant,
+        name:
+          supaTenant?.name ||
+          meta.company_name ||
+          `${supaProfile?.name || meta.name || email.split('@')[0]} Ateliê`,
+        slug:
+          supaTenant?.slug ||
+          String(defaultTenant)
+            .toLowerCase()
+            .replace(/[^a-z0-9-]/g, '-'),
+        email: supaTenant?.email || email,
+        planId: supaTenant?.plan_id || 'basic',
+        status: supaTenant?.status || 'trial',
+        ownerId: supaTenant?.owner_id || (isOwner ? supaUser.id : ''),
+        createdAt: supaTenant?.created_at || supaUser.created_at || new Date().toISOString(),
+      });
+    } else if (supaTenant) {
+      db.tenants[existingTenantIdx] = {
+        ...db.tenants[existingTenantIdx],
+        name: supaTenant.name || db.tenants[existingTenantIdx].name,
+        email: supaTenant.email || db.tenants[existingTenantIdx].email,
+        status: supaTenant.status || db.tenants[existingTenantIdx].status,
+        planId: supaTenant.plan_id || db.tenants[existingTenantIdx].planId,
+        ownerId: supaTenant.owner_id || db.tenants[existingTenantIdx].ownerId,
+      };
+    }
+
+    const user: RequestUser = {
+      id: supaProfile ? supaUser.id : storedUser?.id || supaUser.id,
+      name:
+        supaProfile?.name ||
+        storedUser?.name ||
+        meta.name ||
+        meta.full_name ||
+        email.split('@')[0] ||
+        'Usuário',
+      username: storedUser?.username || meta.username || email.split('@')[0],
+      email: supaProfile ? email : storedUser?.email || email,
+      role: rawRole,
+      isAdmin: isAdminRole,
+      isOwner,
+      tenantId: defaultTenant,
+      activeTenantId: defaultTenant,
+      tenants: storedUser?.tenants,
+      rbacPreset: resolvedPreset,
+      rbacMatrix: resolvedMatrix,
+    };
+
+    const ownedTenants = db.tenants
+      .filter((t: any) => t.ownerId === user.id || t.ownerId === supaUser.id)
+      .map((t: any) => t.id);
+    const memberTenants = (user.tenants || []).map((t: any) => t.tenantId);
+    const allowedTenants = Array.from(
+      new Set([defaultTenant, ...ownedTenants, ...memberTenants].filter(Boolean))
+    );
+
+    const headerTenant = request.headers.get('x-tenant-id') || '';
+    let tenantId = defaultTenant;
+    if (headerTenant && headerTenant !== defaultTenant) {
+      if (!allowedTenants.includes(headerTenant)) {
+        return {
+          user,
+          tenantId: defaultTenant,
+          db,
+          errorResponse: Response.json(
+            {
+              error: 'Isolamento Multi-Tenant',
+              message: 'Acesso negado: Você não possui autorização para acessar os dados de outra organização.',
+            },
+            { status: 403 }
+          ),
+        };
+      }
+      tenantId = headerTenant;
+    }
+
+    return { user, tenantId, db };
+  } catch (err) {
+    console.error('[auth] Exceção ao validar sessão Supabase:', err);
+    return localResult;
+  }
+}
+
 export function checkRole(user: RequestUser | undefined, roles: string[]): Response | null {
   if (!user || !user.id) {
     return Response.json({ error: 'Não autorizado', message: 'Acesso não autenticado.' }, { status: 401 });
@@ -631,14 +990,8 @@ export function checkPermission(
     return Response.json({ error: 'Não autorizado', message: 'Acesso não autenticado.' }, { status: 401 });
   }
 
-  const currentRole = (user.role || '').toUpperCase();
-  if (
-    user.isOwner === true ||
-    currentRole === 'ADMIN' ||
-    currentRole === 'ADMINISTRADOR' ||
-    currentRole === 'SUPER_ADMIN' ||
-    user.rbacPreset === 'admin'
-  ) {
+  // Only the workspace owner bypasses matrix checks unconditionally
+  if (user.isOwner === true) {
     return null;
   }
 
@@ -661,12 +1014,23 @@ export function checkPermission(
     );
   }
 
+  const currentRole = (user.role || '').toUpperCase();
+  if (
+    currentRole === 'ADMIN' ||
+    currentRole === 'ADMINISTRADOR' ||
+    currentRole === 'SUPER_ADMIN' ||
+    user.rbacPreset === 'admin'
+  ) {
+    return null;
+  }
+
   return checkRole(user, fallbackRoles);
 }
 
 /**
- * Checks whether the authenticated user is the workspace owner or master administrator.
- * Collaborators must never contract, cancel, or modify the workspace subscription.
+ * Checks whether the authenticated user is the workspace PRIMARY OWNER (titular).
+ * Only the owner pays for, changes, renews, or cancels the Stripe subscription.
+ * Invited team members — even those granted an 'admin' operational role — CANNOT manage billing.
  */
 export function isTenantBillingOwner(
   user: RequestUser | undefined,
@@ -675,10 +1039,10 @@ export function isTenantBillingOwner(
 ): boolean {
   if (!user || !user.id) return false;
   const tenant = db.tenants.find((t: any) => t.id === tenantId);
-  if (tenant && tenant.ownerId && tenant.ownerId === user.id) return true;
-  if (user.isOwner) return true;
-  const roleUpper = String(user.role || '').toUpperCase();
-  return roleUpper === 'ADMIN' || user.isAdmin === true;
+  if (tenant && tenant.ownerId) {
+    return tenant.ownerId === user.id;
+  }
+  return user.isOwner === true;
 }
 
 export function requireBillingOwner(
@@ -691,7 +1055,7 @@ export function requireBillingOwner(
       {
         error: 'Acesso restrito',
         message:
-          'Apenas o administrador principal do ateliê pode contratar, alterar ou cancelar a assinatura.',
+          'Apenas o administrador titular (responsável pela conta) pode pagar, contratar, alterar ou cancelar a assinatura.',
       },
       { status: 403 }
     );
@@ -704,7 +1068,6 @@ export function requireBillingOwner(
  * expired 20-day trials to TRIAL_EXPIRED on the server side.
  */
 export function getTenantSubscriptionState(db: ErpDatabaseSchema, tenantId: string) {
-  const { BillingService } = require('../../domain/billing/BillingService');
   let subIdx = db.subscriptions.findIndex((s: any) => s.organizationId === tenantId);
 
   if (subIdx === -1) {
@@ -790,6 +1153,60 @@ export function checkSubscriptionAccess(
     },
     { status: 402 }
   );
+}
+
+/**
+ * Authoritative async subscription guard: hydrates subscription row from Supabase
+ * before enforcing 402 Payment Required on operational mutations (safe on cold starts).
+ */
+export async function checkSubscriptionAccessAsync(
+  db: ErpDatabaseSchema,
+  tenantId: string
+): Promise<Response | null> {
+  try {
+    const { createSupabaseAdminClient } = await import('../supabase/admin');
+    const supabaseAdmin = createSupabaseAdminClient();
+    if (supabaseAdmin) {
+      const { data: supaSub, error } = await supabaseAdmin
+        .from('subscriptions')
+        .select('*')
+        .eq('tenant_id', tenantId)
+        .maybeSingle();
+
+      if (error) {
+        console.error('[billing] Erro ao consultar assinatura no Supabase:', error.message);
+      } else if (supaSub) {
+        const localIdx = db.subscriptions.findIndex((s: any) => s.organizationId === tenantId);
+        const merged = {
+          ...(localIdx !== -1 ? db.subscriptions[localIdx] : {}),
+          id: supaSub.id,
+          organizationId: supaSub.tenant_id,
+          ownerUserId: supaSub.owner_user_id || undefined,
+          planId: supaSub.plan_id || 'basic',
+          status: supaSub.status,
+          canonicalStatus: supaSub.canonical_status || undefined,
+          billingCycle: supaSub.billing_cycle || 'monthly',
+          price: Number(supaSub.price_brl ?? 0),
+          currency: 'BRL',
+          currentPeriodStart: supaSub.current_period_start,
+          currentPeriodEnd: supaSub.current_period_end,
+          trialStartedAt: supaSub.trial_started_at || undefined,
+          trialEndsAt: supaSub.trial_ends_at || undefined,
+          trialUsed: Boolean(supaSub.trial_used),
+          reactivatedAt: supaSub.reactivated_at || undefined,
+          cancelAtPeriodEnd: Boolean(supaSub.cancel_at_period_end),
+          canceledAt: supaSub.canceled_at || undefined,
+          providerCustomerId: supaSub.stripe_customer_id || undefined,
+          providerSubscriptionId: supaSub.stripe_subscription_id || undefined,
+        };
+        if (localIdx !== -1) db.subscriptions[localIdx] = merged;
+        else db.subscriptions.push(merged);
+      }
+    }
+  } catch (err) {
+    console.error('[billing] Exceção ao hidratar assinatura no Supabase:', err);
+  }
+  return checkSubscriptionAccess(db, tenantId);
 }
 
 export function getTenantStudioConfig(db: ErpDatabaseSchema, tenantId: string): StudioTenantConfig {

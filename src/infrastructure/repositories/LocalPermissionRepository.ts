@@ -27,11 +27,47 @@ const ROLE_PERMISSIONS: Record<UserRole, ResourcePermission[]> = {
   ]
 };
 
+function canManageBilling(user: UserAccount): boolean {
+  // Strictly only the primary workspace owner manages the Stripe subscription.
+  // Legacy offline single-user admins (isOwner === undefined) stay compatible.
+  if (user.isOwner === true) return true;
+  if (user.isOwner === false) return false;
+  return user.role === 'admin';
+}
+
 export class LocalPermissionRepository implements IPermissionRepository {
   async getUserPermissions(user: UserAccount): Promise<Record<ResourcePermission, boolean>> {
     if (!user) return {} as Record<ResourcePermission, boolean>;
     const defaultPerms = (user.role && ROLE_PERMISSIONS[user.role]) || ROLE_PERMISSIONS['authenticated'];
     const permMap: Partial<Record<ResourcePermission, boolean>> = {};
+    const m = user.rbacMatrix;
+
+    const matrixResolver: Partial<Record<ResourcePermission, boolean>> = m
+      ? {
+          'dashboard:read': Boolean(m.dashboard?.view),
+          'inventory:read': Boolean(m.inventory?.view),
+          'inventory:write': Boolean(m.inventory?.create || m.inventory?.edit),
+          'purchases:read': Boolean(m.purchases?.view),
+          'purchases:write': Boolean(m.purchases?.create || m.purchases?.edit),
+          'products:read': Boolean(m.products?.view),
+          'products:write': Boolean(m.products?.create || m.products?.edit),
+          'pricing:read': Boolean(m.pricing?.view),
+          'pricing:write': Boolean(m.pricing?.create || m.pricing?.edit),
+          'clients:read': Boolean(m.clients?.view),
+          'clients:write': Boolean(m.clients?.create || m.clients?.edit),
+          'quotes:read': Boolean(m.quotes?.view),
+          'quotes:write': Boolean(m.quotes?.create || m.quotes?.edit),
+          'orders:read': Boolean(m.orders?.view),
+          'orders:write': Boolean(m.orders?.create || m.orders?.edit),
+          'production:read': Boolean(m.production?.view),
+          'production:write': Boolean(m.production?.create || m.production?.edit),
+          'financial:read': Boolean(m.financial?.view),
+          'financial:write': Boolean(m.financial?.create || m.financial?.edit),
+          'users:manage': Boolean(m.team?.view || m.team?.edit),
+          'settings:manage': Boolean(m.settings?.view || m.settings?.edit),
+          'audit:read': Boolean(m.settings?.view),
+        }
+      : {};
 
     const allPermKeys: ResourcePermission[] = [
       'dashboard:read', 'inventory:read', 'inventory:write', 'purchases:read', 'purchases:write',
@@ -40,10 +76,15 @@ export class LocalPermissionRepository implements IPermissionRepository {
       'financial:read', 'financial:write', 'users:manage', 'settings:manage', 'subscription:manage', 'audit:read'
     ];
 
-    allPermKeys.forEach(k => {
-      // Custom overrides if present
-      if (user.customPermissions && user.customPermissions[k] !== undefined) {
+    allPermKeys.forEach((k) => {
+      if (k === 'subscription:manage') {
+        permMap[k] = canManageBilling(user);
+      } else if (user.isOwner === true) {
+        permMap[k] = true;
+      } else if (user.customPermissions && user.customPermissions[k] !== undefined) {
         permMap[k] = user.customPermissions[k];
+      } else if (m && matrixResolver[k] !== undefined) {
+        permMap[k] = Boolean(matrixResolver[k]);
       } else {
         permMap[k] = defaultPerms.includes(k);
       }
@@ -54,7 +95,8 @@ export class LocalPermissionRepository implements IPermissionRepository {
 
   async hasPermission(user: UserAccount | null, permission: ResourcePermission): Promise<boolean> {
     if (!user) return permission === 'products:read';
-    if (user.role === 'admin') return true;
+    if (permission === 'subscription:manage') return canManageBilling(user);
+    if (user.isOwner === true) return true;
 
     const perms = await this.getUserPermissions(user);
     return Boolean(perms[permission]);
@@ -68,7 +110,8 @@ export class LocalPermissionRepository implements IPermissionRepository {
 
   async canAccessModule(user: UserAccount | null, moduleId: string): Promise<boolean> {
     if (!user) return moduleId === 'products';
-    if (user.role === 'admin') return true;
+    if (moduleId === 'subscription') return canManageBilling(user);
+    if (user.isOwner === true) return true;
 
     const moduleToPermMap: Record<string, ResourcePermission> = {
       dashboard: 'dashboard:read',
@@ -91,7 +134,7 @@ export class LocalPermissionRepository implements IPermissionRepository {
     return this.hasPermission(user, perm);
   }
 
-  async canAccessWithPlan(user: UserAccount | null, planId: PlanId, requiredPermission: ResourcePermission): Promise<boolean> {
+  async canAccessWithPlan(user: UserAccount | null, _planId: PlanId, requiredPermission: ResourcePermission): Promise<boolean> {
     return this.hasPermission(user, requiredPermission);
   }
 }

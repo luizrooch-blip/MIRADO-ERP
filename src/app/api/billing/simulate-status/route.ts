@@ -1,4 +1,4 @@
-import { authenticateRequest, checkRole, saveDb, writeAuditLog } from '../../../../lib/server/erp-backend';
+import { authenticateRequestAsync, checkRole, saveDb, writeAuditLog } from '../../../../lib/server/erp-backend';
 import { BillingService } from '../../../../domain/billing/BillingService';
 
 export async function POST(request: Request) {
@@ -8,7 +8,7 @@ export async function POST(request: Request) {
       { status: 403 }
     );
   }
-  const { user, tenantId, db, errorResponse } = authenticateRequest(request);
+  const { user, tenantId, db, errorResponse } = await authenticateRequestAsync(request);
   if (errorResponse) return errorResponse;
   const roleError = checkRole(user, ['ADMIN']);
   if (roleError) return roleError;

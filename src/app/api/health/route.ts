@@ -29,6 +29,8 @@ export async function GET() {
       geminiOcr: Boolean(process.env.GEMINI_API_KEY),
       meshy3d: Boolean(process.env.MESHY_API_KEY),
       gatewayWebhook: Boolean(process.env.GATEWAY_WEBHOOK_SECRET),
+      cronSecretConfigured: Boolean(process.env.CRON_SECRET),
+      billingStrictMode: process.env.NODE_ENV === 'production' || isStripeConfigured(),
     },
   });
 }

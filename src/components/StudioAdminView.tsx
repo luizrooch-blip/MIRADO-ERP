@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ArrowDown,
   ArrowUp,
@@ -8,10 +8,13 @@ import {
   Copy,
   ExternalLink,
   FileText,
+  Image as ImageIcon,
   Layers,
   Package,
+  Palette,
   Plus,
   RefreshCw,
+  Save,
   Scissors,
   Settings,
   Trash2,
@@ -19,6 +22,7 @@ import {
 } from 'lucide-react';
 import { useDb } from '../context/DbContext';
 import { safeStorage } from '../utils/storage';
+import { createSupabaseBrowserClient } from '../lib/supabase/client';
 import type {
   RosaryTemplate,
   StudioBeadShape,
@@ -36,6 +40,7 @@ import {
 } from '../lib/studio/catalogHelpers';
 import { processInventoryImage, resolveCorsSafeImageUrl } from '../lib/studio/imageProcessor';
 import { CircularPhotoEditorModal } from './studio/CircularPhotoEditorModal';
+import { StudioColorPicker } from './studio/StudioColorPicker';
 import { StudioRequestsAdminPanel } from './studio/StudioRequestsAdminPanel';
 import { toast } from './Toast';
 import { MotionReveal } from './ui/MotionPrimitives';
@@ -111,16 +116,42 @@ export function StudioAdminView({ onNavigate }: { onNavigate?: (view: string) =>
   const [requests, setRequests] = useState<StudioRequest[]>([]);
   const [requestCounts, setRequestCounts] = useState<Record<string, number>>({});
   const [copiedLink, setCopiedLink] = useState(false);
+  const [dirtyMaterialIds, setDirtyMaterialIds] = useState<string[]>([]);
+  const saveTimersRef = useRef<Record<string, number>>({});
+
+  useEffect(() => {
+    const timers = saveTimersRef.current;
+    return () => {
+      Object.values(timers).forEach((id) => window.clearTimeout(id));
+    };
+  }, []);
 
   const getHeaders = useCallback(() => {
-    const token = safeStorage.getItem('as_jwt') || safeStorage.getItem('as_access_token');
+    const rawJwt = safeStorage.getItem('as_jwt') || safeStorage.getItem('as_access_token') || '';
+    const isJwt = rawJwt.split('.').length === 3;
     const headers: Record<string, string> = {
       'Content-Type': 'application/json',
       'x-tenant-id': currentTenantId,
     };
-    if (token) headers.Authorization = `Bearer ${token}`;
+    if (isJwt) headers.Authorization = `Bearer ${rawJwt}`;
     return headers;
   }, [currentTenantId]);
+
+  const buildAuthHeaders = useCallback(async () => {
+    const headers = getHeaders();
+    if (headers.Authorization) return headers;
+    try {
+      const supabase = createSupabaseBrowserClient();
+      if (supabase) {
+        const { data } = await supabase.auth.getSession();
+        const token = data?.session?.access_token;
+        if (token) headers.Authorization = `Bearer ${token}`;
+      }
+    } catch {
+      // Cookie fallback handled server-side by authenticateRequestAsync
+    }
+    return headers;
+  }, [getHeaders]);
 
   const buildLocalRows = useCallback(
     (sourceConfig: StudioTenantConfig): AdminInventoryRow[] =>
@@ -166,21 +197,22 @@ export function StudioAdminView({ onNavigate }: { onNavigate?: (view: string) =>
   const loadAll = useCallback(async () => {
     setLoading(true);
     try {
-      const token = safeStorage.getItem('as_jwt') || safeStorage.getItem('as_access_token');
+      const headers = await buildAuthHeaders();
       const localActive = inventory.filter(
         (i) => i && !i.isDeleted && (!i.tenantId || i.tenantId === currentTenantId)
       );
-      if (token && localActive.length > 0) {
+      if (localActive.length > 0) {
         await fetch('/api/studio/admin/sync', {
           method: 'POST',
-          headers: getHeaders(),
+          headers,
+          credentials: 'include',
           body: JSON.stringify({ inventory: localActive, settings }),
         }).catch(() => {});
       }
 
       const [adminRes, reqRes] = await Promise.all([
-        fetch('/api/studio/admin', { headers: getHeaders(), cache: 'no-store' }),
-        fetch('/api/studio/requests', { headers: getHeaders(), cache: 'no-store' }),
+        fetch('/api/studio/admin', { headers, credentials: 'include', cache: 'no-store' }),
+        fetch('/api/studio/requests', { headers, credentials: 'include', cache: 'no-store' }),
       ]);
 
       if (adminRes.ok) {
@@ -217,9 +249,14 @@ export function StudioAdminView({ onNavigate }: { onNavigate?: (view: string) =>
     loadAll();
   }, [loadAll]);
 
-  const handleUpdateMaterial = async (row: AdminInventoryRow, patch: Partial<StudioMaterialConfig>) => {
+  const handleUpdateMaterial = async (
+    row: AdminInventoryRow,
+    patch: Partial<StudioMaterialConfig>,
+    options?: { stageOnly?: boolean; silent?: boolean }
+  ) => {
+    const existingRow = adminInventory.find((item) => item.id === row.id) || row;
     const updatedCfg: StudioMaterialConfig = {
-      ...row.studioConfig,
+      ...existingRow.studioConfig,
       ...patch,
       inventoryId: row.id,
       updatedAt: new Date().toISOString(),
@@ -227,20 +264,104 @@ export function StudioAdminView({ onNavigate }: { onNavigate?: (view: string) =>
     setAdminInventory((prev) =>
       prev.map((item) => (item.id === row.id ? { ...item, studioConfig: updatedCfg } : item))
     );
+    setDirtyMaterialIds((prev) => (prev.includes(row.id) ? prev : [...prev, row.id]));
+
+    if (options?.stageOnly) {
+      return;
+    }
+
     try {
+      const headers = await buildAuthHeaders();
       const res = await fetch('/api/studio/admin', {
         method: 'PATCH',
-        headers: getHeaders(),
+        headers,
+        credentials: 'include',
         body: JSON.stringify({ materialUpdate: updatedCfg }),
       });
-      if (res.ok) toast.success('Material salvo', `${row.name} atualizado no Studio 2D.`);
+      if (res.ok) {
+        setDirtyMaterialIds((prev) => prev.filter((id) => id !== row.id));
+        if (!options?.silent) {
+          toast.success('Material salvo', `${row.name} atualizado no Studio 2D.`);
+        }
+      } else {
+        const err = await res.json().catch(() => ({}));
+        toast.error('Erro ao salvar', err.message || err.error || 'Não foi possível atualizar o material.');
+      }
     } catch {
       toast.error('Erro', 'Não foi possível atualizar o material.');
     }
   };
 
+  const syncInventoryWithServer = useCallback(async () => {
+    const headers = await buildAuthHeaders();
+    const localActive = inventory.filter(
+      (i) => i && !i.isDeleted && (!i.tenantId || i.tenantId === currentTenantId)
+    );
+    if (localActive.length > 0) {
+      await fetch('/api/studio/admin/sync', {
+        method: 'POST',
+        headers,
+        credentials: 'include',
+        body: JSON.stringify({ inventory: localActive, settings }),
+      }).catch(() => {});
+    }
+  }, [inventory, currentTenantId, buildAuthHeaders, settings]);
+
+  const handleSaveAndSyncMaterials = async () => {
+    Object.values(saveTimersRef.current).forEach((id) => window.clearTimeout(id));
+    saveTimersRef.current = {};
+
+    setSaving(true);
+    try {
+      const headers = await buildAuthHeaders();
+      const nextMaterials: Record<string, StudioMaterialConfig> = { ...config.materials };
+      const nowIso = new Date().toISOString();
+      adminInventory.forEach((row) => {
+        nextMaterials[row.id] = {
+          ...row.studioConfig,
+          inventoryId: row.id,
+          updatedAt: nowIso,
+        };
+      });
+
+      const res = await fetch('/api/studio/admin', {
+        method: 'PATCH',
+        headers,
+        credentials: 'include',
+        body: JSON.stringify({ materials: nextMaterials }),
+      });
+
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        toast.error(
+          'Erro ao salvar',
+          err.message || err.error || 'Não foi possível gravar as alterações dos materiais.'
+        );
+        return;
+      }
+
+      const data = await res.json();
+      if (data.config) {
+        setConfig(data.config);
+      }
+
+      await syncInventoryWithServer();
+      setDirtyMaterialIds([]);
+      toast.success(
+        'Salvo e sincronizado',
+        `${adminInventory.length} material(is) salvos e publicados no Studio 2D.`
+      );
+    } catch {
+      toast.error('Erro', 'Falha de conexão ao salvar e sincronizar.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
   const handleBatchCircular = async () => {
-    const targets = adminInventory.filter((r) => r.imageUrl && !r.studioConfig.cutoutDataUrl);
+    const targets = adminInventory.filter(
+      (r) => r.imageUrl && !r.studioConfig.useSolidColor && !r.studioConfig.cutoutDataUrl
+    );
     if (targets.length === 0) {
       toast.info('Tudo atualizado', 'Todos os insumos com foto já possuem versão ajustada.');
       return;
@@ -278,15 +399,21 @@ export function StudioAdminView({ onNavigate }: { onNavigate?: (view: string) =>
         sortOrder: i + 1,
         updatedAt: new Date().toISOString(),
       }));
+      const headers = await buildAuthHeaders();
       const res = await fetch('/api/studio/admin', {
         method: 'PATCH',
-        headers: getHeaders(),
+        headers,
+        credentials: 'include',
         body: JSON.stringify({ templates: ordered, rules: { ...nextRules, showPrices: false } }),
       });
       if (res.ok) {
         const data = await res.json();
         setConfig(data.config);
-        toast.success('Salvo', 'Modelos e regras do Studio 2D atualizados.');
+        await syncInventoryWithServer();
+        toast.success('Salvo e sincronizado', 'Modelos, regras e catálogo do Studio 2D atualizados.');
+      } else {
+        const err = await res.json().catch(() => ({}));
+        toast.error('Erro ao salvar', err.message || err.error || 'Não foi possível salvar configurações.');
       }
     } catch {
       toast.error('Erro', 'Não foi possível salvar configurações.');
@@ -612,27 +739,48 @@ export function StudioAdminView({ onNavigate }: { onNavigate?: (view: string) =>
             <Button
               variant="primary"
               isLoading={saving}
+              leftIcon={<Save className="w-3.5 h-3.5" />}
               onClick={() => handleSaveRulesAndTemplates(config.templates, config.rules)}
             >
-              Salvar Modelos Estruturais
+              Salvar e Sincronizar Modelos
             </Button>
           </div>
         </div>
       ) : tab === 'materials' ? (
         <div className="space-y-4">
           <Card padding="sm" className="flex flex-wrap items-center justify-between gap-3">
-            <div className="text-xs text-[var(--fg-muted)]">
-              <strong className="text-[var(--fg)] font-mono">{adminInventory.length}</strong> materiais vinculados diretamente ao Estoque de Insumos (sem cadastro duplicado).
+            <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--fg-muted)]">
+              <span>
+                <strong className="text-[var(--fg)] font-mono">{adminInventory.length}</strong> materiais vinculados diretamente ao Estoque de Insumos (sem cadastro duplicado).
+              </span>
+              {dirtyMaterialIds.length > 0 && (
+                <Badge variant="warning" size="sm">
+                  {dirtyMaterialIds.length} alteração(ões) não salva(s)
+                </Badge>
+              )}
             </div>
-            <Button
-              variant="subtle"
-              size="sm"
-              isLoading={processingBatch}
-              leftIcon={<Scissors className="w-3.5 h-3.5" />}
-              onClick={handleBatchCircular}
-            >
-              Ajustar Fotos em Lote
-            </Button>
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                variant="subtle"
+                size="sm"
+                isLoading={processingBatch}
+                leftIcon={<Scissors className="w-3.5 h-3.5" />}
+                onClick={handleBatchCircular}
+              >
+                Ajustar Fotos em Lote
+              </Button>
+              <Button
+                variant="primary"
+                size="sm"
+                isLoading={saving}
+                leftIcon={<Save className="w-3.5 h-3.5" />}
+                onClick={handleSaveAndSyncMaterials}
+              >
+                {dirtyMaterialIds.length > 0
+                  ? `Salvar e Sincronizar (${dirtyMaterialIds.length})`
+                  : 'Salvar e Sincronizar'}
+              </Button>
+            </div>
           </Card>
 
           {adminInventory.length === 0 ? (
@@ -646,93 +794,202 @@ export function StudioAdminView({ onNavigate }: { onNavigate?: (view: string) =>
               {adminInventory.map((row) => {
                 const cfg = row.studioConfig;
                 const isBead = cfg.role === 'ave_maria' || cfg.role === 'pai_nosso';
-                const thumb = cfg.cutoutDataUrl || resolveCorsSafeImageUrl(row.imageUrl || '');
+                const useSolid = Boolean(cfg.useSolidColor || !row.imageUrl);
+                const isDirty = dirtyMaterialIds.includes(row.id);
+                const solidHex = cfg.hexColor || '#D4A039';
+                const thumb = useSolid
+                  ? ''
+                  : cfg.cutoutDataUrl || resolveCorsSafeImageUrl(row.imageUrl || '');
                 return (
-                  <Card key={row.id} padding="sm" className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-center">
-                    <div className="lg:col-span-4 flex items-center gap-3 min-w-0">
-                      <div
-                        className={`w-14 h-14 bg-[#F8F9FB] border border-[var(--border)] shrink-0 overflow-hidden flex items-center justify-center ${
-                          isBead ? 'rounded-full p-0.5' : 'rounded-xl p-1'
-                        }`}
-                      >
-                        {thumb ? (
-                          <img
-                            src={thumb}
-                            alt={row.name}
-                            className={`w-full h-full ${isBead ? 'object-cover rounded-full' : 'object-contain'}`}
-                          />
-                        ) : (
-                          <span className="w-8 h-8 rounded-full border border-black/15" style={{ backgroundColor: cfg.hexColor || '#2D5BE3' }} />
-                        )}
-                      </div>
-                      <div className="min-w-0">
-                        <p className="text-xs font-bold text-[var(--fg)] truncate">{row.name}</p>
-                        <p className="text-[11px] text-[var(--fg-muted)] font-mono">
-                          {row.code} · Disp: {row.available} {row.unit}
-                        </p>
-                        <div className="flex flex-wrap items-center gap-3 mt-1">
-                          <label className="inline-flex items-center gap-1 text-[11px] font-semibold cursor-pointer">
-                            <input
-                              type="checkbox"
-                              checked={cfg.enabled !== false}
-                              onChange={(e) => handleUpdateMaterial(row, { enabled: e.target.checked })}
+                  <Card
+                    key={row.id}
+                    padding="sm"
+                    className={`space-y-3 transition-shadow ${
+                      isDirty ? 'ring-1 ring-[var(--primary)]/50' : ''
+                    }`}
+                  >
+                    <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-center">
+                      <div className="lg:col-span-4 flex items-center gap-3 min-w-0">
+                        <div
+                          className={`w-14 h-14 bg-[#F8F9FB] border border-[var(--border)] shrink-0 overflow-hidden flex items-center justify-center ${
+                            isBead ? 'rounded-full p-0.5' : 'rounded-xl p-1'
+                          }`}
+                        >
+                          {thumb ? (
+                            <img
+                              src={thumb}
+                              alt={row.name}
+                              className={`w-full h-full ${isBead ? 'object-cover rounded-full' : 'object-contain'}`}
                             />
-                            Publicar
-                          </label>
-                          {row.imageUrl && (
-                            <button
-                              type="button"
-                              onClick={() => setPhotoEditRow(row)}
-                              className="inline-flex items-center gap-1 text-[11px] font-bold text-[var(--primary)] hover:underline cursor-pointer"
-                            >
-                              <Scissors className="w-3 h-3" />
-                              Ajustar foto circular
-                            </button>
+                          ) : (
+                            <span
+                              className={`border border-black/15 shadow-inner ${
+                                cfg.role === 'fio_corrente'
+                                  ? 'w-10 h-2.5 rounded-full'
+                                  : isBead
+                                  ? 'w-11 h-11 rounded-full'
+                                  : 'w-9 h-9 rounded-lg'
+                              }`}
+                              style={{
+                                background: `radial-gradient(circle at 32% 30%, #FFFFFF55, ${solidHex} 45%, #00000044 100%)`,
+                                backgroundColor: solidHex,
+                              }}
+                              title={cfg.colorName || solidHex}
+                            />
                           )}
                         </div>
+                        <div className="min-w-0 flex-1">
+                          <p className="text-xs font-bold text-[var(--fg)] truncate">{row.name}</p>
+                          <p className="text-[11px] text-[var(--fg-muted)] font-mono">
+                            {row.code} · Disp: {row.available} {row.unit}
+                          </p>
+                          <div className="flex flex-wrap items-center gap-2 mt-1.5">
+                            <label className="inline-flex items-center gap-1 text-[11px] font-semibold cursor-pointer">
+                              <input
+                                type="checkbox"
+                                checked={cfg.enabled !== false}
+                                onChange={(e) => handleUpdateMaterial(row, { enabled: e.target.checked }, { stageOnly: true })}
+                              />
+                              Publicar
+                            </label>
+
+                            {/* Visual representation selector: Photo vs Solid Color */}
+                            <div className="inline-flex items-center rounded-lg border border-[var(--border)] bg-[var(--surface-subtle)] p-0.5 text-[10.5px] font-semibold">
+                              <button
+                                type="button"
+                                disabled={!row.imageUrl}
+                                onClick={() => handleUpdateMaterial(row, { useSolidColor: false }, { stageOnly: true })}
+                                title={row.imageUrl ? 'Usar foto do insumo' : 'Adicione uma foto no Estoque para usar esta opção'}
+                                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md transition-colors ${
+                                  !useSolid
+                                    ? 'bg-[var(--surface)] text-[var(--fg)] shadow-2xs'
+                                    : 'text-[var(--fg-muted)] hover:text-[var(--fg)] disabled:opacity-40'
+                                } cursor-pointer disabled:cursor-not-allowed`}
+                              >
+                                <ImageIcon className="w-3 h-3" />
+                                Foto
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  handleUpdateMaterial(
+                                    row,
+                                    {
+                                      useSolidColor: true,
+                                      hexColor: solidHex,
+                                    },
+                                    { stageOnly: true }
+                                  )
+                                }
+                                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md transition-colors cursor-pointer ${
+                                  useSolid
+                                    ? 'bg-[var(--surface)] text-[var(--fg)] shadow-2xs'
+                                    : 'text-[var(--fg-muted)] hover:text-[var(--fg)]'
+                                }`}
+                              >
+                                <Palette className="w-3 h-3" />
+                                Cor
+                              </button>
+                            </div>
+
+                            {row.imageUrl && !useSolid && (
+                              <button
+                                type="button"
+                                onClick={() => setPhotoEditRow(row)}
+                                className="inline-flex items-center gap-1 text-[11px] font-bold text-[var(--primary)] hover:underline cursor-pointer"
+                              >
+                                <Scissors className="w-3 h-3" />
+                                Ajustar foto
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="lg:col-span-8 grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
+                        <select
+                          value={cfg.role}
+                          onChange={(e) => handleUpdateMaterial(row, { role: e.target.value as StudioComponentRole }, { stageOnly: true })}
+                          className={inputCompactClass}
+                        >
+                          {ROLES.map((r) => (
+                            <option key={r.id} value={r.id}>{r.label}</option>
+                          ))}
+                        </select>
+                        <select
+                          value={cfg.finish}
+                          onChange={(e) => handleUpdateMaterial(row, { finish: e.target.value as StudioMaterialFinish }, { stageOnly: true })}
+                          className={inputCompactClass}
+                        >
+                          {FINISHES.map((f) => (
+                            <option key={f.id} value={f.id}>{f.label}</option>
+                          ))}
+                        </select>
+                        <select
+                          value={cfg.shape || 'sphere'}
+                          onChange={(e) => handleUpdateMaterial(row, { shape: e.target.value as StudioBeadShape }, { stageOnly: true })}
+                          className={inputCompactClass}
+                        >
+                          {SHAPES.map((s) => (
+                            <option key={s.id} value={s.id}>{s.label}</option>
+                          ))}
+                        </select>
+                        <input
+                          type="number"
+                          min={2}
+                          max={80}
+                          value={cfg.beadSizeMm || 8}
+                          onChange={(e) => handleUpdateMaterial(row, { beadSizeMm: Number(e.target.value) || 8 }, { stageOnly: true })}
+                          className={`${inputCompactClass} font-mono`}
+                        />
                       </div>
                     </div>
 
-                    <div className="lg:col-span-8 grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
-                      <select
-                        value={cfg.role}
-                        onChange={(e) => handleUpdateMaterial(row, { role: e.target.value as StudioComponentRole })}
-                        className={inputCompactClass}
-                      >
-                        {ROLES.map((r) => (
-                          <option key={r.id} value={r.id}>{r.label}</option>
-                        ))}
-                      </select>
-                      <select
-                        value={cfg.finish}
-                        onChange={(e) => handleUpdateMaterial(row, { finish: e.target.value as StudioMaterialFinish })}
-                        className={inputCompactClass}
-                      >
-                        {FINISHES.map((f) => (
-                          <option key={f.id} value={f.id}>{f.label}</option>
-                        ))}
-                      </select>
-                      <select
-                        value={cfg.shape || 'sphere'}
-                        onChange={(e) => handleUpdateMaterial(row, { shape: e.target.value as StudioBeadShape })}
-                        className={inputCompactClass}
-                      >
-                        {SHAPES.map((s) => (
-                          <option key={s.id} value={s.id}>{s.label}</option>
-                        ))}
-                      </select>
-                      <input
-                        type="number"
-                        min={2}
-                        max={80}
-                        value={cfg.beadSizeMm || 8}
-                        onChange={(e) => handleUpdateMaterial(row, { beadSizeMm: Number(e.target.value) || 8 })}
-                        className={`${inputCompactClass} font-mono`}
-                      />
-                    </div>
+                    {useSolid && (
+                      <div className="pt-2.5 border-t border-[var(--border-subtle)] bg-[var(--surface-subtle)]/60 -mx-3 -mb-3 px-3 py-2.5 rounded-b-xl">
+                        <StudioColorPicker
+                          compact
+                          label="Cor sólida (código hex, canetinha ou puxar da foto cadastrada)"
+                          value={solidHex}
+                          colorName={cfg.colorName}
+                          sampleImageUrl={row.imageUrl}
+                          onChange={(hex) =>
+                            handleUpdateMaterial(
+                              row,
+                              {
+                                useSolidColor: true,
+                                hexColor: hex,
+                              },
+                              { stageOnly: true }
+                            )
+                          }
+                          onColorNameChange={(name) =>
+                            handleUpdateMaterial(row, { colorName: name }, { stageOnly: true })
+                          }
+                        />
+                      </div>
+                    )}
                   </Card>
                 );
               })}
+
+              {/* Sticky bottom Save & Sync bar when edits are staged */}
+              {dirtyMaterialIds.length > 0 && (
+                <div className="sticky bottom-4 z-20 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[var(--primary-soft-border)] bg-[var(--surface)]/95 backdrop-blur-md px-4 py-3 shadow-[var(--shadow-elevated)]">
+                  <span className="text-xs font-semibold text-[var(--fg)]">
+                    {dirtyMaterialIds.length} material(is) com alterações pendentes
+                  </span>
+                  <Button
+                    variant="primary"
+                    size="sm"
+                    isLoading={saving}
+                    leftIcon={<Save className="w-3.5 h-3.5" />}
+                    onClick={handleSaveAndSyncMaterials}
+                  >
+                    Salvar e Sincronizar ({dirtyMaterialIds.length})
+                  </Button>
+                </div>
+              )}
             </div>
           )}
         </div>
@@ -766,9 +1023,10 @@ export function StudioAdminView({ onNavigate }: { onNavigate?: (view: string) =>
           <Button
             variant="primary"
             isLoading={saving}
+            leftIcon={<Save className="w-3.5 h-3.5" />}
             onClick={() => handleSaveRulesAndTemplates(config.templates, config.rules)}
           >
-            Salvar Regras
+            Salvar e Sincronizar Regras
           </Button>
         </Card>
       ) : (
@@ -813,6 +1071,7 @@ export function StudioAdminView({ onNavigate }: { onNavigate?: (view: string) =>
             setPhotoEditRow(null);
             await handleUpdateMaterial(target, {
               cutoutDataUrl: processedUrl,
+              useSolidColor: false,
               hexColor: target.studioConfig.hexColor || dominantHex,
             });
           }}

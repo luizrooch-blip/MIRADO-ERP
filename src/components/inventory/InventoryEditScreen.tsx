@@ -21,12 +21,18 @@ import {
   calculateAcquisitionBreakdown,
   calculateComponentCostWithLoss,
 } from '../../utils/units';
+import {
+  buildMergedInventoryCategories,
+  generateNextInventoryCode,
+  getInventoryCategoryPrefix,
+} from '../../utils/sku';
 
 export interface InventoryEditScreenProps {
   item: InventoryItem;
   onBack: () => void;
   onSave: (id: string, updates: Partial<InventoryItem>) => void;
   categories: string[];
+  existingItems?: InventoryItem[];
 }
 
 const fieldClass =
@@ -37,7 +43,12 @@ export const InventoryEditScreen: React.FC<InventoryEditScreenProps> = ({
   onBack,
   onSave,
   categories,
+  existingItems = [],
 }) => {
+  const categoryOptions = useMemo(
+    () => buildMergedInventoryCategories([...categories, item.category || '']),
+    [categories, item.category]
+  );
   const [name, setName] = useState(item.name || '');
   const [category, setCategory] = useState(item.category || categories[0] || 'Contas e Pérolas');
   const [code, setCode] = useState(item.code || '');
@@ -260,35 +271,47 @@ export const InventoryEditScreen: React.FC<InventoryEditScreenProps> = ({
 
               <div>
                 <label className="block text-xs font-semibold text-[var(--fg-secondary)] mb-1">
+                  Categoria *
+                </label>
+                <select
+                  required
+                  value={category}
+                  onChange={(e) => {
+                    const nextCat = e.target.value;
+                    setCategory(nextCat);
+                    if (!code.trim() || /^[A-Z]{2,4}-\d{3,}$/i.test(code.trim())) {
+                      setCode(
+                        nextCat ? generateNextInventoryCode(nextCat, existingItems, item.id) : ''
+                      );
+                    }
+                  }}
+                  className={fieldClass}
+                >
+                  <option value="">Selecione uma categoria...</option>
+                  {categoryOptions.map((c) => (
+                    <option key={c} value={c}>
+                      {c} ({getInventoryCategoryPrefix(c)})
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-[var(--fg-secondary)] mb-1">
                   Código SKU / Referência *
                 </label>
                 <input
                   type="text"
                   required
                   value={code}
-                  onChange={(e) => setCode(e.target.value)}
-                  className={`${fieldClass} font-mono font-bold`}
+                  onChange={(e) => setCode(e.target.value.toUpperCase())}
+                  placeholder={
+                    category
+                      ? `${getInventoryCategoryPrefix(category)}-001`
+                      : 'Selecione a categoria...'
+                  }
+                  className={`${fieldClass} font-mono font-bold uppercase`}
                 />
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-[var(--fg-secondary)] mb-1">
-                  Categoria
-                </label>
-                <select
-                  value={category}
-                  onChange={(e) => setCategory(e.target.value)}
-                  className={fieldClass}
-                >
-                  {categories.map((c) => (
-                    <option key={c} value={c}>{c}</option>
-                  ))}
-                  <option value="Metais e Entremeios">Metais e Entremeios</option>
-                  <option value="Cruzes e Crucifixos">Cruzes e Crucifixos</option>
-                  <option value="Cordões e Fios">Cordões e Fios</option>
-                  <option value="Embalagens e Sacos">Embalagens e Sacos</option>
-                  <option value="Cristais e Pedras">Cristais e Pedras</option>
-                </select>
               </div>
 
               <div>

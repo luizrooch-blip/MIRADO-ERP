@@ -3,10 +3,12 @@ import { createSupabaseAdminClient } from '../../../../lib/supabase/admin';
 import {
   getDb,
   hashPassword,
+  mapSupabaseRoleToRbac,
   saveDb,
+  validatePasswordPolicy,
   writeAuditLog,
 } from '../../../../lib/server/erp-backend';
-import { buildRbacPresetMatrix, type RbacPresetId } from '../../../../domain/types/rbac';
+import { buildRbacPresetMatrix } from '../../../../domain/types/rbac';
 
 export const dynamic = 'force-dynamic';
 
@@ -14,21 +16,38 @@ function hashToken(raw: string): string {
   return crypto.createHash('sha256').update(raw).digest('hex');
 }
 
-function mapRoleToPreset(role: string): { appRole: string; preset: RbacPresetId } {
-  switch (String(role || '').toLowerCase()) {
-    case 'admin':
-      return { appRole: 'ADMIN', preset: 'admin' };
-    case 'manager':
-      return { appRole: 'GERENTE', preset: 'manager' };
-    case 'seller':
-      return { appRole: 'VENDEDOR', preset: 'commercial' };
-    case 'stockist':
-      return { appRole: 'ESTOQUISTA', preset: 'stockist' };
-    case 'artisan':
-      return { appRole: 'PRODUÇÃO', preset: 'production' };
-    default:
-      return { appRole: 'VISUALIZADOR', preset: 'custom' };
+async function findAuthUserIdByEmail(
+  supabase: NonNullable<ReturnType<typeof createSupabaseAdminClient>>,
+  email: string
+): Promise<string | null> {
+  const cleanEmail = email.toLowerCase();
+
+  // Fast path: indexed profiles lookup
+  const { data: existingProfile } = await supabase
+    .from('profiles')
+    .select('id')
+    .ilike('email', cleanEmail)
+    .limit(1)
+    .maybeSingle();
+  if (existingProfile?.id) {
+    return existingProfile.id;
   }
+
+  // Fallback: paginate through Supabase Auth users safely (no 200-user silent cap)
+  let page = 1;
+  const perPage = 200;
+  while (page <= 50) {
+    const { data, error } = await supabase.auth.admin.listUsers({ page, perPage });
+    if (error || !data?.users?.length) break;
+    const matched = (data.users as Array<{ id: string; email?: string }>).find(
+      (u) => String(u.email || '').toLowerCase() === cleanEmail
+    );
+    if (matched?.id) return matched.id;
+    if (data.users.length < perPage) break;
+    page++;
+  }
+
+  return null;
 }
 
 async function findInvitationByToken(rawToken: string) {
@@ -110,8 +129,9 @@ export async function POST(request: Request) {
   if (!name || name.length < 2) {
     return Response.json({ error: 'Informe seu nome completo.' }, { status: 400 });
   }
-  if (password.length < 8) {
-    return Response.json({ error: 'A senha deve ter pelo menos 8 caracteres.' }, { status: 400 });
+  const pwdCheck = validatePasswordPolicy(password);
+  if (!pwdCheck.valid) {
+    return Response.json({ error: pwdCheck.message }, { status: 400 });
   }
 
   const { invitation, source, db, supabase } = await findInvitationByToken(rawToken);
@@ -126,97 +146,189 @@ export async function POST(request: Request) {
   }
 
   const now = new Date().toISOString();
-  const { appRole, preset } = mapRoleToPreset(invitation.role);
-  const rbacMatrix = buildRbacPresetMatrix(preset);
+  const mappedRole = mapSupabaseRoleToRbac(invitation.role);
+  const rbacMatrix = buildRbacPresetMatrix(mappedRole.preset);
   const email = String(invitation.email).trim().toLowerCase();
   const tenantId = String(invitation.tenant_id);
 
-  // Sync Supabase Auth user when configured
+  let resolvedUserId = 'u_inv_' + Date.now();
+
   if (source === 'supabase' && supabase) {
+    let authUserId: string | null = null;
+    let previousTenantId: string | null = null;
+    let isBrandNewAuthUser = false;
+
     const { data: createdAuth, error: authErr } = await supabase.auth.admin.createUser({
       email,
       password,
       email_confirm: true,
-      user_metadata: { name, tenant_id: tenantId, role: invitation.role },
+      user_metadata: {
+        name,
+        tenant_id: tenantId,
+        atelier_id: invitation.atelier_id || undefined,
+        role: mappedRole.supabaseRole,
+        role_label: mappedRole.label,
+        is_invited: true,
+      },
     });
 
-    if (authErr && !authErr.message.toLowerCase().includes('already')) {
+    if (createdAuth?.user?.id) {
+      authUserId = createdAuth.user.id;
+      isBrandNewAuthUser = true;
+    } else if (authErr && authErr.message.toLowerCase().includes('already')) {
+      authUserId = await findAuthUserIdByEmail(supabase, email);
+      if (!authUserId) {
+        return Response.json(
+          { error: 'Não foi possível localizar a conta existente no Supabase Auth.' },
+          { status: 400 }
+        );
+      }
+
+      const { data: existingProf } = await supabase
+        .from('profiles')
+        .select('tenant_id, is_owner')
+        .eq('id', authUserId)
+        .maybeSingle();
+
+      // Safety guard: do NOT silently hijack an active owner of a different real workspace
+      if (existingProf?.is_owner && existingProf.tenant_id && existingProf.tenant_id !== tenantId) {
+        return Response.json(
+          {
+            error:
+              'Este e-mail já é administrador titular de outro ateliê. Utilize outro e-mail para aceitar este convite de equipe.',
+          },
+          { status: 409 }
+        );
+      }
+      previousTenantId = existingProf?.tenant_id || null;
+
+      const { error: updErr } = await supabase.auth.admin.updateUserById(authUserId, {
+        password,
+        email_confirm: true,
+        user_metadata: {
+          name,
+          tenant_id: tenantId,
+          atelier_id: invitation.atelier_id || undefined,
+          role: mappedRole.supabaseRole,
+          role_label: mappedRole.label,
+          is_invited: true,
+        },
+      });
+      if (updErr) {
+        console.error('[api/invitations/accept] Erro ao atualizar usuário existente:', updErr.message);
+        return Response.json({ error: `Falha ao ativar acesso: ${updErr.message}` }, { status: 400 });
+      }
+    } else if (authErr) {
       return Response.json({ error: `Falha ao criar conta: ${authErr.message}` }, { status: 400 });
     }
 
-    if (createdAuth?.user?.id) {
-      await supabase.from('profiles').upsert(
-        {
-          id: createdAuth.user.id,
-          email,
-          name,
-          tenant_id: tenantId,
-          atelier_id: invitation.atelier_id || null,
-          role: invitation.role,
-          is_owner: false,
-          is_active: true,
-          rbac_preset: preset,
-          rbac_matrix: rbacMatrix,
-        },
-        { onConflict: 'id' }
-      );
+    if (!authUserId) {
+      return Response.json({ error: 'Não foi possível registrar o usuário.' }, { status: 500 });
     }
 
-    await supabase
+    resolvedUserId = authUserId;
+
+    // Atomically mark invitation accepted FIRST (prevents double-accept race condition)
+    const { data: markedInvite, error: invUpdErr } = await supabase
       .from('invitations')
       .update({ accepted_at: now })
       .eq('id', invitation.id)
-      .eq('tenant_id', tenantId);
+      .eq('tenant_id', tenantId)
+      .is('accepted_at', null)
+      .select('id')
+      .maybeSingle();
+
+    if (invUpdErr) {
+      console.error('[api/invitations/accept] Erro ao marcar convite como aceito:', invUpdErr.message);
+      return Response.json({ error: 'Erro ao concluir o aceite do convite.' }, { status: 500 });
+    }
+    if (!markedInvite?.id) {
+      return Response.json({ error: 'Este convite já foi utilizado.' }, { status: 409 });
+    }
+
+    // Bind collaborator profile strictly to invited workspace with is_owner = false
+    const { error: profErr } = await supabase.from('profiles').upsert(
+      {
+        id: authUserId,
+        email,
+        name,
+        tenant_id: tenantId,
+        atelier_id: invitation.atelier_id || null,
+        role: mappedRole.supabaseRole,
+        role_label: mappedRole.label,
+        is_owner: false,
+        is_active: true,
+        rbac_preset: mappedRole.preset,
+        rbac_matrix: rbacMatrix,
+        suspended_at: null,
+        removed_at: null,
+      },
+      { onConflict: 'id' }
+    );
+    if (profErr) {
+      console.error('[api/invitations/accept] Erro ao gravar profile:', profErr.message);
+      return Response.json(
+        { error: `Erro ao vincular perfil ao ambiente: ${profErr.message}` },
+        { status: 500 }
+      );
+    }
+
+    // If a brand-new user somehow spawned an orphan tenant (e.g. older trigger), clean it up safely
+    if (isBrandNewAuthUser && previousTenantId && previousTenantId !== tenantId) {
+      await supabase.from('subscriptions').delete().eq('tenant_id', previousTenantId);
+      await supabase.from('trial_eligibility').delete().eq('tenant_id', previousTenantId);
+      await supabase.from('tenants').delete().eq('id', previousTenantId);
+    }
   } else {
     invitation.accepted_at = now;
   }
 
-  // Mirror in local runtime DB for immediate login & permissions enforcement
+  // Mirror in local runtime DB using the REAL Supabase Auth UUID
   const existingIdx = db.users.findIndex(
-    (u: any) => String(u.email).toLowerCase() === email && u.tenantId === tenantId
+    (u: any) =>
+      u.id === resolvedUserId ||
+      (String(u.email || '').toLowerCase() === email && u.tenantId === tenantId)
   );
+  const memberRecord = {
+    id: resolvedUserId,
+    tenantId,
+    activeTenantId: tenantId,
+    atelierId: invitation.atelier_id || null,
+    name,
+    username: email.split('@')[0],
+    email,
+    password: hashPassword(password),
+    role: mappedRole.appRole,
+    roleLabel: mappedRole.label,
+    isAdmin: mappedRole.preset === 'admin',
+    isOwner: false, // Never grant billing ownership to invited team members
+    isActive: true,
+    removedAt: undefined,
+    rbacPreset: mappedRole.preset,
+    rbacMatrix,
+    permissions: {
+      dashboard: rbacMatrix.dashboard.view,
+      inventory: rbacMatrix.inventory.view,
+      purchases: rbacMatrix.purchases.view,
+      products: rbacMatrix.products.view,
+      pricing: rbacMatrix.pricing.view,
+      clients: rbacMatrix.clients.view,
+      quotes: rbacMatrix.quotes.view,
+      orders: rbacMatrix.orders.view,
+      production: rbacMatrix.production.view,
+      financial: rbacMatrix.financial.view,
+      settings: rbacMatrix.settings.view,
+      users: rbacMatrix.team.view,
+    },
+    createdAt: now,
+  };
+
   if (existingIdx === -1) {
-    db.users.push({
-      id: 'u_inv_' + Date.now(),
-      tenantId,
-      activeTenantId: tenantId,
-      atelierId: invitation.atelier_id || null,
-      name,
-      username: email.split('@')[0],
-      email,
-      password: hashPassword(password),
-      role: appRole,
-      isAdmin: preset === 'admin',
-      isOwner: false,
-      isActive: true,
-      rbacPreset: preset,
-      rbacMatrix,
-      permissions: {
-        dashboard: rbacMatrix.dashboard.view,
-        inventory: rbacMatrix.inventory.view,
-        purchases: rbacMatrix.purchases.view,
-        products: rbacMatrix.products.view,
-        pricing: rbacMatrix.pricing.view,
-        clients: rbacMatrix.clients.view,
-        quotes: rbacMatrix.quotes.view,
-        orders: rbacMatrix.orders.view,
-        production: rbacMatrix.production.view,
-        financial: rbacMatrix.financial.view,
-        settings: rbacMatrix.settings.view,
-        users: rbacMatrix.team.view,
-      },
-      createdAt: now,
-    });
+    db.users.push(memberRecord);
   } else {
     db.users[existingIdx] = {
       ...db.users[existingIdx],
-      name,
-      password: hashPassword(password),
-      isActive: true,
-      removedAt: undefined,
-      role: appRole,
-      rbacPreset: preset,
-      rbacMatrix,
+      ...memberRecord,
     };
   }
 
@@ -225,9 +337,16 @@ export async function POST(request: Request) {
     db,
     email,
     'Convite aceito',
-    `${name} (${email}) ingressou no ambiente com perfil ${preset}.`,
+    `${name} (${email}) ingressou no ambiente com perfil ${mappedRole.preset} (isOwner: false).`,
     tenantId
   );
 
-  return Response.json({ accepted: true, email, role: invitation.role });
+  return Response.json({
+    accepted: true,
+    userId: resolvedUserId,
+    email,
+    role: mappedRole.supabaseRole,
+    roleLabel: mappedRole.label,
+    isOwner: false,
+  });
 }

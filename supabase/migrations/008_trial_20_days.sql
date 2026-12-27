@@ -70,6 +70,7 @@ DECLARE
   v_company TEXT;
   v_name TEXT;
   v_email TEXT;
+  v_slug TEXT;
   v_trial_already_used BOOLEAN;
   v_now TIMESTAMPTZ := now();
   v_trial_end TIMESTAMPTZ := now() + interval '20 days';
@@ -86,19 +87,23 @@ BEGIN
     SELECT 1 FROM public.trial_eligibility WHERE identity_key = v_email OR lower(email) = v_email
   ) INTO v_trial_already_used;
 
+  v_slug := trim(both '-' from lower(regexp_replace(v_company, '[^a-zA-Z0-9]+', '-', 'g')));
+  IF v_slug = '' THEN v_slug := 'atelie'; END IF;
+  v_slug := v_slug || '-' || substr(replace(NEW.id::text, '-', ''), 1, 6);
+
   INSERT INTO public.tenants (id, name, slug, email, status, owner_id)
   VALUES (
     v_tenant_id,
     v_company,
-    lower(regexp_replace(v_company, '[^a-zA-Z0-9]+', '-', 'g')),
+    v_slug,
     v_email,
     CASE WHEN v_trial_already_used THEN 'suspended' ELSE 'trial' END,
     NEW.id
   )
   ON CONFLICT (id) DO NOTHING;
 
-  INSERT INTO public.profiles (id, tenant_id, email, name, role, role_label)
-  VALUES (NEW.id, v_tenant_id, v_email, v_name, 'ADMIN', 'Administrador')
+  INSERT INTO public.profiles (id, tenant_id, email, name, role, role_label, is_owner)
+  VALUES (NEW.id, v_tenant_id, v_email, v_name, 'admin', 'Administrador', true)
   ON CONFLICT (id) DO NOTHING;
 
   IF v_trial_already_used THEN
