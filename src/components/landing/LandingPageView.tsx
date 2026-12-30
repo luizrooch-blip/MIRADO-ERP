@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
 import {
   ArrowRight,
   ArrowUpRight,
@@ -37,6 +38,8 @@ import {
 import { BillingService } from '../../domain/billing/BillingService';
 import type { BillingCycle } from '../../domain/types/auth';
 import { MiradoLogo } from '../ui/MiradoLogo';
+import { LandingModulesShowcase } from './LandingModulesShowcase';
+import { LandingStudioShowcase, type DemoVideoChapter } from './LandingStudioShowcase';
 
 export interface LandingLeadData {
   email?: string;
@@ -50,6 +53,11 @@ export interface LandingPageViewProps {
   isAuthenticated?: boolean;
   userName?: string;
   stripeConfigured?: boolean;
+  hasDemoVideo?: boolean;
+  demoVideoMp4?: boolean;
+  demoVideoWebm?: boolean;
+  demoVideoChapters?: DemoVideoChapter[];
+  availableModuleScreenshots?: string[];
 }
 
 interface KanbanItem {
@@ -284,7 +292,7 @@ const COMPARISON_ROWS = [
 ];
 
 const MARQUEE_ITEMS = [
-  'Estúdio de Produção 2D/3D',
+  'Estúdio 2D Integrado',
   'Estoque em 3 Unidades',
   'Custo Médio Ponderado',
   'Orçamentos em PDF',
@@ -333,6 +341,11 @@ export const LandingPageView: React.FC<LandingPageViewProps> = ({
   isAuthenticated = false,
   userName = '',
   stripeConfigured = false,
+  hasDemoVideo = false,
+  demoVideoMp4 = false,
+  demoVideoWebm = false,
+  demoVideoChapters = [],
+  availableModuleScreenshots,
 }) => {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [activeTab, setActiveTab] = useState<
@@ -491,10 +504,10 @@ export const LandingPageView: React.FC<LandingPageViewProps> = ({
 
   const navLinks = [
     { href: '#topo', label: 'Início' },
-    { href: '#funcionalidades', label: 'Funcionalidades' },
-    { href: '#demonstracao', label: 'Demonstração' },
+    { href: '#modulos', label: 'Módulos' },
+    { href: '#estudio-2d', label: 'Estúdio 2D' },
+    { href: '#diferenciais', label: 'Diferenciais' },
     { href: '#planos', label: 'Planos' },
-    { href: '#depoimentos', label: 'Depoimentos' },
     { href: '#faq', label: 'FAQ' },
   ];
 
@@ -634,10 +647,7 @@ export const LandingPageView: React.FC<LandingPageViewProps> = ({
             {/* Left Copy */}
             <div className="lg:col-span-6 space-y-6 text-center lg:text-left">
               <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white/85 border border-[#DFCEB0] shadow-[0_6px_18px_-10px_rgba(154,114,49,0.28)] text-[11px] font-semibold text-[#846026]">
-                <span className="relative flex h-2 w-2">
-                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#C69E58] opacity-75" />
-                  <span className="relative inline-flex rounded-full h-2 w-2 bg-[#B88E4A]" />
-                </span>
+                <span className="inline-flex rounded-full h-2 w-2 bg-[#B88E4A] shadow-[0_0_0_3px_rgba(184,142,74,0.22)]" />
                 <span>ERP &amp; Studio Virtual para Ateliês Católicos</span>
               </div>
 
@@ -842,11 +852,17 @@ export const LandingPageView: React.FC<LandingPageViewProps> = ({
 
                 {/* Floating miniature artisan photo pill */}
                 <div className="hidden sm:flex items-center gap-2.5 absolute -left-5 -bottom-4 px-3 py-2 rounded-2xl bg-white/95 border border-[#E7DAC4] shadow-[0_18px_36px_-14px_rgba(62,45,18,0.22)]">
-                  <img
-                    src="/images/studio-rosaries.jpg"
-                    alt="Terços artesanais configurados no MIRADO"
-                    className="w-11 h-11 rounded-xl object-cover shrink-0"
-                  />
+                  <picture>
+                    <source srcSet="/images/studio-rosaries.webp" type="image/webp" />
+                    <img
+                      src="/images/studio-rosaries.jpg"
+                      alt="Terços artesanais configurados no MIRADO"
+                      width={44}
+                      height={44}
+                      decoding="async"
+                      className="w-11 h-11 rounded-xl object-cover shrink-0"
+                    />
+                  </picture>
                   <div className="leading-tight pr-1">
                     <p className="text-[10px] font-semibold text-[#9A7231]">Studio Virtual</p>
                     <p className="text-[11.5px] font-bold text-[#1F1C18]">Catálogo real integrado</p>
@@ -874,14 +890,14 @@ export const LandingPageView: React.FC<LandingPageViewProps> = ({
           </div>
         </section>
 
-        {/* Metrics Proof Strip (modocriador.com.br) */}
+        {/* Factual Platform Summary Strip */}
         <section className="bg-white border-b border-[#EFE6D6]">
           <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 lg:divide-x divide-[#EFE6D6]">
             {[
-              { value: '+28.400', label: 'Peças em fichas técnicas' },
-              { value: '100%', label: 'Custo médio ponderado' },
-              { value: 'R$ 1,8M+', label: 'Em pedidos monitorados' },
-              { value: '15 seg', label: 'Para emitir proposta PDF' },
+              { value: '11', label: 'Módulos integrados no ERP' },
+              { value: '3', label: 'Unidades de medida no estoque' },
+              { value: 'Estúdio 2D', label: 'Personalização com estoque real' },
+              { value: '20 dias', label: 'Gratuitos para testar na prática' },
             ].map((m) => (
               <div key={m.label} className="py-6 sm:py-8 px-4 text-center space-y-1 mirada-reveal">
                 <p className="text-2xl sm:text-3xl font-bold tabular-nums tracking-[-0.03em] text-[#1F1C18]">
@@ -954,8 +970,20 @@ export const LandingPageView: React.FC<LandingPageViewProps> = ({
           </div>
         </section>
 
-        {/* 8-Card Features Grid (uploaded MIRADA mockup + animation-clean flashlight hover) */}
-        <section id="funcionalidades" className="py-16 sm:py-22 relative">
+        {/* 11 Real Modules Showcase with Real Screen Captures */}
+        <LandingModulesShowcase availableScreenshots={availableModuleScreenshots} />
+
+        {/* Dedicated 2D Studio Showcase & Real Video Demonstration */}
+        <LandingStudioShowcase
+          onStartTrial={() => primaryAction('semiannual')}
+          hasDemoVideo={hasDemoVideo}
+          demoVideoMp4={demoVideoMp4}
+          demoVideoWebm={demoVideoWebm}
+          demoVideoChapters={demoVideoChapters}
+        />
+
+        {/* Competitive Differentiators — Strictly Based on Existing MIRADO Features */}
+        <section id="diferenciais" className="py-16 sm:py-22 relative">
           <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 space-y-10">
             <div className="text-center max-w-2xl mx-auto space-y-2 mirada-reveal">
               <div className="flex items-center justify-center gap-3 text-[#C69E58]" aria-hidden="true">
@@ -964,10 +992,10 @@ export const LandingPageView: React.FC<LandingPageViewProps> = ({
                 <span className="h-px w-10 bg-gradient-to-l from-transparent to-[#D5BA87]" />
               </div>
               <h2 className="text-2xl sm:text-4xl font-bold tracking-[-0.025em] text-[#1F1C18]">
-                Tudo o que seu ateliê precisa, em um só lugar
+                Por que integrar toda a operação no MIRADO
               </h2>
               <p className="text-sm text-[#665B4E]">
-                Do planejamento à produção, o MIRADO cuida de cada detalhe do seu negócio.
+                Em vez de planilhas soltas e retrabalho entre ferramentas diferentes, o MIRADO reúne em uma única plataforma as oito frentes que já operam juntas no seu ateliê.
               </p>
             </div>
 
@@ -978,7 +1006,7 @@ export const LandingPageView: React.FC<LandingPageViewProps> = ({
                   <div
                     key={feat.title}
                     onMouseMove={handleFlashlightMove}
-                    style={{ transitionDelay: `${idx * 45}ms` }}
+                    style={{ transitionDelay: `${idx * 40}ms` }}
                     className="mirada-flashlight mirada-reveal rounded-2xl bg-white border border-[#EAE0CF] p-5 shadow-[0_10px_28px_-18px_rgba(88,65,28,0.18)] hover:-translate-y-0.5 transition-all duration-300"
                   >
                     <div className="relative z-10 flex items-start gap-3.5">
@@ -995,6 +1023,40 @@ export const LandingPageView: React.FC<LandingPageViewProps> = ({
                   </div>
                 );
               })}
+            </div>
+
+            <div className="rounded-3xl bg-[#FAF4E8] border border-[#E6D6B7] p-6 sm:p-8 grid grid-cols-1 md:grid-cols-2 gap-6 items-center">
+              <div className="space-y-2">
+                <p className="text-[11px] font-bold uppercase tracking-[0.12em] text-[#9A7231]">
+                  Fluxo integrado exclusivo
+                </p>
+                <h3 className="text-xl sm:text-2xl font-bold text-[#1F1C18] tracking-[-0.02em]">
+                  Cada módulo faz a sua parte — sem duplicidade de cadastro.
+                </h3>
+                <p className="text-xs sm:text-sm text-[#5B5247] leading-relaxed">
+                  Da solicitação no Estúdio 2D até o financeiro do pedido aprovado, as informações transitam automaticamente entre os módulos do MIRADO preservando histórico, estoque e margem.
+                </p>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs font-semibold text-[#2E2720]">
+                {[
+                  'Gestão integrada do ateliê',
+                  'Controle de insumos e compras',
+                  'Precificação estruturada',
+                  'Gestão de clientes e orçamentos',
+                  'Controle de pedidos',
+                  'Acompanhamento da produção',
+                  'Gestão financeira',
+                  'Estúdio 2D de personalização',
+                ].map((pill) => (
+                  <div
+                    key={pill}
+                    className="flex items-center gap-2 px-3.5 py-2.5 rounded-xl bg-white border border-[#E8D9BC]"
+                  >
+                    <Check size={14} className="text-[#B88E4A] shrink-0" strokeWidth={2.6} />
+                    <span>{pill}</span>
+                  </div>
+                ))}
+              </div>
             </div>
           </div>
         </section>
@@ -1054,7 +1116,15 @@ export const LandingPageView: React.FC<LandingPageViewProps> = ({
               </div>
             </div>
 
-            <div className="rounded-[26px] bg-[#FAF7F2] text-[#1F1C18] p-4 sm:p-6 shadow-[0_32px_70px_-20px_rgba(0,0,0,0.55)] border border-[#E5D7BF]/60 mirada-reveal">
+            <div className="rounded-[26px] bg-[#FAF7F2] text-[#1F1C18] p-4 sm:p-6 shadow-[0_32px_70px_-20px_rgba(0,0,0,0.55)] border border-[#E5D7BF]/60 mirada-reveal overflow-hidden">
+              <AnimatePresence mode="wait">
+              <motion.div
+                key={activeTab}
+                initial={{ opacity: 0, y: 8 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -6 }}
+                transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+              >
               {activeTab === 'resumo' && (
                 <div className="space-y-4">
                   <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
@@ -1454,35 +1524,44 @@ export const LandingPageView: React.FC<LandingPageViewProps> = ({
 
               {activeTab === 'studio' && (
                 <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
-                  <div className="lg:col-span-6">
-                    <img
-                      src="/images/studio-rosaries.jpg"
-                      alt="Terços personalizados em pérola, cristal champagne e madeira de oliveira"
-                      className="w-full h-auto rounded-2xl object-cover aspect-[4/3] border border-[#E7DAC4]"
-                    />
+                  <div className="lg:col-span-7">
+                    <div className="rounded-2xl overflow-hidden border border-[#E7DAC4] bg-white shadow-sm aspect-[16/10]">
+                      <picture>
+                        <source srcSet="/images/screenshots/studio-2d.webp" type="image/webp" />
+                        <img
+                          src="/images/screenshots/studio-2d.png"
+                          alt="Captura real da interface do Estúdio 2D do MIRADO montando um terço em tempo real"
+                          loading="lazy"
+                          decoding="async"
+                          className="w-full h-full object-cover object-top"
+                        />
+                      </picture>
+                    </div>
                   </div>
-                  <div className="lg:col-span-6 space-y-4">
+                  <div className="lg:col-span-5 space-y-4">
                     <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#F4EAD8] text-[#8A6427] text-[11px] font-bold">
                       <Sparkles size={12} />
-                      Studio Virtual Integrado
+                      Estúdio 2D Integrado
                     </span>
                     <h3 className="text-2xl font-bold tracking-[-0.02em]">
                       Seu cliente monta o terço usando o seu estoque real.
                     </h3>
                     <p className="text-sm text-[#5B5247] leading-relaxed">
-                      Cada conta, entremeio e crucifixo habilitado no ERP aparece no configurador interativo com cálculo automático de valor e envio direto para seus orçamentos.
+                      Cada conta, entremeio e crucifixo habilitado na Central do Ateliê aparece no configurador 2D sem login e gera proposta pronta com protocolo direto para Precificação e Orçamentos.
                     </p>
                     <a
                       href="/studio"
                       className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-[#241E17] hover:bg-[#382F25] text-white text-xs font-semibold transition-colors"
                     >
                       <Wand2 size={14} />
-                      <span>Abrir Studio Virtual</span>
+                      <span>Abrir Estúdio 2D</span>
                       <ArrowUpRight size={14} />
                     </a>
                   </div>
                 </div>
               )}
+              </motion.div>
+              </AnimatePresence>
             </div>
           </div>
         </section>
@@ -1493,11 +1572,18 @@ export const LandingPageView: React.FC<LandingPageViewProps> = ({
             {/* Left — Real Workbench Photo */}
             <div className="lg:col-span-4 mirada-reveal">
               <div className="rounded-3xl overflow-hidden border border-[#E7DAC4] bg-white shadow-[0_24px_54px_-22px_rgba(88,65,28,0.25)]">
-                <img
-                  src="/images/atelier-mission.jpg"
-                  alt="Bancada artesanal de ateliê católico com pérolas, alicate e crucifixos dourados"
-                  className="w-full h-auto block object-cover aspect-[4/3]"
-                />
+                <picture>
+                  <source srcSet="/images/atelier-mission.webp" type="image/webp" />
+                  <img
+                    src="/images/atelier-mission.jpg"
+                    alt="Bancada artesanal de ateliê católico com pérolas, alicate e crucifixos dourados"
+                    width={960}
+                    height={720}
+                    loading="lazy"
+                    decoding="async"
+                    className="w-full h-auto block object-cover aspect-[4/3]"
+                  />
+                </picture>
               </div>
             </div>
 
@@ -1541,11 +1627,18 @@ export const LandingPageView: React.FC<LandingPageViewProps> = ({
                   {activeTestimonial.quote}
                 </p>
                 <div className="flex items-center gap-3.5 pt-3 border-t border-[#F2EADE]">
-                  <img
-                    src={activeTestimonial.avatar}
-                    alt={activeTestimonial.author}
-                    className="w-12 h-12 rounded-full object-cover border-2 border-[#E9D7B6] shrink-0"
-                  />
+                  <picture>
+                    <source srcSet={activeTestimonial.avatar.replace(/\.jpg$/i, '.webp')} type="image/webp" />
+                    <img
+                      src={activeTestimonial.avatar}
+                      alt={activeTestimonial.author}
+                      width={48}
+                      height={48}
+                      loading="lazy"
+                      decoding="async"
+                      className="w-12 h-12 rounded-full object-cover border-2 border-[#E9D7B6] shrink-0"
+                    />
+                  </picture>
                   <div className="min-w-0">
                     <p className="text-[13px] font-bold text-[#1F1C18] truncate">
                       {activeTestimonial.author}
@@ -1680,7 +1773,7 @@ export const LandingPageView: React.FC<LandingPageViewProps> = ({
                   <div
                     key={plan.cycle}
                     onMouseMove={handleFlashlightMove}
-                    className={`mirada-flashlight mirada-reveal relative flex flex-col justify-between rounded-3xl p-6 transition-all duration-300 ${
+                    className={`mirada-flashlight mirada-badge-safe mirada-reveal relative flex flex-col justify-between rounded-3xl p-6 pt-7 transition-all duration-300 ${
                       plan.popular
                         ? 'bg-white border-2 border-[#B88E4A] shadow-[0_26px_54px_-22px_rgba(154,114,49,0.34)] lg:-translate-y-2'
                         : 'bg-white/95 border border-[#EAE0CF] shadow-[0_14px_34px_-20px_rgba(88,65,28,0.18)]'
@@ -1688,10 +1781,10 @@ export const LandingPageView: React.FC<LandingPageViewProps> = ({
                   >
                     {plan.badge && (
                       <span
-                        className={`absolute -top-3 left-1/2 -translate-x-1/2 px-3 py-0.5 rounded-full text-[10.5px] font-bold whitespace-nowrap shadow-sm ${
+                        className={`absolute -top-3.5 left-1/2 -translate-x-1/2 z-20 px-3.5 py-1 rounded-full text-[11px] font-bold whitespace-nowrap shadow-sm ${
                           plan.popular
                             ? 'bg-gradient-to-r from-[#C69E58] to-[#9E7531] text-white'
-                            : 'bg-[#F1E5CE] text-[#7D5A20]'
+                            : 'bg-[#F1E5CE] text-[#7D5A20] border border-[#E2CFA8]'
                         }`}
                       >
                         {plan.badge}

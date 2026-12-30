@@ -1,0 +1,14 @@
+{
+  "file": "mirado-estudio-2d-demo.mp4",
+  "durationSec": 10.03,
+  "chapters": [
+    { "step": 1, "title": "Acesso ao Estúdio 2D", "startSec": 0 },
+    { "step": 2, "title": "Modelo estrutural", "startSec": 1.0 },
+    { "step": 3, "title": "Seleção dos elementos", "startSec": 2.1 },
+    { "step": 4, "title": "Bolinhas e componentes", "startSec": 3.1 },
+    { "step": 5, "title": "Personalização de cores", "startSec": 4.1 },
+    { "step": 6, "title": "Composição visual", "startSec": 5.8 },
+    { "step": 7, "title": "Visualização do resultado", "startSec": 7.0 },
+    { "step": 8, "title": "Finalização da proposta", "startSec": 8.1 }
+  ]
+}

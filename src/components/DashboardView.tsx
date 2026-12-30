@@ -204,6 +204,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onViewChange, onQu
     transactions,
     productionTasks,
     settings,
+    updateSettings,
     syncAllData,
   } = useDb();
 
@@ -222,8 +223,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onViewChange, onQu
   const [selectedPeriod, setSelectedPeriod] = useState<DashboardPeriod>('mes');
 
   const [showCustomizePanel, setShowCustomizePanel] = useState(false);
-  const [activeTab, setActiveTab] = useState<'widgets' | 'banner' | 'goals'>('widgets');
+  const [activeTab, setActiveTab] = useState<'widgets' | 'banner' | 'goals' | 'guide'>('widgets');
   const [isSyncing, setIsSyncing] = useState(false);
+  const [pendingStudioCount, setPendingStudioCount] = useState(0);
   const [lastSyncTime, setLastSyncTime] = useState('');
   const [loadingSkeleton, setLoadingSkeleton] = useState(true);
   const [onboardingDismissed, setOnboardingDismissed] = useState(false);
@@ -256,40 +258,66 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onViewChange, onQu
   }, [onboardingStorageKey]);
 
   useEffect(() => {
+    const token = safeStorage.getItem('as_jwt') || safeStorage.getItem('as_access_token');
+    if (!token) return;
+    let active = true;
+    fetch('/api/studio/requests?summary=1', {
+      headers: { Authorization: `Bearer ${token}` },
+      cache: 'no-store',
+    })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (active && d && typeof d.pendingBadge === 'number') {
+          setPendingStudioCount(d.pendingBadge);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    const serverPrefs = settings?.dashboardPreferences;
     const savedWidgets = safeStorage.getItem('as_dashboard_widgets_v3');
-    if (savedWidgets) {
-      try {
-        const parsed = JSON.parse(savedWidgets) as WidgetItem[];
-        const validated = DEFAULT_WIDGETS.map((def) => {
-          const match = parsed.find((p) => p.id === def.id);
-          return match
-            ? { ...def, visible: match.visible, width: match.width, pinned: match.pinned }
-            : def;
-        });
-        const ordered = [...validated].sort((a, b) => {
-          if (a.pinned && !b.pinned) return -1;
-          if (!a.pinned && b.pinned) return 1;
-          const idxA = parsed.findIndex((p) => p.id === a.id);
-          const idxB = parsed.findIndex((p) => p.id === b.id);
-          if (idxA === -1) return 1;
-          if (idxB === -1) return -1;
-          return idxA - idxB;
-        });
-        setWidgets(ordered);
-      } catch {
-        setWidgets(DEFAULT_WIDGETS);
-      }
+    const sourceWidgets = (serverPrefs?.widgets && Array.isArray(serverPrefs.widgets) && serverPrefs.widgets.length > 0
+      ? serverPrefs.widgets
+      : savedWidgets
+      ? (() => { try { return JSON.parse(savedWidgets); } catch { return null; } })()
+      : null) as WidgetItem[] | null;
+
+    if (sourceWidgets) {
+      const validated = DEFAULT_WIDGETS.map((def) => {
+        const match = sourceWidgets.find((p) => p.id === def.id);
+        return match
+          ? { ...def, visible: match.visible, width: match.width, pinned: match.pinned }
+          : def;
+      });
+      const ordered = [...validated].sort((a, b) => {
+        if (a.pinned && !b.pinned) return -1;
+        if (!a.pinned && b.pinned) return 1;
+        const idxA = sourceWidgets.findIndex((p) => p.id === a.id);
+        const idxB = sourceWidgets.findIndex((p) => p.id === b.id);
+        if (idxA === -1) return 1;
+        if (idxB === -1) return -1;
+        return idxA - idxB;
+      });
+      setWidgets(ordered);
     }
 
     const savedBanner = safeStorage.getItem('as_dashboard_banner_config');
-    if (savedBanner) {
+    if (serverPrefs?.banner) {
+      setBannerConfig((prev) => ({ ...prev, ...(serverPrefs.banner as Partial<BannerConfig>) }));
+    } else if (savedBanner) {
       try {
         setBannerConfig(JSON.parse(savedBanner));
       } catch {}
     }
 
     const savedGoals = safeStorage.getItem('as_dashboard_goals');
-    if (savedGoals) {
+    if (serverPrefs?.goals) {
+      setGoals(serverPrefs.goals);
+    } else if (savedGoals) {
       try {
         setGoals(JSON.parse(savedGoals));
       } catch {}
@@ -318,19 +346,36 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onViewChange, onQu
     return () => clearTimeout(timer);
   }, []);
 
+  const persistDashboardPrefs = (next: {
+    widgets?: WidgetItem[];
+    banner?: BannerConfig;
+    goals?: typeof goals;
+  }) => {
+    updateSettings({
+      dashboardPreferences: {
+        widgets: next.widgets ?? widgets,
+        banner: next.banner ?? bannerConfig,
+        goals: next.goals ?? goals,
+      },
+    });
+  };
+
   const saveWidgetsToLocal = (updated: WidgetItem[]) => {
     setWidgets(updated);
     safeStorage.setItem('as_dashboard_widgets_v3', JSON.stringify(updated));
+    persistDashboardPrefs({ widgets: updated });
   };
 
   const saveBannerToLocal = (updated: BannerConfig) => {
     setBannerConfig(updated);
     safeStorage.setItem('as_dashboard_banner_config', JSON.stringify(updated));
+    persistDashboardPrefs({ banner: updated });
   };
 
   const saveGoalsToLocal = (updated: typeof goals) => {
     setGoals(updated);
     safeStorage.setItem('as_dashboard_goals', JSON.stringify(updated));
+    persistDashboardPrefs({ goals: updated });
   };
 
   useEffect(() => {
@@ -390,10 +435,19 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onViewChange, onQu
   };
 
   const handleResetLayout = () => {
-    saveWidgetsToLocal(DEFAULT_WIDGETS);
-    saveBannerToLocal(DEFAULT_BANNER);
-    saveGoalsToLocal({ faturamento: 3000, lucro: 1500, vendas: 10, producao: 12 });
-    toast.success('Restaurado', 'O layout do painel foi redefinido para o padrão.');
+    const defaultGoals = { faturamento: 3000, lucro: 1500, vendas: 10, producao: 12 };
+    setWidgets(DEFAULT_WIDGETS);
+    setBannerConfig(DEFAULT_BANNER);
+    setGoals(defaultGoals);
+    safeStorage.setItem('as_dashboard_widgets_v3', JSON.stringify(DEFAULT_WIDGETS));
+    safeStorage.setItem('as_dashboard_banner_config', JSON.stringify(DEFAULT_BANNER));
+    safeStorage.setItem('as_dashboard_goals', JSON.stringify(defaultGoals));
+    persistDashboardPrefs({
+      widgets: DEFAULT_WIDGETS,
+      banner: DEFAULT_BANNER,
+      goals: defaultGoals,
+    });
+    toast.success('Restaurado', 'O layout do painel foi redefinido e salvo no padrão.');
   };
 
   const todayStr = getTodayLocalIso();
@@ -594,6 +648,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onViewChange, onQu
                   { id: 'widgets', label: 'Organização (Widgets)' },
                   { id: 'banner', label: 'Cabeçalho' },
                   { id: 'goals', label: 'Metas do Mês' },
+                  { id: 'guide', label: 'Como Personalizar' },
                 ]}
                 activeTab={activeTab}
                 onChange={(id) => setActiveTab(id as any)}
@@ -757,6 +812,48 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onViewChange, onQu
                     </div>
                   </div>
                 )}
+
+                {activeTab === 'guide' && (
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+                    {[
+                      {
+                        step: '1',
+                        title: 'Exibir ou ocultar indicadores',
+                        text: 'Na aba "Organização (Widgets)", clique no ícone de olho para mostrar ou esconder blocos conforme a rotina do seu ateliê.',
+                      },
+                      {
+                        step: '2',
+                        title: 'Arrastar e reordenar',
+                        text: 'Segure o ícone de pontos à esquerda (ou use as setas subir/descer) para colocar seus indicadores principais no topo.',
+                      },
+                      {
+                        step: '3',
+                        title: 'Ajustar tamanho dos blocos',
+                        text: 'Escolha entre 100%, Principal (66%), Metade (50%) ou Lateral (33%) para aproveitar melhor telas largas ou notebooks.',
+                      },
+                      {
+                        step: '4',
+                        title: 'Fixar, salvar e restaurar',
+                        text: 'Use a estrela para fixar um bloco no topo. Todas as preferências são salvas automaticamente e podem ser revertidas em "Restaurar Padrões".',
+                      },
+                    ].map((item) => (
+                      <div
+                        key={item.step}
+                        className="p-3.5 rounded-xl bg-[var(--surface-subtle)] border border-[var(--border)] space-y-1"
+                      >
+                        <div className="flex items-center gap-2 font-bold text-[var(--fg)]">
+                          <span className="w-5 h-5 rounded-full bg-[var(--primary)] text-white text-[10.5px] flex items-center justify-center shrink-0">
+                            {item.step}
+                          </span>
+                          <span>{item.title}</span>
+                        </div>
+                        <p className="text-[11.5px] text-[var(--fg-muted)] leading-relaxed pl-7">
+                          {item.text}
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
             </Card>
           </motion.div>
@@ -773,6 +870,38 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onViewChange, onQu
           setBannerConfig={setBannerConfig}
         />
       </MotionReveal>
+
+      {/* Real-time Studio 2D pending proposals banner */}
+      {pendingStudioCount > 0 && (
+        <MotionReveal delay={0.04}>
+          <Card
+            padding="sm"
+            className="border-[var(--primary-soft-border)] bg-[var(--primary-soft)] flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+          >
+            <div className="flex items-center gap-3 text-xs">
+              <div className="w-9 h-9 rounded-xl bg-[var(--primary)] text-white flex items-center justify-center shrink-0">
+                <Sparkles size={16} />
+              </div>
+              <div>
+                <p className="font-bold text-[var(--fg)]">
+                  {pendingStudioCount} {pendingStudioCount === 1 ? 'solicitação recebida' : 'solicitações recebidas'} no Estúdio 2D
+                </p>
+                <p className="text-[11px] text-[var(--fg-muted)]">
+                  Confira os modelos montados pelos clientes na Central do Ateliê e encaminhe para Precificação.
+                </p>
+              </div>
+            </div>
+            <Button
+              size="sm"
+              variant="primary"
+              rightIcon={<ArrowRight size={13} />}
+              onClick={() => onViewChange('studio-admin', { tab: 'requests' })}
+            >
+              Abrir Central
+            </Button>
+          </Card>
+        </MotionReveal>
+      )}
 
       {/* Persistent First-Win Onboarding Guidance (stays until all 4 steps complete or user dismisses) */}
       {!onboardingDismissed && !onboardingSummary.allCompleted && (

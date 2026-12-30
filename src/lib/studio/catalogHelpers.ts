@@ -841,10 +841,12 @@ export function calculateCreationBom(
   const paiItem = slots.paiNosso?.materialId ? inventoryMap.get(slots.paiNosso.materialId) : null;
   const entItem = slots.entremeio?.materialId ? inventoryMap.get(slots.entremeio.materialId) : null;
   const cruzItem = slots.crucifixo?.materialId ? inventoryMap.get(slots.crucifixo.materialId) : null;
+  const prefixIfMissing = (prefix: string, label: string) =>
+    label.toLowerCase().startsWith(prefix.toLowerCase()) ? label : `${prefix} ${label}`;
   if (aveItem) descParts.push(`Ave-Marias em ${materialConfigMap?.[aveItem.id]?.displayName || aveItem.name}`);
   if (paiItem) descParts.push(`Mistérios em ${materialConfigMap?.[paiItem.id]?.displayName || paiItem.name}`);
-  if (entItem) descParts.push(`Entremeio ${materialConfigMap?.[entItem.id]?.displayName || entItem.name}`);
-  if (cruzItem) descParts.push(`Crucifixo ${materialConfigMap?.[cruzItem.id]?.displayName || cruzItem.name}`);
+  if (entItem) descParts.push(prefixIfMissing('Entremeio', materialConfigMap?.[entItem.id]?.displayName || entItem.name));
+  if (cruzItem) descParts.push(prefixIfMissing('Crucifixo', materialConfigMap?.[cruzItem.id]?.displayName || cruzItem.name));
 
   return {
     bom,

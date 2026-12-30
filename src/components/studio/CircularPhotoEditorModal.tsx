@@ -76,31 +76,33 @@ export function CircularPhotoEditorModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-black/45 backdrop-blur-xs flex items-center justify-center p-4"
+      className="fixed inset-0 z-50 bg-[#0C1222]/55 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4"
       onClick={onClose}
     >
       <div
-        className="w-full max-w-2xl rounded-[22px] bg-white border border-[#E4E7EC] shadow-2xl overflow-hidden"
+        role="dialog"
+        aria-modal="true"
+        className="w-full max-w-2xl max-h-[92dvh] flex flex-col rounded-t-[26px] sm:rounded-[26px] bg-white border border-[#E2E7F0] shadow-2xl overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="px-5 py-4 border-b border-[#E4E7EC] flex items-center justify-between gap-3">
-          <div>
-            <h2 className="text-base font-bold text-[#14161F]">
+        <div className="px-5 py-3.5 border-b border-[#EAEEF5] flex items-center justify-between gap-3 shrink-0">
+          <div className="min-w-0">
+            <h2 className="text-base font-bold text-[#12151E]">
               Enquadramento &amp; Tratamento da Fotografia
             </h2>
-            <p className="text-xs text-[#667085] mt-0.5 truncate max-w-md">{title}</p>
+            <p className="text-xs text-[#5B6679] mt-0.5 truncate max-w-md">{title}</p>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="p-1.5 rounded-lg text-[#667085] hover:bg-[#F2F4F7]"
+            className="min-w-[44px] min-h-[44px] -mr-2 inline-flex items-center justify-center rounded-xl text-[#5B6679] hover:text-[#12151E] hover:bg-[#F4F6FA] cursor-pointer"
             aria-label="Fechar"
           >
-            <X className="w-4 h-4" />
+            <X className="w-5 h-5" />
           </button>
         </div>
 
-        <div className="p-5 grid grid-cols-1 md:grid-cols-12 gap-5 items-start">
+        <div className="p-5 overflow-y-auto grid grid-cols-1 md:grid-cols-12 gap-5 items-start flex-1">
           {/* Preview side */}
           <div className="md:col-span-5 space-y-3">
             <div className="aspect-square rounded-2xl bg-[#F8F9FB] border border-[#E4E7EC] flex items-center justify-center p-5 relative overflow-hidden">
@@ -270,7 +272,7 @@ export function CircularPhotoEditorModal({
           </div>
         </div>
 
-        <div className="px-5 py-3.5 border-t border-[#E4E7EC] bg-[#F8F9FB] flex flex-wrap items-center justify-between gap-2">
+        <div className="px-5 pt-3.5 pb-[max(1rem,env(safe-area-inset-bottom))] border-t border-[#EAEEF5] bg-[#FAFBFC] flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 shrink-0">
           <button
             type="button"
             onClick={() =>
@@ -280,7 +282,7 @@ export function CircularPhotoEditorModal({
                 beadSheen: opts.circular,
               })
             }
-            className="inline-flex items-center gap-1.5 h-9 px-3 rounded-full border border-[#E4E7EC] bg-white text-xs font-semibold text-[#374151] hover:bg-[#F2F4F7]"
+            className="inline-flex items-center justify-center gap-1.5 min-h-[42px] px-4 rounded-full border border-[#E2E7F0] bg-white text-xs font-semibold text-[#334155] hover:bg-[#F4F6FA] cursor-pointer"
           >
             <RotateCcw className="w-3.5 h-3.5" />
             Restaurar padrão
@@ -289,7 +291,7 @@ export function CircularPhotoEditorModal({
             <button
               type="button"
               onClick={onClose}
-              className="h-9 px-4 rounded-full border border-[#E4E7EC] bg-white text-xs font-semibold text-[#374151] hover:bg-[#F2F4F7]"
+              className="flex-1 sm:flex-none min-h-[44px] px-4 rounded-full border border-[#E2E7F0] bg-white text-xs font-semibold text-[#334155] hover:bg-[#F4F6FA] cursor-pointer"
             >
               Cancelar
             </button>
@@ -297,7 +299,7 @@ export function CircularPhotoEditorModal({
               type="button"
               disabled={!previewUrl || busy}
               onClick={() => onSave(previewUrl, dominantHex, opts)}
-              className="inline-flex items-center gap-1.5 h-9 px-4 rounded-full bg-[#14161F] hover:bg-[#272B3A] text-white text-xs font-semibold disabled:opacity-50"
+              className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 min-h-[44px] px-5 rounded-full bg-[#12151E] hover:bg-[#232938] text-white text-xs font-semibold disabled:opacity-50 cursor-pointer"
             >
               <Check className="w-3.5 h-3.5" />
               Aplicar Versão Ajustada

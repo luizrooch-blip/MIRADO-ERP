@@ -22,6 +22,7 @@ import {
   User,
 } from 'lucide-react';
 import { useAuth } from '../../hooks/useAuth';
+import { createSupabaseBrowserClient, isSupabaseConfigured } from '../../lib/supabase/client';
 import { safeStorage } from '../../utils/storage';
 import { applyThemeMode } from '../../utils/theme';
 import type { BillingCycle, PlanId } from '../../domain/types/auth';
@@ -67,8 +68,8 @@ const formatBRL = (value: number) =>
 const getPasswordStrength = (pwd: string): { score: number; label: string; color: string } => {
   if (!pwd) return { score: 0, label: '', color: 'bg-[#E7DEC9]' };
   let score = 0;
-  if (pwd.length >= 6) score++;
   if (pwd.length >= 8) score++;
+  if (pwd.length >= 10) score++;
   if (/[A-Z]/.test(pwd) && /[0-9]/.test(pwd)) score++;
   if (/[^A-Za-z0-9]/.test(pwd)) score++;
   if (score <= 1) return { score: 1, label: 'Fraca', color: 'bg-rose-400' };
@@ -85,11 +86,16 @@ export const ModernAuthView: React.FC<ModernAuthViewProps> = ({
   initialEmail = '',
   initialAtelierName = '',
   stripeConfigured = false,
+  supabaseConfigured = false,
   onBackToLanding,
 }) => {
-  const { login, loginWithGoogle, register, recoverPassword, resetPassword, loading } = useAuth();
+  const { login, register, recoverPassword, resetPassword, logout, loading } = useAuth();
+  const usesSupabaseAuth = supabaseConfigured || isSupabaseConfigured();
 
   const [mode, setMode] = useState<AuthViewMode>(initialMode);
+  const [recoverySessionState, setRecoverySessionState] = useState<'checking' | 'ready' | 'missing'>(
+    usesSupabaseAuth && initialMode === 'reset' ? 'checking' : 'ready'
+  );
   const [theme, setTheme] = useState<'light' | 'dark'>('light');
   const [notice, setNotice] = useState<PillNotice | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -157,16 +163,39 @@ export const ModernAuthView: React.FC<ModernAuthViewProps> = ({
       }
     } catch {}
 
-    // Display OAuth callback errors (e.g. Google email not registered or suspended)
+    // Display OAuth / password recovery errors from query string or URL hash fragment
     if (typeof window !== 'undefined') {
       const params = new URLSearchParams(window.location.search);
+      const rawHash = window.location.hash.startsWith('#') ? window.location.hash.slice(1) : '';
+      const hashParams = new URLSearchParams(rawHash);
       const authError = params.get('auth_error');
+      const supaError = params.get('error') || hashParams.get('error');
+      const supaErrorCode = params.get('error_code') || hashParams.get('error_code');
+      const supaErrorDesc = params.get('error_description') || hashParams.get('error_description');
       const emailParam = params.get('email');
       if (emailParam) {
         setEmailOrUsername(emailParam);
         setRegEmail(emailParam);
       }
-      if (authError === 'google_email_not_registered') {
+      if (supaError || supaErrorCode) {
+        const msg =
+          supaErrorCode === 'otp_expired'
+            ? 'O link de recuperação expirou ou já foi utilizado. Solicite um novo link abaixo.'
+            : supaErrorDesc
+              ? decodeURIComponent(supaErrorDesc.replace(/\+/g, ' '))
+              : 'Não foi possível validar o link de acesso. Solicite um novo link.';
+        pushNotice('error', msg, 8000);
+        setMode('recover');
+        params.delete('error');
+        params.delete('error_code');
+        params.delete('error_description');
+        const nextQuery = params.toString();
+        window.history.replaceState(
+          {},
+          '',
+          `${window.location.pathname}${nextQuery ? `?${nextQuery}` : ''}`
+        );
+      } else if (authError === 'google_email_not_registered') {
         pushNotice(
           'error',
           emailParam
@@ -183,7 +212,7 @@ export const ModernAuthView: React.FC<ModernAuthViewProps> = ({
       } else if (authError === 'callback_failed') {
         pushNotice(
           'error',
-          'Não foi possível concluir a autenticação com o Google. Tente novamente.',
+          'Não foi possível concluir a autenticação. Tente novamente.',
           6000
         );
       }
@@ -203,6 +232,75 @@ export const ModernAuthView: React.FC<ModernAuthViewProps> = ({
       if (noticeTimerRef.current) window.clearTimeout(noticeTimerRef.current);
     };
   }, []);
+
+  // Verify or establish Supabase recovery session when arriving at the reset-password screen
+  useEffect(() => {
+    if (!usesSupabaseAuth || mode !== 'reset') {
+      setRecoverySessionState('ready');
+      return;
+    }
+    const client = createSupabaseBrowserClient();
+    if (!client) {
+      setRecoverySessionState('missing');
+      return;
+    }
+
+    let cancelled = false;
+    setRecoverySessionState('checking');
+
+    const { data: listener } = client.auth.onAuthStateChange((event, supaSession) => {
+      if (cancelled) return;
+      if ((event === 'PASSWORD_RECOVERY' || event === 'SIGNED_IN') && supaSession) {
+        setRecoverySessionState('ready');
+      }
+    });
+
+    const resolveSession = async () => {
+      try {
+        if (typeof window !== 'undefined') {
+          const params = new URLSearchParams(window.location.search);
+          const code = params.get('code');
+          if (code) {
+            const { data, error } = await client.auth.exchangeCodeForSession(code);
+            params.delete('code');
+            const nextQuery = params.toString();
+            window.history.replaceState(
+              {},
+              '',
+              `${window.location.pathname}${nextQuery ? `?${nextQuery}` : ''}${window.location.hash}`
+            );
+            if (!cancelled) {
+              if (!error && data?.session) {
+                setRecoverySessionState('ready');
+                return;
+              }
+              pushNotice(
+                'error',
+                'O link de recuperação expirou ou já foi utilizado. Solicite um novo link abaixo.',
+                7500
+              );
+              setRecoverySessionState('missing');
+              return;
+            }
+          }
+        }
+        const { data } = await client.auth.getSession();
+        if (!cancelled) {
+          setRecoverySessionState(data?.session ? 'ready' : 'missing');
+        }
+      } catch {
+        if (!cancelled) {
+          setRecoverySessionState('missing');
+        }
+      }
+    };
+
+    void resolveSession();
+    return () => {
+      cancelled = true;
+      listener.subscription.unsubscribe();
+    };
+  }, [usesSupabaseAuth, mode]);
 
   useEffect(() => {
     if (resendCooldown <= 0) return;
@@ -306,14 +404,21 @@ export const ModernAuthView: React.FC<ModernAuthViewProps> = ({
     try {
       const res = await recoverPassword(recoverEmail.trim().toLowerCase());
       if (res.success) {
-        pushNotice('success', 'Código enviado! Verifique sua caixa de entrada.');
+        pushNotice(
+          'success',
+          usesSupabaseAuth
+            ? 'Link de recuperação enviado! Verifique sua caixa de entrada e spam.'
+            : 'Código enviado! Verifique sua caixa de entrada.'
+        );
         setOtpChars(['', '', '', '', '', '']);
         setRawCodeOverride('');
         setResendCooldown(30);
         setMode('verify');
-        window.setTimeout(() => otpRefs.current[0]?.focus(), 220);
+        if (!usesSupabaseAuth) {
+          window.setTimeout(() => otpRefs.current[0]?.focus(), 220);
+        }
       } else {
-        pushNotice('error', res.message || 'Não foi possível enviar o código.');
+        pushNotice('error', res.message || 'Não foi possível enviar as instruções de recuperação.');
       }
     } finally {
       setSubmitting(false);
@@ -327,9 +432,14 @@ export const ModernAuthView: React.FC<ModernAuthViewProps> = ({
       const res = await recoverPassword(recoverEmail.trim().toLowerCase());
       if (res.success) {
         setResendCooldown(30);
-        pushNotice('success', 'Novo código enviado para seu e-mail.');
+        pushNotice(
+          'success',
+          usesSupabaseAuth
+            ? 'Novo link de recuperação enviado para seu e-mail.'
+            : 'Novo código enviado para seu e-mail.'
+        );
       } else {
-        pushNotice('error', res.message || 'Erro ao reenviar código.');
+        pushNotice('error', res.message || 'Erro ao reenviar instruções.');
       }
     } finally {
       setSubmitting(false);
@@ -382,6 +492,14 @@ export const ModernAuthView: React.FC<ModernAuthViewProps> = ({
       pushNotice('error', 'As senhas não coincidem. Confira e tente novamente.');
       return;
     }
+    if (usesSupabaseAuth && recoverySessionState !== 'ready') {
+      pushNotice(
+        'error',
+        'Abra o link de recuperação enviado ao seu e-mail ou solicite um novo link.',
+        6000
+      );
+      return;
+    }
     setSubmitting(true);
     try {
       const res = await resetPassword(fullResetCode, newPassword);
@@ -391,26 +509,13 @@ export const ModernAuthView: React.FC<ModernAuthViewProps> = ({
         setNewPassword('');
         setConfirmNewPassword('');
         setEmailOrUsername(recoverEmail);
+        if (usesSupabaseAuth) {
+          await logout();
+          if (onSuccess) onSuccess();
+        }
         window.setTimeout(() => setMode('login'), 900);
       } else {
-        pushNotice('error', res.message || 'Código inválido ou expirado.');
-      }
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
-  const handleGoogleClick = async (intent: 'login' | 'register' = 'login') => {
-    setSubmitting(true);
-    try {
-      const res = await loginWithGoogle(intent);
-      if (res.success) {
-        pushNotice('info', 'Redirecionando para o Google...');
-        window.setTimeout(() => {
-          if (onSuccess) onSuccess();
-        }, 380);
-      } else {
-        pushNotice('error', res.error || 'Falha ao conectar com a conta Google.');
+        pushNotice('error', res.message || 'Link ou código inválido ou expirado.');
       }
     } finally {
       setSubmitting(false);
@@ -585,7 +690,7 @@ export const ModernAuthView: React.FC<ModernAuthViewProps> = ({
                     {mode === 'login' && 'Bem-vindo de volta'}
                     {mode === 'register' && 'Crie a conta do ateliê'}
                     {mode === 'recover' && 'Recuperar senha'}
-                    {mode === 'verify' && 'Inserir código'}
+                    {mode === 'verify' && (usesSupabaseAuth ? 'Verifique seu e-mail' : 'Inserir código')}
                     {mode === 'reset' && 'Definir nova senha'}
                   </h1>
                   <p
@@ -595,9 +700,14 @@ export const ModernAuthView: React.FC<ModernAuthViewProps> = ({
                   >
                     {mode === 'login' && 'Entre com suas credenciais para acessar o painel MIRADO.'}
                     {mode === 'register' && 'Comece gratuitamente. Você tem 20 dias para experimentar o MIRADO.'}
-                    {mode === 'recover' && 'Informe seu e-mail para receber o código de verificação.'}
+                    {mode === 'recover' &&
+                      (usesSupabaseAuth
+                        ? 'Informe seu e-mail para receber o link de redefinição de senha.'
+                        : 'Informe seu e-mail para receber o código de verificação.')}
                     {mode === 'verify' &&
-                      `Enviamos um código para ${recoverEmail || 'seu e-mail'}.`}
+                      (usesSupabaseAuth
+                        ? `Enviamos um link de recuperação para ${recoverEmail || 'seu e-mail'}.`
+                        : `Enviamos um código para ${recoverEmail || 'seu e-mail'}.`)}
                     {mode === 'reset' && 'Crie uma senha forte e confirme abaixo.'}
                   </p>
                 </motion.div>
@@ -718,31 +828,6 @@ export const ModernAuthView: React.FC<ModernAuthViewProps> = ({
                       )}
                     </button>
                   </div>
-
-                  <div className="flex items-center gap-3 py-1 text-[11px] text-[#9A8F80]">
-                    <span className={`h-px flex-1 ${isDark ? 'bg-white/10' : 'bg-[#EAE0D0]'}`} />
-                    <span>Ou continue com</span>
-                    <span className={`h-px flex-1 ${isDark ? 'bg-white/10' : 'bg-[#EAE0D0]'}`} />
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={() => handleGoogleClick('login')}
-                    disabled={isBusy}
-                    className={`w-full h-11 rounded-xl border text-[12.5px] font-semibold transition-all inline-flex items-center justify-center gap-2.5 cursor-pointer disabled:opacity-60 ${
-                      isDark
-                        ? 'bg-white/[0.04] border-white/12 text-[#F5EFE6] hover:bg-white/[0.08]'
-                        : 'bg-white border-[#DFD5C5] text-[#1F1C18] hover:bg-[#FAF7F2] hover:border-[#C5B08C]'
-                    }`}
-                  >
-                    <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
-                      <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" />
-                      <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" />
-                      <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z" />
-                      <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z" />
-                    </svg>
-                    <span>Google</span>
-                  </button>
 
                   <div
                     className={`rounded-2xl border px-3.5 py-2.5 text-center space-y-1.5 ${
@@ -874,7 +959,8 @@ export const ModernAuthView: React.FC<ModernAuthViewProps> = ({
                         type={showRegPassword ? 'text' : 'password'}
                         value={regPassword}
                         onChange={(e) => setRegPassword(e.target.value)}
-                        placeholder="Mínimo 6 caracteres"
+                        placeholder="Mínimo 8 caracteres"
+                        minLength={8}
                         autoComplete="new-password"
                         required
                         className={`${inputClass} pl-10 pr-10`}
@@ -968,31 +1054,6 @@ export const ModernAuthView: React.FC<ModernAuthViewProps> = ({
                     Sem cobrança durante o período experimental.
                   </p>
 
-                  <div className="flex items-center gap-3 py-0.5 text-[11px] text-[#9A8F80]">
-                    <span className={`h-px flex-1 ${isDark ? 'bg-white/10' : 'bg-[#EAE0D0]'}`} />
-                    <span>Ou cadastre-se com</span>
-                    <span className={`h-px flex-1 ${isDark ? 'bg-white/10' : 'bg-[#EAE0D0]'}`} />
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={() => handleGoogleClick('register')}
-                    disabled={isBusy}
-                    className={`w-full h-10 rounded-xl border text-[12px] font-semibold transition-all inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60 ${
-                      isDark
-                        ? 'bg-white/[0.04] border-white/12 text-[#F5EFE6] hover:bg-white/[0.08]'
-                        : 'bg-white border-[#DFD5C5] text-[#1F1C18] hover:bg-[#FAF7F2]'
-                    }`}
-                  >
-                    <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
-                      <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" />
-                      <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" />
-                      <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z" />
-                      <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z" />
-                    </svg>
-                    <span>Google</span>
-                  </button>
-
                   <p
                     className={`text-center text-[12px] pt-0.5 ${
                       isDark ? 'text-[#B4A796]' : 'text-[#6D6357]'
@@ -1056,7 +1117,7 @@ export const ModernAuthView: React.FC<ModernAuthViewProps> = ({
                         <span>Enviando...</span>
                       </>
                     ) : (
-                      <span>Enviar código</span>
+                      <span>{usesSupabaseAuth ? 'Enviar link de recuperação' : 'Enviar código'}</span>
                     )}
                   </button>
 
@@ -1077,8 +1138,66 @@ export const ModernAuthView: React.FC<ModernAuthViewProps> = ({
                 </motion.form>
               )}
 
-              {/* STATE 4: VERIFY CODE (video-inspired OTP input slots + full paste support) */}
-              {mode === 'verify' && (
+              {/* STATE 4: VERIFY CODE / CHECK EMAIL */}
+              {mode === 'verify' && usesSupabaseAuth && (
+                <motion.div
+                  key="form-verify-link"
+                  initial={{ opacity: 0, y: 10, filter: 'blur(6px)' }}
+                  animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
+                  exit={{ opacity: 0, y: -10, filter: 'blur(6px)' }}
+                  transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
+                  className="space-y-4"
+                >
+                  <div
+                    className={`rounded-2xl border p-4 text-center space-y-2 ${
+                      isDark
+                        ? 'bg-white/[0.04] border-white/12 text-[#E5DAC8]'
+                        : 'bg-[#FAF5EB] border-[#E8DACA] text-[#4E4438]'
+                    }`}
+                  >
+                    <p className="text-[12.5px] leading-relaxed">
+                      Abra o e-mail recebido e clique no botão de redefinição para criar sua nova senha.
+                    </p>
+                    <p
+                      className={`text-[11px] ${
+                        isDark ? 'text-[#A89B89]' : 'text-[#7A6E5F]'
+                      }`}
+                    >
+                      Não encontrou? Confira também a pasta de <strong>Spam</strong> ou <strong>Lixo Eletrônico</strong>.
+                    </p>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={handleResendCode}
+                    disabled={resendCooldown > 0 || isBusy}
+                    className="w-full h-11 rounded-full bg-gradient-to-r from-[#241E17] to-[#1B1611] dark:from-[#C9A361] dark:to-[#9A7231] hover:brightness-110 text-white text-[13px] font-semibold transition-all cursor-pointer disabled:opacity-60"
+                  >
+                    {resendCooldown > 0 ? `Reenviar link em ${resendCooldown}s` : 'Reenviar link'}
+                  </button>
+
+                  <div className="flex items-center justify-between text-[12px] pt-1">
+                    <button
+                      type="button"
+                      onClick={() => setMode('recover')}
+                      className={`hover:underline cursor-pointer ${
+                        isDark ? 'text-[#B4A796]' : 'text-[#6D6357]'
+                      }`}
+                    >
+                      Alterar e-mail
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setMode('login')}
+                      className="font-bold text-[#9A7231] dark:text-[#DFC186] hover:underline cursor-pointer"
+                    >
+                      Voltar ao login
+                    </button>
+                  </div>
+                </motion.div>
+              )}
+
+              {mode === 'verify' && !usesSupabaseAuth && (
                 <motion.form
                   key="form-verify"
                   initial={{ opacity: 0, y: 10, filter: 'blur(6px)' }}
@@ -1167,6 +1286,21 @@ export const ModernAuthView: React.FC<ModernAuthViewProps> = ({
                   onSubmit={handleResetSubmit}
                   className="space-y-3.5"
                 >
+                  {usesSupabaseAuth && recoverySessionState === 'missing' && (
+                    <div className="rounded-xl border border-amber-300/70 bg-amber-50 dark:bg-amber-950/30 dark:border-amber-500/40 px-3.5 py-2.5 text-[12px] text-amber-900 dark:text-amber-200 space-y-1.5">
+                      <p>
+                        Link de recuperação ausente ou expirado. Solicite um novo link para redefinir sua senha.
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => setMode('recover')}
+                        className="font-bold underline cursor-pointer"
+                      >
+                        Solicitar novo link
+                      </button>
+                    </div>
+                  )}
+
                   <div className="space-y-1.5">
                     <label
                       className={`block text-[10.5px] font-bold uppercase tracking-[0.1em] ${
@@ -1184,7 +1318,8 @@ export const ModernAuthView: React.FC<ModernAuthViewProps> = ({
                         type={showNewPassword ? 'text' : 'password'}
                         value={newPassword}
                         onChange={(e) => setNewPassword(e.target.value)}
-                        placeholder="Mínimo 6 caracteres"
+                        placeholder="Mínimo 8 caracteres"
+                        minLength={8}
                         required
                         className={`${inputClass} pl-10 pr-10`}
                       />
@@ -1225,10 +1360,10 @@ export const ModernAuthView: React.FC<ModernAuthViewProps> = ({
 
                   <button
                     type="submit"
-                    disabled={isBusy}
+                    disabled={isBusy || (usesSupabaseAuth && recoverySessionState !== 'ready')}
                     className="w-full h-11 rounded-full bg-gradient-to-r from-[#241E17] to-[#1B1611] dark:from-[#C9A361] dark:to-[#9A7231] hover:brightness-110 text-white text-[13px] font-semibold transition-all inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
                   >
-                    {isBusy ? (
+                    {isBusy || (usesSupabaseAuth && recoverySessionState === 'checking') ? (
                       <RefreshCw size={15} className="animate-spin" />
                     ) : (
                       <span>Atualizar senha</span>

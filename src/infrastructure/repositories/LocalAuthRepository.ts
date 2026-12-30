@@ -313,8 +313,8 @@ export class LocalAuthRepository implements IAuthRepository {
     if (!data.acceptTerms) {
       return { success: false, error: 'Você precisa aceitar os termos de uso para continuar.' };
     }
-    if (!data.password || data.password.length < 6) {
-      return { success: false, error: 'A senha deve ter pelo menos 6 caracteres.' };
+    if (!data.password || data.password.length < 8) {
+      return { success: false, error: 'A senha deve ter pelo menos 8 caracteres.' };
     }
 
     const existing = await this.userRepo.getByEmail(data.email);
@@ -458,8 +458,8 @@ export class LocalAuthRepository implements IAuthRepository {
 
   async resetPassword(token: string, newPassword: string): Promise<{ success: boolean; message: string }> {
     const cleanToken = token.trim().toUpperCase();
-    if (!cleanToken || !newPassword || newPassword.length < 6) {
-      return { success: false, message: 'Informe um código válido e uma senha com pelo menos 6 caracteres.' };
+    if (!cleanToken || !newPassword || newPassword.length < 8) {
+      return { success: false, message: 'Informe um código válido e uma senha com pelo menos 8 caracteres.' };
     }
 
     try {
@@ -506,8 +506,8 @@ export class LocalAuthRepository implements IAuthRepository {
   }
 
   async changePassword(userId: string, currentPass: string, newPass: string): Promise<{ success: boolean; message: string }> {
-    if (!newPass || newPass.length < 6) {
-      return { success: false, message: 'A nova senha deve ter no mínimo 6 caracteres.' };
+    if (!newPass || newPass.length < 8) {
+      return { success: false, message: 'A nova senha deve ter no mínimo 8 caracteres.' };
     }
 
     const user = await this.userRepo.getById(userId);

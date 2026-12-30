@@ -2,8 +2,12 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { useDb } from '../context/DbContext';
 import { useSubscription } from '../hooks/useSubscription';
 import { Product, ProductPaymentVariation } from '../types/erp';
+import type { StudioCostSnapshot, StudioRequest } from '../types/studio';
 import { calculateProductCostBreakdown } from '../utils/pricing';
 import { getChartPalette } from '../utils/theme';
+import { safeStorage } from '../utils/storage';
+import { createSupabaseBrowserClient } from '../lib/supabase/client';
+import { HelpHint } from './ui/HelpHint';
 import {
   DollarSign,
   RefreshCw,
@@ -19,12 +23,15 @@ import {
   Package,
   Percent,
   Check,
+  ArrowLeft,
+  Sparkles,
 } from 'lucide-react';
 import { toast } from './Toast';
 import {
   Button,
   Card,
   Alert,
+  Badge,
   VaultHeader,
   VaultKpiSparkCard,
   VaultKpiGaugeCard,
@@ -33,12 +40,20 @@ import {
 } from './ui';
 
 interface PricingViewProps {
-  onNavigate?: (view: string) => void;
+  onNavigate?: (view: string, params?: Record<string, any>) => void;
+  initialStudioRequest?: StudioRequest;
+  onClearStudioRequest?: () => void;
 }
 
-export const PricingView: React.FC<PricingViewProps> = ({ onNavigate }) => {
-  const { products, inventory, settings, updateProduct, addProduct, updateSettings } = useDb();
+export const PricingView: React.FC<PricingViewProps> = ({
+  onNavigate,
+  initialStudioRequest,
+  onClearStudioRequest,
+}) => {
+  const { products, inventory, settings, updateProduct, addProduct, updateSettings, currentTenant } = useDb();
   const { isExpired } = useSubscription();
+  const [activeStudioReq, setActiveStudioReq] = useState<StudioRequest | null>(initialStudioRequest || null);
+  const [savingStudioPricing, setSavingStudioPricing] = useState(false);
 
   const chartColors = useMemo(
     () =>
@@ -114,16 +129,185 @@ export const PricingView: React.FC<PricingViewProps> = ({ onNavigate }) => {
   );
   const activeProducts = useMemo(() => products.filter((p) => !p.isDeleted), [products]);
 
-  // Initialize defaults from system settings
+  // Load Studio 2D request automatically when forwarded from Central do Ateliê
   useEffect(() => {
-    if (settings) {
+    if (!initialStudioRequest) return;
+    setActiveStudioReq(initialStudioRequest);
+    setSelectedProductId('');
+    setProdName(`${initialStudioRequest.templateName} (${initialStudioRequest.code})`);
+    setProdCategory('Terços de Noiva');
+    setProdSku(initialStudioRequest.code);
+    setProdDescription(
+      [
+        `Cliente: ${initialStudioRequest.clientName}`,
+        initialStudioRequest.compositionDescription,
+        initialStudioRequest.originalPersonalization?.engravingText
+          ? `Gravação: "${initialStudioRequest.originalPersonalization.engravingText}"`
+          : '',
+      ]
+        .filter(Boolean)
+        .join(' · ')
+    );
+
+    const bomSource = initialStudioRequest.adjustedBom?.length
+      ? initialStudioRequest.adjustedBom
+      : initialStudioRequest.originalBom || [];
+    setSelectedInsumos(
+      bomSource.map((item) => ({
+        materialId: item.materialId,
+        quantity: Number(item.quantity) || 1,
+      }))
+    );
+
+    const snap = initialStudioRequest.costSnapshot;
+    if (snap) {
+      setLossPercent(snap.lossPercent);
+      setLaborTimeInput(String(snap.estimatedMinutes));
+      setLaborTimeUnit('min');
+      setLaborHourlyRate(snap.laborHourlyRate);
+      setCostOperacional(snap.indirectCosts);
+      setCostEmbalagem(0);
+      setCostEnergia(0);
+      setCostFerramentas(0);
+      setCustomFeePix(snap.variableTaxesPercent);
+      setTargetMarginPercent(snap.targetMarginPercent);
+      setOverridePriceStr(snap.finalPrice > 0 ? String(snap.finalPrice) : '');
+    } else {
+      setLossPercent(3);
+      setLaborTimeInput('45');
+      setLaborTimeUnit('min');
+      if (settings?.laborHourlyRate) setLaborHourlyRate(settings.laborHourlyRate);
+      if (settings?.defaultMarginPercent) {
+        setTargetMarginPercent(Math.min(80, Math.max(15, settings.defaultMarginPercent)));
+      }
+      setOverridePriceStr('');
+    }
+    toast.info(
+      'Solicitação importada',
+      `Materiais e dados de ${initialStudioRequest.code} carregados para precificação.`
+    );
+  }, [initialStudioRequest, settings?.laborHourlyRate, settings?.defaultMarginPercent]);
+
+  const handleSaveStudioPricing = async () => {
+    if (!activeStudioReq) return;
+    if (selectedInsumos.length === 0) {
+      toast.warning('Composição vazia', 'Adicione ao menos um insumo antes de concluir a precificação.');
+      return;
+    }
+    setSavingStudioPricing(true);
+    try {
+      const tenantId = currentTenant?.id || 'tenant_atelie_sagrado';
+      const rawJwt = safeStorage.getItem('as_jwt') || safeStorage.getItem('as_access_token') || '';
+      const headers: Record<string, string> = {
+        'Content-Type': 'application/json',
+        'x-tenant-id': tenantId,
+      };
+      if (rawJwt.split('.').length === 3) {
+        headers.Authorization = `Bearer ${rawJwt}`;
+      } else {
+        try {
+          const supabase = createSupabaseBrowserClient();
+          const { data } = (await supabase?.auth.getSession()) || { data: { session: null } };
+          if (data?.session?.access_token) {
+            headers.Authorization = `Bearer ${data.session.access_token}`;
+          }
+        } catch {}
+      }
+
+      const bomItems = breakdown.materialsList.map((item) => {
+        const inv = inventory.find((i) => i.id === item.materialId);
+        const avail = inv ? Math.max(0, Number(inv.quantity || 0) - Number(inv.reserved || 0)) : 0;
+        const orig = (activeStudioReq.originalBom || []).find((b) => b.materialId === item.materialId);
+        return {
+          materialId: item.materialId,
+          name: item.name,
+          code: inv?.code || orig?.code || '',
+          role: orig?.role || 'ave_maria',
+          quantity: item.quantity,
+          unit: item.unit,
+          unitPrice: item.unitValue,
+          totalPrice: item.totalCost,
+          imageUrl: inv?.imageUrl || orig?.imageUrl,
+          cutoutUrl: orig?.cutoutUrl,
+          availableStock: avail,
+          isStockSufficient: avail >= item.quantity,
+        };
+      });
+
+      const finalPriceRounded = Number(basePriceFinal.toFixed(2));
+      const variableTaxesAmount = Number((finalPriceRounded * (customFeePix / 100)).toFixed(2));
+      const snapshot: StudioCostSnapshot = {
+        capturedAt: new Date().toISOString(),
+        formula: 'calculateProductCostBreakdown + totalBaseCost / (1 - targetMargin)',
+        rawMaterialsCost: breakdown.materialsCost,
+        lossPercent: breakdown.lossPercent,
+        lossCost: breakdown.lossCost,
+        laborHourlyRate: breakdown.laborHourlyRate,
+        estimatedMinutes: productionTimeMin,
+        laborCost: breakdown.laborCost,
+        indirectCosts: breakdown.indirectCostsTotal,
+        manufacturingCost: Number(
+          (breakdown.materialsCost + breakdown.lossCost + breakdown.laborCost).toFixed(2)
+        ),
+        variableTaxesPercent: customFeePix,
+        variableTaxesAmount,
+        targetMarginPercent,
+        suggestedPrice: Number(suggestedBasePrice.toFixed(2)),
+        discountAmount: 0,
+        finalPrice: finalPriceRounded,
+        bomItems,
+      };
+
+      const res = await fetch('/api/studio/requests', {
+        method: 'PATCH',
+        headers,
+        credentials: 'include',
+        body: JSON.stringify({
+          id: activeStudioReq.id,
+          status: 'precificacao_concluida',
+          statusNote: `Precificação concluída no módulo Precificação (R$ ${finalPriceRounded.toFixed(2)}, margem alvo ${targetMarginPercent}%).`,
+          costSnapshot: snapshot,
+          adjustedBom: bomItems,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        toast.error(
+          'Erro ao registrar precificação',
+          data?.message || data?.error || 'Não foi possível retornar a precificação à Central do Ateliê.'
+        );
+        return;
+      }
+
+      toast.success(
+        'Precificação registrada!',
+        `${activeStudioReq.code} retornou para a Central do Ateliê com o preço de R$ ${finalPriceRounded.toFixed(2)}.`
+      );
+      const reqId = activeStudioReq.id;
+      setActiveStudioReq(null);
+      onClearStudioRequest?.();
+      onNavigate?.('studio-admin', {
+        tab: 'requests',
+        selectedRequestId: reqId,
+        refreshToken: Date.now(),
+      });
+    } catch {
+      toast.error('Erro de conexão', 'Falha ao salvar a precificação na Central do Ateliê.');
+    } finally {
+      setSavingStudioPricing(false);
+    }
+  };
+
+  // Initialize defaults from system settings (never overwrite when actively pricing a Studio request)
+  useEffect(() => {
+    if (settings && !activeStudioReq) {
       if (settings.laborHourlyRate) setLaborHourlyRate(settings.laborHourlyRate);
       if (settings.minMarginPercent) setMinMargin(settings.minMarginPercent);
       if (settings.idealMarginPercent) setIdealMargin(settings.idealMarginPercent);
       if (settings.defaultMarginPercent) setTargetMarginPercent(settings.defaultMarginPercent);
       if (settings.taxPercent !== undefined) setCustomFeePix(settings.taxPercent);
     }
-  }, [settings]);
+  }, [settings, activeStudioReq]);
 
   const handleSaveGlobalSettings = () => {
     updateSettings({
@@ -502,6 +686,69 @@ export const PricingView: React.FC<PricingViewProps> = ({ onNavigate }) => {
         </Alert>
       )}
 
+      {/* Linked Studio 2D Request Banner */}
+      {activeStudioReq && (
+        <Card padding="md" className="border-[var(--primary)] bg-[var(--primary-soft)]">
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+            <div className="flex items-start gap-3 min-w-0">
+              {activeStudioReq.previewImageUrl ? (
+                <img
+                  src={activeStudioReq.previewImageUrl}
+                  alt={activeStudioReq.code}
+                  className="w-16 h-16 rounded-xl object-contain bg-white border border-[var(--border)] p-1 shrink-0"
+                />
+              ) : (
+                <div className="w-12 h-12 rounded-xl bg-[var(--primary)]/15 text-[var(--primary)] flex items-center justify-center shrink-0">
+                  <Sparkles size={20} />
+                </div>
+              )}
+              <div className="min-w-0 space-y-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <Badge variant="primary" size="xs">
+                    {activeStudioReq.code}
+                  </Badge>
+                  <span className="text-sm font-bold text-[var(--fg)]">
+                    Precificação de Solicitação do Studio 2D
+                  </span>
+                </div>
+                <p className="text-xs text-[var(--fg-secondary)]">
+                  Cliente: <strong>{activeStudioReq.clientName}</strong> ({activeStudioReq.clientWhatsapp}) · Modelo: <strong>{activeStudioReq.templateName}</strong>
+                </p>
+                <p className="text-[11px] text-[var(--fg-muted)] line-clamp-2">
+                  {activeStudioReq.compositionDescription}
+                </p>
+              </div>
+            </div>
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                leftIcon={<ArrowLeft size={13} />}
+                onClick={() => {
+                  const reqId = activeStudioReq.id;
+                  setActiveStudioReq(null);
+                  onClearStudioRequest?.();
+                  onNavigate?.('studio-admin', { tab: 'requests', selectedRequestId: reqId });
+                }}
+              >
+                Voltar à Central
+              </Button>
+              <Button
+                type="button"
+                variant="primary"
+                size="sm"
+                isLoading={savingStudioPricing}
+                leftIcon={<CheckCircle2 size={14} />}
+                onClick={handleSaveStudioPricing}
+              >
+                Registrar e Retornar à Central
+              </Button>
+            </div>
+          </div>
+        </Card>
+      )}
+
       {/* 1. HEADER */}
       <VaultHeader
         title="Motor de Precificação"
@@ -827,6 +1074,12 @@ export const PricingView: React.FC<PricingViewProps> = ({ onNavigate }) => {
                 <div>
                   <label className="block text-[11px] font-semibold text-[var(--fg-secondary)] mb-1 flex items-center gap-1">
                     <Clock size={12} className="text-[var(--accent)]" /> Tempo de Produção
+                    <HelpHint
+                      title="Tempo de Produção"
+                      description="Quantos minutos ou horas você leva para montar, revisar e embalar uma unidade desta peça."
+                      howToCalculate="Cronometre do primeiro nó ou argola até deixar a peça pronta para entrega."
+                      impact="Multiplica pelo valor da sua hora de trabalho para formar o custo da mão de obra direta."
+                    />
                   </label>
                   <input
                     type="number"
@@ -853,8 +1106,14 @@ export const PricingView: React.FC<PricingViewProps> = ({ onNavigate }) => {
                 </div>
 
                 <div>
-                  <label className="block text-[11px] font-semibold text-[var(--fg-secondary)] mb-1">
+                  <label className="block text-[11px] font-semibold text-[var(--fg-secondary)] mb-1 flex items-center">
                     Hora de Trabalho (R$/h)
+                    <HelpHint
+                      title="Valor da Hora de Trabalho (Mão de Obra Direta)"
+                      description="Quanto vale 1 hora do seu trabalho artesanal (salário desejado dividido pelas horas trabalhadas no mês)."
+                      howToCalculate="Ex.: R$ 3.000/mês ÷ 120 horas trabalhadas = R$ 25,00/h."
+                      impact="Valoriza o tempo real investido na peça e entra diretamente no Custo Total Base."
+                    />
                   </label>
                   <input
                     type="number"
@@ -869,8 +1128,14 @@ export const PricingView: React.FC<PricingViewProps> = ({ onNavigate }) => {
               {/* Insumos Addition Section */}
               <div className="space-y-3 pt-1">
                 <div className="flex items-center justify-between">
-                  <h4 className="font-bold text-base text-[var(--fg)] tracking-tight">
+                  <h4 className="font-bold text-base text-[var(--fg)] tracking-tight flex items-center">
                     2. Matérias-Primas do Estoque (BOM)
+                    <HelpHint
+                      title="Custos Diretos (Matérias-Primas)"
+                      description="São todos os materiais físicos que vão diretamente nesta peça: contas, pérolas, entremeios, crucifixo, fio, corrente ou saquinho."
+                      howToCalculate="Quantidade usada na peça × custo unitário atual do insumo no Estoque (CMP)."
+                      impact="Cada alteração na quantidade ou no custo do estoque atualiza automaticamente o custo base e o preço sugerido."
+                    />
                   </h4>
                   <span className="text-xs font-semibold text-[var(--fg-muted)] font-mono tabular-nums">
                     {selectedInsumos.length} insumo(s)
@@ -988,8 +1253,14 @@ export const PricingView: React.FC<PricingViewProps> = ({ onNavigate }) => {
                   </div>
 
                   <div className="flex justify-between items-center px-4 py-2 bg-amber-500/8 text-xs text-amber-800 dark:text-amber-300">
-                    <span className="font-medium">
+                    <span className="font-medium flex items-center">
                       + Margem de Perda / Desperdício ({breakdown.lossPercent}%)
+                      <HelpHint
+                        title="Margem de Perda Técnica"
+                        description="Reserva pequena para cobrir sobras de corte de fio, contas com defeito ou quebras durante a montagem."
+                        howToCalculate="Soma de Materiais × (% de Perda ÷ 100)."
+                        impact="Evita que pequenos desperdícios normais do artesanato comam o seu lucro."
+                      />
                     </span>
                     <span className="font-mono tabular-nums font-bold">
                       R$ {breakdown.lossCost.toFixed(2)}
@@ -997,9 +1268,15 @@ export const PricingView: React.FC<PricingViewProps> = ({ onNavigate }) => {
                   </div>
 
                   <div className="flex justify-between items-center px-4 py-2 bg-[var(--surface-subtle)] text-xs">
-                    <span className="text-[var(--fg-secondary)] font-medium">
+                    <span className="text-[var(--fg-secondary)] font-medium flex items-center">
                       Mão de Obra Direta ({laborTimeInput}
                       {laborTimeUnit} × R$ {breakdown.laborHourlyRate.toFixed(2)}/h)
+                      <HelpHint
+                        title="Mão de Obra Direta"
+                        description="Custo do tempo dedicado à fabricação desta unidade."
+                        howToCalculate="(Minutos de produção ÷ 60) × Valor da Hora (R$/h)."
+                        impact="Garante que você seja remunerado(a) pelo trabalho artesanal antes mesmo de contar o lucro do ateliê."
+                      />
                     </span>
                     <span className="font-mono tabular-nums font-bold text-[var(--fg)]">
                       R$ {breakdown.laborCost.toFixed(2)}
@@ -1007,8 +1284,14 @@ export const PricingView: React.FC<PricingViewProps> = ({ onNavigate }) => {
                   </div>
 
                   <div className="flex justify-between items-center px-4 py-2 text-xs">
-                    <span className="text-[var(--fg-muted)] font-medium">
+                    <span className="text-[var(--fg-muted)] font-medium flex items-center">
                       Custos Indiretos (Embalagem, Energia, Ferramentas, Op.)
+                      <HelpHint
+                        title="Custos Indiretos por Peça"
+                        description="Despesas que não são a conta ou a cruz em si, mas são necessárias para produzir e entregar (caixinha/saquinho, luz, desgaste de alicates, cola, internet)."
+                        howToCalculate="Soma dos valores fixos preenchidos em Parâmetros Globais → Custos Indiretos."
+                        impact="Divide as despesas do ateliê entre as peças vendidas para não gerar prejuízo escondido."
+                      />
                     </span>
                     <span className="font-mono tabular-nums font-bold text-[var(--fg-secondary)]">
                       R$ {breakdown.indirectCostsTotal.toFixed(2)}
@@ -1019,6 +1302,12 @@ export const PricingView: React.FC<PricingViewProps> = ({ onNavigate }) => {
                     <span className="flex items-center gap-1.5">
                       <ShieldCheck size={16} className="text-[var(--primary)]" />
                       Custo Total Real de Fabricação (Base)
+                      <HelpHint
+                        title="Custo Total Real (Base)"
+                        description="Valor mínimo para empatar: abaixo deste número você paga para trabalhar."
+                        howToCalculate="Materiais + Perda Técnica + Mão de Obra + Custos Indiretos."
+                        impact="É a base da fórmula que aplica a margem de lucro para chegar ao preço de venda."
+                      />
                     </span>
                     <span className="font-mono tabular-nums text-[var(--primary)] text-base">
                       R$ {breakdown.totalBaseCost.toFixed(2)}
@@ -1059,8 +1348,14 @@ export const PricingView: React.FC<PricingViewProps> = ({ onNavigate }) => {
                 {/* Target Margin Slider */}
                 <div className="space-y-3 bg-[var(--surface-subtle)] p-4 rounded-xl border border-[var(--border)]">
                   <div className="flex justify-between items-center">
-                    <span className="text-xs font-semibold text-[var(--fg-secondary)]">
+                    <span className="text-xs font-semibold text-[var(--fg-secondary)] flex items-center">
                       Margem de Lucro Desejada
+                      <HelpHint
+                        title="Margem de Lucro (% sobre o Preço de Venda)"
+                        description="Percentual do preço final que sobra livre como lucro da empresa depois de pagar todos os custos da peça."
+                        howToCalculate="Fórmula oficial: Custo Total Base ÷ (1 − Margem%). Ex.: custo R$ 50 com 50% de margem → R$ 100."
+                        impact="Quanto maior a margem, maior o preço sugerido e o lucro retido para reinvestir no ateliê."
+                      />
                     </span>
                     <span className="text-2xl font-bold text-[var(--fg)] font-mono tabular-nums">
                       {targetMarginPercent}%
@@ -1188,10 +1483,24 @@ export const PricingView: React.FC<PricingViewProps> = ({ onNavigate }) => {
                 </div>
               </div>
 
-              <div className="pt-4 border-t border-[var(--border-subtle)]">
+              <div className="pt-4 border-t border-[var(--border-subtle)] space-y-2">
+                {activeStudioReq && (
+                  <Button
+                    type="button"
+                    variant="success"
+                    size="lg"
+                    fullWidth
+                    isLoading={savingStudioPricing}
+                    onClick={handleSaveStudioPricing}
+                    disabled={selectedInsumos.length === 0}
+                    leftIcon={<CheckCircle2 size={15} />}
+                  >
+                    Registrar Precificação e Retornar à Central ({activeStudioReq.code})
+                  </Button>
+                )}
                 <Button
                   type="button"
-                  variant="primary"
+                  variant={activeStudioReq ? 'outline' : 'primary'}
                   size="lg"
                   fullWidth
                   onClick={handleApplyToProduct}
@@ -1244,6 +1553,12 @@ export const PricingView: React.FC<PricingViewProps> = ({ onNavigate }) => {
             <div className="bg-[var(--surface-subtle)] p-4 border border-[var(--border)] rounded-xl space-y-3">
               <h5 className="font-bold text-[var(--fg-secondary)] flex items-center gap-1.5 text-xs">
                 <Package size={13} className="text-[var(--accent)]" /> Custos Indiretos (R$)
+                <HelpHint
+                  title="O que entra em Custos Indiretos?"
+                  description="Despesas extras do ateliê rateadas por peça vendida (saquinho, caixa, energia elétrica, cola, alicate, frete interno, internet)."
+                  howToCalculate="Some o gasto médio mensal e divida pelo número médio de peças vendidas no mês."
+                  impact="Os 4 campos abaixo são somados automaticamente ao Custo Total Real de cada peça."
+                />
               </h5>
               <div className="grid grid-cols-2 gap-2">
                 <div>
@@ -1257,6 +1572,7 @@ export const PricingView: React.FC<PricingViewProps> = ({ onNavigate }) => {
                     onChange={(e) => setCostEmbalagem(Number(e.target.value))}
                     className={`${inputCls} font-mono tabular-nums`}
                   />
+                  <span className="text-[10px] text-[var(--fg-subtle)] block mt-0.5">Caixa, saquinho, tag</span>
                 </div>
                 <div>
                   <label className="block text-[10.5px] font-medium text-[var(--fg-muted)] mb-1">
@@ -1269,6 +1585,7 @@ export const PricingView: React.FC<PricingViewProps> = ({ onNavigate }) => {
                     onChange={(e) => setCostEnergia(Number(e.target.value))}
                     className={`${inputCls} font-mono tabular-nums`}
                   />
+                  <span className="text-[10px] text-[var(--fg-subtle)] block mt-0.5">Luz e bancada</span>
                 </div>
                 <div>
                   <label className="block text-[10.5px] font-medium text-[var(--fg-muted)] mb-1">
@@ -1281,6 +1598,7 @@ export const PricingView: React.FC<PricingViewProps> = ({ onNavigate }) => {
                     onChange={(e) => setCostFerramentas(Number(e.target.value))}
                     className={`${inputCls} font-mono tabular-nums`}
                   />
+                  <span className="text-[10px] text-[var(--fg-subtle)] block mt-0.5">Desgaste alicate/cola</span>
                 </div>
                 <div>
                   <label className="block text-[10.5px] font-medium text-[var(--fg-muted)] mb-1">
@@ -1293,6 +1611,7 @@ export const PricingView: React.FC<PricingViewProps> = ({ onNavigate }) => {
                     onChange={(e) => setCostOperacional(Number(e.target.value))}
                     className={`${inputCls} font-mono tabular-nums`}
                   />
+                  <span className="text-[10px] text-[var(--fg-subtle)] block mt-0.5">Internet, gestão, gás</span>
                 </div>
               </div>
             </div>
@@ -1301,6 +1620,11 @@ export const PricingView: React.FC<PricingViewProps> = ({ onNavigate }) => {
             <div className="bg-[var(--surface-subtle)] p-4 border border-[var(--border)] rounded-xl space-y-3">
               <h5 className="font-bold text-[var(--fg-secondary)] flex items-center gap-1.5 text-xs">
                 <Sliders size={13} className="text-[var(--accent)]" /> Margens & Perdas (%)
+                <HelpHint
+                  title="Margem Mínima, Ideal e Perdas"
+                  description="Definem os alertas visuais do seu lucro e o percentual de segurança para pequenos desperdícios de material."
+                  impact="A margem mínima serve de piso para descontos; a ideal é sua meta saudável."
+                />
               </h5>
               <div className="space-y-2">
                 <div className="grid grid-cols-2 gap-2">
@@ -1345,6 +1669,12 @@ export const PricingView: React.FC<PricingViewProps> = ({ onNavigate }) => {
             <div className="bg-[var(--surface-subtle)] p-4 border border-[var(--border)] rounded-xl space-y-3">
               <h5 className="font-bold text-[var(--fg-secondary)] flex items-center gap-1.5 text-xs">
                 <DollarSign size={13} className="text-[var(--accent)]" /> Taxas de Venda (%)
+                <HelpHint
+                  title="Taxas por Meio de Pagamento / Canal"
+                  description="Percentual descontado pela maquininha, banco ou marketplace (Shopee, Mercado Livre, etc.) em cada venda."
+                  howToCalculate="Confira o contrato da sua maquininha ou plataforma. Ex.: 3,5% no crédito 1x."
+                  impact="Com o 'Repasse Automático' ligado, o preço sobe apenas o suficiente para proteger o seu lucro líquido."
+                />
               </h5>
               <div className="grid grid-cols-2 gap-2">
                 <div>

@@ -1,6 +1,9 @@
-import React, { useState, useMemo } from 'react';
+import React, { useEffect, useState, useMemo } from 'react';
 import { useDb } from '../context/DbContext';
 import { Quote, QuoteItem, QuoteStatus } from '../types/erp';
+import type { StudioRequest } from '../types/studio';
+import { safeStorage } from '../utils/storage';
+import { createSupabaseBrowserClient } from '../lib/supabase/client';
 import {
   Plus, Edit3, Trash2, FileText, ShoppingBag,
   Copy, CheckSquare, Printer, Send, Calendar, ArrowRight, Sparkles, AlertTriangle,
@@ -33,23 +36,39 @@ const inputClass =
 const iconBtnClass =
   'p-2 rounded-xl border border-[var(--border)] bg-[var(--surface)] text-[var(--fg-secondary)] hover:bg-[var(--surface-hover)] hover:text-[var(--fg)] cursor-pointer transition-all active:scale-95 inline-flex items-center justify-center';
 
-export const QuotesView: React.FC = () => {
+interface QuotesViewProps {
+  onNavigate?: (view: string, params?: Record<string, any>) => void;
+  initialStudioRequest?: StudioRequest;
+  onClearStudioRequest?: () => void;
+}
+
+export const QuotesView: React.FC<QuotesViewProps> = ({
+  onNavigate,
+  initialStudioRequest,
+  onClearStudioRequest,
+}) => {
   const {
     quotes,
     clients,
     products,
     inventory,
+    addClient,
     addQuote,
     updateQuote,
     deleteQuote,
     duplicateQuote,
     convertToOrder,
-    settings
+    settings,
+    currentTenant
   } = useDb();
 
   const { isExpired, currentPlan } = useSubscription();
 
   const [activeScreen, setActiveScreen] = useState<'list' | 'add' | 'edit' | 'delete' | 'conversion-error'>('list');
+  const [linkedStudioReq, setLinkedStudioReq] = useState<StudioRequest | null>(null);
+  const [validUntil, setValidUntil] = useState<string>(() => addDaysLocal(getTodayLocalIso(), 10));
+  const [productionDays, setProductionDays] = useState<number>(10);
+  const [quoteNotes, setQuoteNotes] = useState<string>('');
 
   const [search, setSearch] = useState('');
   const [selectedStatus, setSelectedStatus] = useState<string>('all');
@@ -207,18 +226,99 @@ export const QuotesView: React.FC = () => {
     setShipping(0);
     setStatus('pending');
     setItems([]);
+    setValidUntil(addDaysLocal(getTodayLocalIso(), 10));
+    setProductionDays(10);
+    setQuoteNotes('');
+    setLinkedStudioReq(null);
     setSelectedProdId(activeProducts[0]?.id || '');
     setSelectedQty(1);
     setActiveScreen('add');
   };
 
+  // Pre-fill commercial quote seamlessly when coming from Central do Ateliê
+  useEffect(() => {
+    if (!initialStudioRequest) return;
+    setLinkedStudioReq(initialStudioRequest);
+
+    const digits = (initialStudioRequest.clientWhatsapp || '').replace(/\D/g, '');
+    const existingClient = activeClients.find(
+      (c) =>
+        (digits && String(c.whatsapp || '').replace(/\D/g, '') === digits) ||
+        (digits && String(c.phone || '').replace(/\D/g, '') === digits)
+    );
+
+    if (existingClient) {
+      setClientId(existingClient.id);
+    } else {
+      const created = addClient({
+        type: 'PF',
+        name: initialStudioRequest.clientName,
+        email: '',
+        phone: initialStudioRequest.clientWhatsapp,
+        whatsapp: initialStudioRequest.clientWhatsapp,
+      });
+      setClientId(created.id);
+    }
+
+    const bom = initialStudioRequest.adjustedBom?.length
+      ? initialStudioRequest.adjustedBom
+      : initialStudioRequest.originalBom || [];
+    const finalPrice = roundCurrency(Number(initialStudioRequest.costSnapshot?.finalPrice || 0));
+    const disc = roundCurrency(Number(initialStudioRequest.costSnapshot?.discountAmount || 0));
+    const unitPrice = roundCurrency(finalPrice + disc);
+
+    const notesLines = [
+      initialStudioRequest.compositionDescription,
+      initialStudioRequest.originalPersonalization?.engravingText
+        ? `Gravação: "${initialStudioRequest.originalPersonalization.engravingText}"`
+        : '',
+      initialStudioRequest.originalPersonalization?.occasion
+        ? `Ocasião: ${initialStudioRequest.originalPersonalization.occasion}`
+        : '',
+      initialStudioRequest.originalPersonalization?.dedicationNote
+        ? `Obs. cliente: ${initialStudioRequest.originalPersonalization.dedicationNote}`
+        : '',
+    ]
+      .filter(Boolean)
+      .join('\n');
+
+    setItems([
+      {
+        productId: 'studio_req_' + initialStudioRequest.id,
+        productName: `${initialStudioRequest.templateName} (${initialStudioRequest.code})`,
+        quantity: 1,
+        unitPrice,
+        total: unitPrice,
+        notes: notesLines,
+        previewImageUrl: initialStudioRequest.previewImageUrl,
+        customComposition: bom.map((b) => ({
+          materialId: b.materialId,
+          quantity: b.quantity,
+          cost: roundCurrency(Number(b.unitPrice || 0) * b.quantity),
+        })),
+      },
+    ]);
+    setDiscount(disc);
+    setShipping(0);
+    setStatus('pending');
+    setValidUntil(addDaysLocal(getTodayLocalIso(), 10));
+    setProductionDays(10);
+    setQuoteNotes(notesLines);
+    setActiveScreen('add');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialStudioRequest]);
+
   const handleOpenEdit = (q: Quote) => {
     setSelectedQuote(q);
+    setLinkedStudioReq(null);
     setClientId(q.clientId);
     setDiscount(roundCurrency(q.discount || 0));
     setShipping(roundCurrency(q.shipping || 0));
     setStatus(q.status);
     setItems(q.items || []);
+    setValidUntil(q.validUntil || addDaysLocal(q.date || getTodayLocalIso(), 10));
+    setProductionDays(q.productionDays || 10);
+    setQuoteNotes(q.notes || '');
     setSelectedProdId(activeProducts[0]?.id || '');
     setSelectedQty(1);
     setActiveScreen('edit');
@@ -255,7 +355,7 @@ export const QuotesView: React.FC = () => {
     setItems(items.filter(item => item.productId !== prodId));
   };
 
-  const handleSaveAdd = (e: React.FormEvent) => {
+  const handleSaveAdd = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!clientId) {
       toast.error('Validação', 'Selecione um cliente para vincular ao orçamento.');
@@ -288,17 +388,78 @@ export const QuotesView: React.FC = () => {
     }
 
     const client = clients.find(c => c.id === clientId);
-    addQuote({
+    const createdQuote = addQuote({
       clientId,
-      clientName: client?.name || 'Cliente Desconhecido',
+      clientName: client?.name || linkedStudioReq?.clientName || 'Cliente Desconhecido',
       items,
       subtotal,
       discount: roundCurrency(discount),
       shipping: roundCurrency(shipping),
       total,
       status,
-      date: getTodayLocalIso()
+      date: getTodayLocalIso(),
+      validUntil,
+      productionDays,
+      notes: quoteNotes.trim() || undefined,
+      ...(linkedStudioReq
+        ? {
+            source: 'studio_2d_request',
+            studioRequestId: linkedStudioReq.id,
+            studioRequestCode: linkedStudioReq.code,
+            costSnapshot: linkedStudioReq.costSnapshot,
+          }
+        : {}),
     });
+
+    if (linkedStudioReq && createdQuote) {
+      try {
+        const tenantId = currentTenant?.id || 'tenant_atelie_sagrado';
+        const rawJwt = safeStorage.getItem('as_jwt') || safeStorage.getItem('as_access_token') || '';
+        const headers: Record<string, string> = {
+          'Content-Type': 'application/json',
+          'x-tenant-id': tenantId,
+        };
+        if (rawJwt.split('.').length === 3) {
+          headers.Authorization = `Bearer ${rawJwt}`;
+        } else {
+          try {
+            const supabase = createSupabaseBrowserClient();
+            const { data } = (await supabase?.auth.getSession()) || { data: { session: null } };
+            if (data?.session?.access_token) {
+              headers.Authorization = `Bearer ${data.session.access_token}`;
+            }
+          } catch {}
+        }
+
+        await fetch('/api/studio/requests', {
+          method: 'PATCH',
+          headers,
+          credentials: 'include',
+          body: JSON.stringify({
+            id: linkedStudioReq.id,
+            status: 'convertido_orcamento',
+            quoteId: createdQuote.id,
+            quoteNumber: createdQuote.quoteNumber,
+            statusNote: `Orçamento ${createdQuote.quoteNumber} preparado (R$ ${total.toFixed(2)}, validade ${formatDateBR(validUntil)}).`,
+          }),
+        });
+      } catch {}
+
+      toast.success(
+        'Orçamento vinculado à Central!',
+        `${createdQuote.quoteNumber} registrado para ${linkedStudioReq.code}. Retornando à Central para envio.`
+      );
+      const reqId = linkedStudioReq.id;
+      setLinkedStudioReq(null);
+      onClearStudioRequest?.();
+      setActiveScreen('list');
+      onNavigate?.('studio-admin', {
+        tab: 'requests',
+        selectedRequestId: reqId,
+        refreshToken: Date.now(),
+      });
+      return;
+    }
 
     toast.success('Orçamento gerado!', `Orçamento para ${client?.name} salvo com sucesso.`);
     setActiveScreen('list');
@@ -343,7 +504,10 @@ export const QuotesView: React.FC = () => {
       discount: roundCurrency(discount),
       shipping: roundCurrency(shipping),
       total,
-      status
+      status,
+      validUntil,
+      productionDays,
+      notes: quoteNotes.trim() || undefined,
     });
 
     toast.success('Orçamento salvo!', 'As modificações foram gravadas com sucesso.');
@@ -959,6 +1123,40 @@ export const QuotesView: React.FC = () => {
           </div>
 
           <Card padding="lg">
+            {linkedStudioReq && (
+              <div className="mb-5 p-3.5 rounded-2xl border border-[var(--primary-soft-border)] bg-[var(--primary-soft)] flex flex-wrap items-center justify-between gap-3 text-xs">
+                <div className="flex items-center gap-3 min-w-0">
+                  {linkedStudioReq.previewImageUrl && (
+                    <img
+                      src={linkedStudioReq.previewImageUrl}
+                      alt={linkedStudioReq.code}
+                      className="w-12 h-12 rounded-xl object-contain bg-white border border-[var(--border)] p-0.5 shrink-0"
+                    />
+                  )}
+                  <div className="min-w-0">
+                    <span className="font-mono font-bold text-[var(--primary)] block">
+                      Solicitação vinculada: {linkedStudioReq.code}
+                    </span>
+                    <span className="text-[var(--fg-secondary)] block truncate">
+                      {linkedStudioReq.clientName} · {linkedStudioReq.templateName}
+                    </span>
+                  </div>
+                </div>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="xs"
+                  onClick={() => {
+                    const reqId = linkedStudioReq.id;
+                    setLinkedStudioReq(null);
+                    onClearStudioRequest?.();
+                    onNavigate?.('studio-admin', { tab: 'requests', selectedRequestId: reqId });
+                  }}
+                >
+                  Voltar à Central
+                </Button>
+              </div>
+            )}
             <form id="quote-form" onSubmit={activeScreen === 'add' ? handleSaveAdd : handleSaveEdit} className="space-y-6 text-xs">
               <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
                 <div>
@@ -1071,7 +1269,7 @@ export const QuotesView: React.FC = () => {
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
                 <div>
                   <label className="block text-[11px] font-bold text-[var(--fg-muted)] uppercase tracking-wide mb-1.5">Desconto Especial (R$)</label>
                   <input
@@ -1097,6 +1295,40 @@ export const QuotesView: React.FC = () => {
                     className={`${inputClass} font-mono tabular-nums`}
                   />
                 </div>
+
+                <div>
+                  <label className="block text-[11px] font-bold text-[var(--fg-muted)] uppercase tracking-wide mb-1.5">Validade da Proposta</label>
+                  <input
+                    type="date"
+                    value={validUntil}
+                    onChange={(e) => setValidUntil(e.target.value)}
+                    className={`${inputClass} font-mono`}
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-bold text-[var(--fg-muted)] uppercase tracking-wide mb-1.5">Prazo Produção (dias)</label>
+                  <input
+                    type="number"
+                    min="1"
+                    value={productionDays}
+                    onChange={(e) => setProductionDays(Math.max(1, parseInt(e.target.value) || 1))}
+                    className={`${inputClass} font-mono tabular-nums`}
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-bold text-[var(--fg-muted)] uppercase tracking-wide mb-1.5">
+                  Condições Comerciais / Observações
+                </label>
+                <textarea
+                  rows={3}
+                  value={quoteNotes}
+                  onChange={(e) => setQuoteNotes(e.target.value)}
+                  placeholder="Informe forma de pagamento, prazo de entrega, personalização ou observações para o cliente..."
+                  className={inputClass}
+                />
               </div>
 
               {/* Live Stock Validation Panel */}

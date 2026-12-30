@@ -250,6 +250,10 @@ export interface Quote {
  source?: string;
  studioCreationId?: string;
  studioShareSlug?: string;
+ studioRequestId?: string;
+ studioRequestCode?: string;
+ productionDays?: number;
+ costSnapshot?: Record<string, any>;
 }
 
 export type OrderStatus = 'received' | 'approved' | 'production' | 'finishing' | 'packing' | 'ready' | 'completed' | 'cancelled';
@@ -500,6 +504,11 @@ export interface SystemSettings {
  dateFormat: string;
  autoNumberingPattern: string;
  notificationsEnabled: boolean;
+ dashboardPreferences?: {
+   widgets?: Array<{ id: string; label: string; visible: boolean; width: string; pinned?: boolean }>;
+   banner?: Record<string, any>;
+   goals?: { faturamento: number; lucro: number; vendas: number; producao: number };
+ };
 }
 
 export interface AppUser {

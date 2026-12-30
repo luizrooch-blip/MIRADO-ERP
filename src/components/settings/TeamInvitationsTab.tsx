@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useEffect, useState, useCallback, useRef } from 'react';
 import { useDb } from '../../context/DbContext';
 import { useAuth } from '../../hooks/useAuth';
 import { Users, MailPlus, Trash2, Copy, Clock, CheckCircle2, RefreshCw, Building2 } from 'lucide-react';
@@ -48,6 +48,7 @@ export const TeamInvitationsTab: React.FC = () => {
   const [invitations, setInvitations] = useState<InvitationRecord[]>([]);
   const [serverMembers, setServerMembers] = useState<TeamMemberRecord[] | null>(null);
   const [source, setSource] = useState<string>('loading');
+  const hasLoadedInvitesRef = useRef(false);
   const [loading, setLoading] = useState(false);
 
   const [inviteEmail, setInviteEmail] = useState('');
@@ -84,7 +85,7 @@ export const TeamInvitationsTab: React.FC = () => {
 
   const loadInvitations = useCallback(async () => {
     if (!activeTenantId) return;
-    setLoading(true);
+    if (!hasLoadedInvitesRef.current) setLoading(true);
     try {
       const res = await fetch('/api/invitations', {
         headers: getAuthHeaders(),
@@ -103,9 +104,11 @@ export const TeamInvitationsTab: React.FC = () => {
     } catch {
       setSource('error');
     } finally {
+      hasLoadedInvitesRef.current = true;
       setLoading(false);
     }
-  }, [activeTenantId, getAuthHeaders]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeTenantId]);
 
   useEffect(() => {
     loadInvitations();

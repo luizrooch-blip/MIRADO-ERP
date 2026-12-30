@@ -79,7 +79,7 @@ import { safeStorage } from '../utils/storage';
  deleteUser: (id: string) => void;
 
  // CRUD Methods
- addClient: (client: Omit<Client, 'id' | 'createdAt'>) => void;
+ addClient: (client: Omit<Client, 'id' | 'createdAt'>) => Client;
  updateClient: (id: string, client: Partial<Client>) => void;
  deleteClient: (id: string) => void;
 
@@ -92,7 +92,7 @@ import { safeStorage } from '../utils/storage';
  updateProduct: (id: string, product: Partial<Product>) => void;
  deleteProduct: (id: string) => void;
 
- addQuote: (quote: Omit<Quote, 'id' | 'createdAt'>) => void;
+ addQuote: (quote: Omit<Quote, 'id' | 'createdAt'>) => Quote | undefined;
  updateQuote: (id: string, quote: Partial<Quote>) => void;
  deleteQuote: (id: string) => void;
  duplicateQuote: (id: string) => void;
@@ -179,38 +179,38 @@ const defaultSettings: SystemSettings = {
  institutionalPhoto: "",
  firstSetup: true,
  userPhoto: "",
- userName: "Admin",
- userRole: "Administrador",
- userEmail: "admin@atelie.com",
+ userName: "",
+ userRole: "",
+ userEmail: "",
  userPhone: "",
  userLanguage: "pt-BR",
-userTimezone: "GMT-3",
- laborHourlyRate: 25.00,
- indirectCosts: 5.50,
- defaultMarginPercent: 120,
- minMarginPercent: 50,
- idealMarginPercent: 120,
- taxPercent: 6,
- commissionPercent: 10,
- defaultDiscountPercent: 5,
+ userTimezone: "GMT-3",
+ laborHourlyRate: 0,
+ indirectCosts: 0,
+ defaultMarginPercent: 50,
+ minMarginPercent: 30,
+ idealMarginPercent: 50,
+ taxPercent: 0,
+ commissionPercent: 0,
+ defaultDiscountPercent: 0,
   theme: 'light',
-  primaryColor: '#D4AF37',
+  primaryColor: '#2D5BE3',
   secondaryColor: '#1E293B',
   accentColor: '#059669',
   brandIcon: 'compass',
-  systemTagline: 'ERP Artesanal',
+  systemTagline: '',
   cardStyle: 'modern',
   borderRadius: '16px',
   shadowStyle: 'soft',
   density: 'normal',
   typography: 'Inter',
   dashboardLayout: 'grid',
-  docLogo: "📿",
-  docHeader: "Ateliê Sagrado - Artigos Religiosos & Terços",
-  docFooter: "Agradecemos pela preferência! Feito sob encomenda com dedicação.",
-  docFinalMessage: "Que esta peça traga paz e bênçãos para o seu lar.",
-  docSignature: "Rosana Santos - Gestora de Vendas",
-  docNotes: "Garantia permanente sobre o folheado a ouro e pérolas naturais.",
+  docLogo: "",
+  docHeader: "",
+  docFooter: "",
+  docFinalMessage: "",
+  docSignature: "",
+  docNotes: "",
   backupFrequency: 'weekly',
   currencyFormat: 'BRL',
   dateFormat: 'DD/MM/YYYY',
@@ -221,19 +221,19 @@ userTimezone: "GMT-3",
 const initialTenants: Tenant[] = [
   {
     id: "tenant_atelie_sagrado",
-    name: "Ateliê Sagrado",
-    slug: "atelie-sagrado",
-    document: "12.345.678/0001-90",
-    razaoSocial: "Ateliê Sagrado Arte Sacra LTDA",
-    nomeFantasia: "Ateliê Sagrado",
-    email: "contato@ateliesagrado.com.br",
-    phone: "(11) 98765-4321",
-    address: "Rua das Flores, 120 - Centro, São Paulo/SP",
-    primaryColor: "#D4AF37",
+    name: "Meu Ateliê",
+    slug: "meu-atelie",
+    document: "",
+    razaoSocial: "",
+    nomeFantasia: "",
+    email: "",
+    phone: "",
+    address: "",
+    primaryColor: "#2D5BE3",
     secondaryColor: "#1E293B",
     accentColor: "#059669",
     brandIcon: "compass",
-    systemTagline: "ERP Artesanal",
+    systemTagline: "",
     planId: "professional",
     status: "active",
     ownerId: "user_admin",
@@ -287,10 +287,23 @@ export const DbProvider: React.FC<{ children: React.ReactNode }> = ({ children }
    sandbox: false
  });
 
-  const hydrateFromServer = async (tenantOverride?: string) => {
+  const hydrateInFlightRef = React.useRef<Promise<void> | null>(null);
+  const lastHydratedAtRef = React.useRef<number>(0);
+  const lastHydratedTenantRef = React.useRef<string>('');
+
+  const hydrateFromServer = async (tenantOverride?: string, options?: { force?: boolean }) => {
    const token = safeStorage.getItem('as_jwt') || safeStorage.getItem('as_access_token');
    if (!token) return;
    const targetTenant = tenantOverride || safeStorage.getItem('as_active_tenant_id') || currentTenantId;
+   if (hydrateInFlightRef.current) return hydrateInFlightRef.current;
+   if (
+    !options?.force &&
+    lastHydratedTenantRef.current === targetTenant &&
+    Date.now() - lastHydratedAtRef.current < 30_000
+   ) {
+    return;
+   }
+   const run = (async () => {
    try {
     const res = await fetch('/api/database', {
      headers: {
@@ -299,6 +312,8 @@ export const DbProvider: React.FC<{ children: React.ReactNode }> = ({ children }
      }
     });
     if (!res.ok) return;
+    lastHydratedAtRef.current = Date.now();
+    lastHydratedTenantRef.current = targetTenant;
     const data = await res.json();
     const mergeById = <T extends { id: string }>(localArr: T[], serverArr?: T[]): T[] => {
      if (!Array.isArray(serverArr) || serverArr.length === 0) return localArr;
@@ -411,7 +426,12 @@ export const DbProvider: React.FC<{ children: React.ReactNode }> = ({ children }
     }
    } catch {
     // Fallback offline silencioso
+   } finally {
+    hydrateInFlightRef.current = null;
    }
+   })();
+   hydrateInFlightRef.current = run;
+   return run;
   };
 
  // Initialize and load from LocalStorage
@@ -507,11 +527,25 @@ export const DbProvider: React.FC<{ children: React.ReactNode }> = ({ children }
  }, []);
 
  // Real-time inter-tab and auth event synchronization
+ // Ignores ephemeral auth token writes so background Supabase refreshes never trigger full-state re-renders.
  useEffect(() => {
+  const IGNORED_STORAGE_KEYS = new Set([
+   'as_jwt',
+   'as_access_token',
+   'as_refresh_token',
+   'as_active_tenant_id',
+  ]);
+  let storageSyncTimer = 0;
+
   const handleStorageChange = (e: StorageEvent) => {
-   if (e.key && e.key.startsWith('as_')) {
-    syncAllData();
+   if (!e.key || !e.key.startsWith('as_') || IGNORED_STORAGE_KEYS.has(e.key)) {
+    return;
    }
+   if (storageSyncTimer) window.clearTimeout(storageSyncTimer);
+   storageSyncTimer = window.setTimeout(() => {
+    storageSyncTimer = 0;
+    syncAllData();
+   }, 120);
   };
   const handleAuthChanged = () => {
    const rawUser = safeStorage.getItem('as_user');
@@ -519,7 +553,18 @@ export const DbProvider: React.FC<{ children: React.ReactNode }> = ({ children }
    if (rawUser) {
     try {
      const parsed = JSON.parse(rawUser);
-     setUser(parsed);
+     setUser((prev) =>
+      prev &&
+      prev.id === parsed?.id &&
+      prev.name === parsed?.name &&
+      prev.email === parsed?.email &&
+      prev.phone === parsed?.phone &&
+      prev.photoUrl === parsed?.photoUrl &&
+      prev.tenantId === parsed?.tenantId &&
+      prev.role === parsed?.role
+       ? prev
+       : parsed
+     );
      nextTenantId = parsed?.tenantId;
     } catch {
      setUser(null);
@@ -528,17 +573,19 @@ export const DbProvider: React.FC<{ children: React.ReactNode }> = ({ children }
     setUser(null);
    }
    const activeTenant = nextTenantId || safeStorage.getItem('as_active_tenant_id') || undefined;
+   const tenantChanged = Boolean(activeTenant && activeTenant !== lastHydratedTenantRef.current);
    if (activeTenant) {
     setCurrentTenantId(activeTenant);
    }
    syncAllData();
-   if (rawUser) {
-    hydrateFromServer(activeTenant);
+   if (rawUser && tenantChanged) {
+    hydrateFromServer(activeTenant, { force: true });
    }
   };
   window.addEventListener('storage', handleStorageChange);
   window.addEventListener('as_auth_changed', handleAuthChanged);
   return () => {
+   if (storageSyncTimer) window.clearTimeout(storageSyncTimer);
    window.removeEventListener('storage', handleStorageChange);
    window.removeEventListener('as_auth_changed', handleAuthChanged);
   };
@@ -968,6 +1015,8 @@ export const DbProvider: React.FC<{ children: React.ReactNode }> = ({ children }
   type: 'meeting',
   status: 'Pendente'
  });
+
+ return newClient;
  };
 
  const updateClient = (id: string, updatedFields: Partial<Client>) => {
@@ -1214,13 +1263,13 @@ export const DbProvider: React.FC<{ children: React.ReactNode }> = ({ children }
  };
 
  // QUOTES CRUD
- const addQuote = (quoteData: Omit<Quote, 'id' | 'createdAt'>) => {
+ const addQuote = (quoteData: Omit<Quote, 'id' | 'createdAt'>): Quote | undefined => {
   if (checkLimitedMode()) {
    toast.warning(
     'Modo Limitado Ativo',
     'Sua assinatura de 30 dias expirou. Renove sua assinatura na aba Assinatura para gerar novos orçamentos.'
    );
-   return;
+   return undefined;
   }
   const snapshot: DocumentSnapshot = {
     companyName: settings.nomeFantasia || settings.companyName || 'MIRADO',
@@ -1237,8 +1286,13 @@ export const DbProvider: React.FC<{ children: React.ReactNode }> = ({ children }
     laborHourlyRate: settings.laborHourlyRate || 0,
     indirectCosts: settings.indirectCosts || 0
   };
+  const year = getTodayLocalIso().slice(0, 4);
+  const autoQuoteNumber =
+    quoteData.quoteNumber ||
+    `ORC-${year}-${String(quotes.length + 1).padStart(4, '0')}`;
  const newQuote: Quote = {
  ...quoteData,
+ quoteNumber: autoQuoteNumber,
  tenantId: (quoteData as any).tenantId || currentTenantId,
  id: 'quote_' + Date.now(),
  createdAt: new Date().toISOString()
@@ -1254,6 +1308,7 @@ export const DbProvider: React.FC<{ children: React.ReactNode }> = ({ children }
   `Orçamento para o cliente "${quoteData.clientName}" registrado no valor de R$ ${quoteData.total.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}. Insumos reservados para orçamento com sucesso!`,
   "info"
  );
+ return newQuote;
  };
 
  const updateQuote = (id: string, updatedFields: Partial<Quote>) => {

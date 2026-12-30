@@ -117,9 +117,24 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     return 'profile';
   };
 
-  const [activeTab, setActiveTab] = useState<SettingsTabId>(() =>
-    resolveInitialTab(initialTab)
-  );
+  const [activeTab, setActiveTab] = useState<SettingsTabId>(() => {
+    if (initialTab && isTabAllowed(initialTab)) return initialTab;
+    if (typeof window !== 'undefined') {
+      try {
+        const storedTab = window.sessionStorage.getItem('mirado_settings_tab_v1') as SettingsTabId | null;
+        if (storedTab && isTabAllowed(storedTab)) return storedTab;
+      } catch {}
+    }
+    return resolveInitialTab(initialTab);
+  });
+
+  useEffect(() => {
+    if (typeof window !== 'undefined') {
+      try {
+        window.sessionStorage.setItem('mirado_settings_tab_v1', activeTab);
+      } catch {}
+    }
+  }, [activeTab]);
 
   useEffect(() => {
     if (initialTab && isTabAllowed(initialTab)) {
@@ -154,12 +169,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     settings.brandIcon || currentTenant?.brandIcon || 'compass'
   );
   const [systemTagline, setSystemTagline] = useState(
-    settings.systemTagline || currentTenant?.systemTagline || 'ERP Artesanal'
+    settings.systemTagline || currentTenant?.systemTagline || ''
   );
-  const [slogan, setSlogan] = useState(settings.slogan || 'Artesanato com Amor');
-  const [phrases, setPhrases] = useState(
-    settings.phrases || 'Artesanato com Amor'
-  );
+  const [slogan, setSlogan] = useState(settings.slogan || '');
+  const [phrases, setPhrases] = useState(settings.phrases || '');
   const [institutionalPhoto, setInstitutionalPhoto] = useState(
     settings.institutionalPhoto || ''
   );
@@ -278,10 +291,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       setFavicon(settings.favicon || currentTenant?.favicon || '');
       setBrandIcon(settings.brandIcon || currentTenant?.brandIcon || 'compass');
       setSystemTagline(
-        settings.systemTagline || currentTenant?.systemTagline || 'ERP Artesanal'
+        settings.systemTagline || currentTenant?.systemTagline || ''
       );
-      setSlogan(settings.slogan || 'Artesanato com Amor');
-      setPhrases(settings.phrases || 'Artesanato com Amor');
+      setSlogan(settings.slogan || '');
+      setPhrases(settings.phrases || '');
       setInstitutionalPhoto(settings.institutionalPhoto || '');
       setPrimaryColor(
         settings.primaryColor || currentTenant?.primaryColor || DEFAULT_BRAND_COLORS.primaryColor
@@ -381,7 +394,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
     const finalCompanyName = companyName.trim() || nomeFantasia.trim();
     const finalNomeFantasia = nomeFantasia.trim() || companyName.trim();
-    const finalTagline = systemTagline.trim() || 'ERP Artesanal';
+    const finalTagline = systemTagline.trim();
     const finalLogo = logo.trim();
     const finalFavicon = favicon.trim() || finalLogo;
     const normPrimary = normalizeHex(primaryColor, DEFAULT_BRAND_COLORS.primaryColor);
@@ -486,46 +499,81 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
   const handleAvatarSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (file) {
-      const reader = new FileReader();
-      reader.onload = () => {
-        if (typeof reader.result === 'string') {
-          setProfilePhoto(reader.result);
-        }
-      };
-      reader.readAsDataURL(file);
+    if (!file) return;
+    const allowedTypes = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
+    if (!allowedTypes.includes(file.type)) {
+      toast.error('Formato inválido', 'Envie apenas imagens JPEG, PNG, WebP ou GIF.');
+      e.target.value = '';
+      return;
     }
+    if (file.size > 2 * 1024 * 1024) {
+      toast.error('Arquivo muito grande', 'A foto de perfil deve ter no máximo 2 MB.');
+      e.target.value = '';
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === 'string') {
+        setProfilePhoto(reader.result);
+      }
+    };
+    reader.readAsDataURL(file);
+    e.target.value = '';
   };
 
   const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (profileName.trim().length < 2) {
+      toast.error('Nome inválido', 'Informe seu nome completo (mínimo 2 caracteres).');
+      return;
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(profileEmail.trim())) {
+      toast.error('E-mail inválido', 'Informe um endereço de e-mail válido.');
+      return;
+    }
     setIsSavingProfile(true);
     try {
+      let nextName = profileName.trim();
+      let nextEmail = profileEmail.trim().toLowerCase();
+      let nextPhone = profilePhone.trim();
+      let nextCompany = profileCompany.trim();
+      let nextPhoto = profilePhoto;
+
       if (authUser) {
-        await updateProfile({
-          name: profileName,
-          email: profileEmail,
-          phone: profilePhone,
-          companyName: profileCompany,
-          photoUrl: profilePhoto,
+        const updated = await updateProfile({
+          name: nextName,
+          email: nextEmail,
+          phone: nextPhone,
+          companyName: nextCompany,
+          photoUrl: nextPhoto,
         });
+        nextName = updated.name || nextName;
+        nextEmail = updated.email || nextEmail;
+        nextPhone = updated.phone || nextPhone;
+        nextCompany = updated.companyName || nextCompany;
+        nextPhoto = updated.photoUrl ?? nextPhoto;
       }
       if (dbUser) {
         updateUser(dbUser.id, {
-          name: profileName,
-          email: profileEmail,
-          phone: profilePhone,
-          photoUrl: profilePhoto,
+          name: nextName,
+          email: nextEmail,
+          phone: nextPhone,
+          photoUrl: nextPhoto,
         });
       }
+      setProfileName(nextName);
+      setProfileEmail(nextEmail);
+      setProfilePhone(nextPhone);
+      setProfileCompany(nextCompany);
+      setProfilePhoto(nextPhoto);
       toast.success(
         'Perfil Atualizado!',
         'Seus dados pessoais e preferências do operador foram salvos.'
       );
-    } catch {
+    } catch (err) {
       toast.error(
-        'Erro',
-        'Não foi possível salvar as alterações do perfil.'
+        'Erro ao salvar perfil',
+        err instanceof Error ? err.message : 'Não foi possível salvar as alterações do perfil.'
       );
     } finally {
       setIsSavingProfile(false);
@@ -535,10 +583,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const handlePasswordSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const trimmedNew = newPassword.trim();
-    if (trimmedNew.length < 6) {
+    if (trimmedNew.length < 8) {
       toast.error(
         'Senha Inválida',
-        'A nova senha deve ter pelo menos 6 caracteres.'
+        'A nova senha deve ter pelo menos 8 caracteres.'
       );
       return;
     }
@@ -1262,11 +1310,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
                   <div className="sm:col-span-2">
                     <label className={labelBaseClass}>
-                      Endereço Comercial *
+                      Endereço Comercial
                     </label>
                     <input
                       type="text"
-                      required
                       value={address}
                       onChange={(e) => setAddress(e.target.value)}
                       className={inputBaseClass}
@@ -1276,11 +1323,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
                   <div>
                     <label className={labelBaseClass}>
-                      Telefone Principal *
+                      Telefone Principal
                     </label>
                     <input
                       type="text"
-                      required
                       value={phone}
                       onChange={(e) => setPhone(e.target.value)}
                       className={inputBaseClass}
@@ -1340,12 +1386,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
                   <div className="sm:col-span-2">
                     <label className={labelBaseClass}>
-                      Slogan / Assinatura Comercial (Ex: Artesanato com Amor)
+                      Slogan / Assinatura Comercial
                     </label>
                     <input
                       type="text"
                       value={slogan}
                       onChange={(e) => setSlogan(e.target.value)}
+                      placeholder="Ex.: Feito à mão com fé e dedicação"
                       className={inputBaseClass}
                     />
                   </div>
@@ -1358,6 +1405,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       type="text"
                       value={phrases}
                       onChange={(e) => setPhrases(e.target.value)}
+                      placeholder="Ex.: Agradecemos por escolher o nosso ateliê."
                       className={`${inputBaseClass} italic`}
                     />
                   </div>
@@ -1587,6 +1635,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       rows={3}
                       value={docNotes}
                       onChange={(e) => setDocNotes(e.target.value)}
+                      placeholder="Ex.: Pedido sob encomenda — prazo informado no orçamento"
                       className={inputBaseClass}
                     />
                   </div>
@@ -1599,6 +1648,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       type="text"
                       value={docFooter}
                       onChange={(e) => setDocFooter(e.target.value)}
+                      placeholder="Ex.: Obrigado pela preferência!"
                       className={inputBaseClass}
                     />
                   </div>
@@ -1939,7 +1989,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                           type={showPass ? 'text' : 'password'}
                           value={newPassword}
                           onChange={(e) => setNewPassword(e.target.value)}
-                          placeholder="Mínimo 6 caracteres"
+                          placeholder="Mínimo 8 caracteres"
+                          minLength={8}
                           required
                           className={`${inputBaseClass} pr-10 font-mono`}
                         />

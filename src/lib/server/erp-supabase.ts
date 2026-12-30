@@ -59,14 +59,14 @@ export function supabaseErrorResponse(context: string, err: { code?: string; mes
 }
 
 const DEFAULT_SETTINGS = {
-  companyName: 'Ateliê Sagrado',
-  logo: '📿',
+  companyName: '',
+  logo: '',
   cnpj: '',
   phone: '',
   address: '',
-  defaultMarginPercent: 120,
-  indirectCosts: 5.5,
-  laborHourlyRate: 25.0,
+  defaultMarginPercent: 50,
+  indirectCosts: 0,
+  laborHourlyRate: 0,
   theme: 'light',
   language: 'pt-BR',
   notificationsEnabled: true,
@@ -483,6 +483,8 @@ export function mapStudioRequestRow(row: any): StudioRequest {
     costSnapshot: row.cost_snapshot || undefined,
     quoteId: row.quote_id || undefined,
     quoteNumber: row.quote_number || undefined,
+    orderId: row.order_id || undefined,
+    orderNumber: row.order_number || undefined,
     history: Array.isArray(row.history) ? row.history : [],
     createdAt: row.created_at,
     updatedAt: row.updated_at,

@@ -126,10 +126,17 @@ export type StudioRequestStatus =
   | 'pendente_avaliacao'
   | 'em_analise'
   | 'aguardando_informacoes'
+  | 'aguardando_precificacao'
   | 'em_precificacao'
+  | 'precificacao_concluida'
+  | 'orcamento_em_preparacao'
   | 'aprovado_internamente'
   | 'convertido_orcamento'
   | 'orcamento_enviado'
+  | 'aguardando_resposta_cliente'
+  | 'orcamento_aprovado'
+  | 'orcamento_recusado'
+  | 'convertida_pedido'
   | 'concluido'
   | 'recusado'
   | 'cancelado';
@@ -188,6 +195,8 @@ export interface StudioRequest {
   costSnapshot?: StudioCostSnapshot;
   quoteId?: string;
   quoteNumber?: string;
+  orderId?: string;
+  orderNumber?: string;
   history: StudioRequestHistoryEntry[];
   createdAt: string;
   updatedAt: string;

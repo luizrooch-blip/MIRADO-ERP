@@ -230,7 +230,12 @@ export async function POST(request: Request) {
       };
       db.teamInvitations = Array.isArray(db.teamInvitations) ? db.teamInvitations : [];
       db.teamInvitations.unshift(localRecord);
-      saveDb(db);
+      if (!saveDb(db)) {
+        return Response.json(
+          { error: 'Supabase não configurado no servidor e o sistema de arquivos é somente leitura.' },
+          { status: 503 }
+        );
+      }
       const { token_hash: _hidden, ...safe } = localRecord;
       savedInvitation = safe;
     }
@@ -356,7 +361,12 @@ export async function DELETE(request: Request) {
         return Response.json({ error: 'Convite não encontrado neste ambiente.' }, { status: 404 });
       }
       db.teamInvitations.splice(idx, 1);
-      saveDb(db);
+      if (!saveDb(db)) {
+        return Response.json(
+          { error: 'Supabase não configurado no servidor e o sistema de arquivos é somente leitura.' },
+          { status: 503 }
+        );
+      }
     }
 
     writeAuditLog(db, user.email, 'Convite revogado', `Convite ${id} revogado.`, tenantId);

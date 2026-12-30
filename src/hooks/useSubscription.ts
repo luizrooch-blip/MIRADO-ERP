@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useAuthContext } from '../context/AuthContext';
 import { safeStorage } from '../utils/storage';
 import { BillingService } from '../domain/billing/BillingService';
@@ -59,8 +59,22 @@ export const useSubscription = (
   } = useAuthContext();
 
   const [serverSnapshot, setServerSnapshot] = useState<ServerBillingSnapshot | null>(null);
+  const inFlightRef = useRef<Promise<void> | null>(null);
+  const lastFetchedAtRef = useRef<number>(0);
+  const lastFetchedUserIdRef = useRef<string | null>(null);
 
-  const fetchServerSnapshot = useCallback(async () => {
+  const fetchServerSnapshot = useCallback(async (force = false) => {
+    const currUserId = user?.id || null;
+    if (!currUserId) return;
+    if (inFlightRef.current) return inFlightRef.current;
+    if (
+      !force &&
+      lastFetchedUserIdRef.current === currUserId &&
+      Date.now() - lastFetchedAtRef.current < 60_000
+    ) {
+      return;
+    }
+
     const jwt =
       session?.accessToken ||
       safeStorage.getItem('as_jwt') ||
@@ -72,47 +86,63 @@ export const useSubscription = (
       subscription?.organizationId ||
       safeStorage.getItem('as_active_tenant_id') ||
       '';
-    try {
-      const headers: Record<string, string> = {
-        Authorization: `Bearer ${jwt}`,
-      };
-      if (tenantId) headers['x-tenant-id'] = tenantId;
-      const res = await fetch('/api/billing/subscription', {
-        headers,
-        cache: 'no-store',
-      });
-      if (!res.ok) return;
-      const data = await res.json();
-      setServerSnapshot({
-        subscription: data.subscription || null,
-        invoices: Array.isArray(data.invoices) ? data.invoices : undefined,
-        canonicalStatus: data.canonicalStatus,
-        statusLabel: data.statusLabel,
-        writeAllowed: Boolean(data.writeAllowed),
-        isTrial: Boolean(data.isTrial),
-        isTrialExpired: Boolean(data.isTrialExpired),
-        isExpired: Boolean(data.isExpired),
-        daysUntilRenewal: Number(data.daysUntilRenewal ?? 0),
-        trialDaysRemaining: Number(data.trialDaysRemaining ?? 0),
-        trialStartedAt: data.trialStartedAt ?? null,
-        trialEndsAt: data.trialEndsAt ?? null,
-        trialUsed: Boolean(data.trialUsed),
-        reactivatedAt: data.reactivatedAt ?? null,
-        trialStage: data.trialStage || 'ongoing',
-        canManageSubscription: Boolean(data.canManageSubscription),
-      });
-    } catch {
-      // Fall back gracefully to persisted local repository state when API is offline
-    }
-  }, [session?.accessToken, user?.activeTenantId, user?.tenantId, subscription?.organizationId]);
+
+    const req = (async () => {
+      try {
+        const headers: Record<string, string> = {
+          Authorization: `Bearer ${jwt}`,
+        };
+        if (tenantId) headers['x-tenant-id'] = tenantId;
+        const res = await fetch('/api/billing/subscription', {
+          headers,
+          cache: 'no-store',
+        });
+        if (!res.ok) return;
+        const data = await res.json();
+        lastFetchedAtRef.current = Date.now();
+        lastFetchedUserIdRef.current = currUserId;
+        setServerSnapshot({
+          subscription: data.subscription || null,
+          invoices: Array.isArray(data.invoices) ? data.invoices : undefined,
+          canonicalStatus: data.canonicalStatus,
+          statusLabel: data.statusLabel,
+          writeAllowed: Boolean(data.writeAllowed),
+          isTrial: Boolean(data.isTrial),
+          isTrialExpired: Boolean(data.isTrialExpired),
+          isExpired: Boolean(data.isExpired),
+          daysUntilRenewal: Number(data.daysUntilRenewal ?? 0),
+          trialDaysRemaining: Number(data.trialDaysRemaining ?? 0),
+          trialStartedAt: data.trialStartedAt ?? null,
+          trialEndsAt: data.trialEndsAt ?? null,
+          trialUsed: Boolean(data.trialUsed),
+          reactivatedAt: data.reactivatedAt ?? null,
+          trialStage: data.trialStage || 'ongoing',
+          canManageSubscription: Boolean(data.canManageSubscription),
+        });
+      } catch {
+        // Fall back gracefully to persisted local repository state when API is offline
+      } finally {
+        inFlightRef.current = null;
+      }
+    })();
+
+    inFlightRef.current = req;
+    return req;
+  }, [session?.accessToken, user?.id, user?.activeTenantId, user?.tenantId, subscription?.organizationId]);
 
   useEffect(() => {
-    if (!user) {
+    if (!user?.id) {
       setServerSnapshot(null);
+      lastFetchedUserIdRef.current = null;
+      lastFetchedAtRef.current = 0;
       return;
     }
-    fetchServerSnapshot();
-  }, [user?.id, session?.accessToken, fetchServerSnapshot]);
+    fetchServerSnapshot(false);
+    // Re-fetch only when the authenticated user changes, not on silent token refreshes
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user?.id]);
+
+  const refreshSubscriptionState = useCallback(() => fetchServerSnapshot(true), [fetchServerSnapshot]);
 
   const options: UseSubscriptionOptions = useMemo(() => {
     if (typeof onNavigateOrOptions === 'function') {
@@ -261,7 +291,7 @@ export const useSubscription = (
     canManageSubscription,
     isAutoRenewActive,
     hasDefaultPaymentMethod,
-    refreshSubscriptionState: fetchServerSnapshot,
+    refreshSubscriptionState,
     upgradePlan,
     downgradePlan,
     cancelSubscription,

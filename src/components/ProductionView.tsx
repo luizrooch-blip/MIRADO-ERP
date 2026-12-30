@@ -559,12 +559,28 @@ export const ProductionView: React.FC = () => {
                                     </div>
                                   </div>
 
-                                  {/* Products List */}
-                                  <div className="space-y-1.5 bg-[var(--surface-subtle)] p-2.5 rounded-lg border border-[var(--border-subtle)]">
+                                  {/* Products List (includes Studio 2D thumbnail & personalization notes when present) */}
+                                  <div className="space-y-2 bg-[var(--surface-subtle)] p-2.5 rounded-lg border border-[var(--border-subtle)]">
                                     {order.items.map((item, idx) => (
-                                      <div key={idx} className="flex justify-between items-center gap-2 text-xs font-semibold text-[var(--fg)]">
-                                        <span className="truncate flex-1 min-w-0">{item.productName}</span>
-                                        <span className="text-[var(--fg-muted)] shrink-0 font-mono tabular-nums">x{item.quantity}</span>
+                                      <div key={idx} className="space-y-1.5">
+                                        <div className="flex items-center gap-2.5">
+                                          {item.previewImageUrl && (
+                                            <img
+                                              src={item.previewImageUrl}
+                                              alt={`Prévia 2D de ${item.productName}`}
+                                              className="w-11 h-11 rounded-lg bg-white border border-[var(--border)] object-contain shrink-0 p-0.5"
+                                            />
+                                          )}
+                                          <div className="flex justify-between items-center gap-2 text-xs font-semibold text-[var(--fg)] flex-1 min-w-0">
+                                            <span className="truncate flex-1 min-w-0">{item.productName}</span>
+                                            <span className="text-[var(--fg-muted)] shrink-0 font-mono tabular-nums">x{item.quantity}</span>
+                                          </div>
+                                        </div>
+                                        {item.notes && (
+                                          <p className="text-[10.5px] leading-snug text-[var(--fg-muted)] bg-[var(--surface)] border border-[var(--border-subtle)] rounded-md px-2 py-1 whitespace-pre-line line-clamp-3">
+                                            {item.notes}
+                                          </p>
+                                        )}
                                       </div>
                                     ))}
                                   </div>

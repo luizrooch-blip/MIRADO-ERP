@@ -731,21 +731,22 @@
    Inspired by: animation-clean, modocriador.com.br, auth-aura reference video
    ========================================================================== */
 
-/* Blur-to-sharp scroll reveal (animation-clean) */
+/* Blur-to-sharp scroll reveal (refined performance & motion) */
 .mirada-reveal {
   opacity: 0;
-  filter: blur(8px);
-  transform: translateY(18px);
+  filter: blur(4px);
+  transform: translateY(14px);
   transition:
-    opacity 0.78s cubic-bezier(0.16, 1, 0.3, 1),
-    filter 0.78s cubic-bezier(0.16, 1, 0.3, 1),
-    transform 0.78s cubic-bezier(0.16, 1, 0.3, 1);
+    opacity 0.58s cubic-bezier(0.16, 1, 0.3, 1),
+    filter 0.58s cubic-bezier(0.16, 1, 0.3, 1),
+    transform 0.58s cubic-bezier(0.16, 1, 0.3, 1);
   will-change: opacity, transform, filter;
 }
 .mirada-reveal.is-visible {
   opacity: 1;
   filter: blur(0);
   transform: translateY(0);
+  will-change: auto;
 }
 
 /* Rotating golden border-beam button wrapper (animation-clean) */
@@ -784,6 +785,9 @@
   overflow: hidden;
   --mx: 50%;
   --my: 50%;
+}
+.mirada-flashlight.mirada-badge-safe {
+  overflow: visible;
 }
 .mirada-flashlight::before {
   content: '';

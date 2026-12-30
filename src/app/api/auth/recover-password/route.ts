@@ -17,8 +17,12 @@ export async function POST(request: Request) {
   // Trigger Supabase Auth recovery email when configured (anti-enumeration preserved)
   if (isSupabaseConfigured()) {
     try {
+      const headerOrigin = request.headers.get('origin');
+      const forwardedHost = request.headers.get('x-forwarded-host') || request.headers.get('host');
+      const forwardedProto = request.headers.get('x-forwarded-proto') || 'https';
       const origin = (
-        request.headers.get('origin') ||
+        (headerOrigin && headerOrigin.startsWith('http') ? headerOrigin : '') ||
+        (forwardedHost ? `${forwardedProto}://${forwardedHost}` : '') ||
         process.env.NEXT_PUBLIC_APP_URL ||
         'http://localhost:3000'
       ).replace(/\/$/, '');

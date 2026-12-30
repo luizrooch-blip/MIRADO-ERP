@@ -192,6 +192,38 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
       .eq('id', quoteRow.id)
       .eq('tenant_id', tenantId);
 
+    // Synchronize linked Studio Request status and history when converting quote to order
+    if (quoteRow.studio_request_id) {
+      const { data: srRow } = await supabase
+        .from('studio_requests')
+        .select('status, history')
+        .eq('id', quoteRow.studio_request_id)
+        .eq('tenant_id', tenantId)
+        .maybeSingle();
+      if (srRow) {
+        await supabase
+          .from('studio_requests')
+          .update({
+            status: 'convertida_pedido',
+            order_id: orderId,
+            order_number: orderNumber,
+            history: [
+              {
+                id: 'h_' + generateEntityId().slice(0, 8),
+                date: nowIso,
+                fromStatus: srRow.status,
+                toStatus: 'convertida_pedido',
+                user: user.email || user.name,
+                note: `Orçamento ${quoteRefCode} aprovado e convertido no Pedido #${orderNumber}.`,
+              },
+              ...(Array.isArray(srRow.history) ? srRow.history : []),
+            ],
+          })
+          .eq('id', quoteRow.studio_request_id)
+          .eq('tenant_id', tenantId);
+      }
+    }
+
     if (items.length > 0) {
       await supabase.from('production_tasks').insert(
         items.map((item: any) => ({
@@ -328,6 +360,30 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
   quote.status = 'converted';
   quote.convertedOrderId = orderId;
   quote.convertedOrderNumber = orderNumber;
+
+  if (quote.studioRequestId) {
+    const srIdx = db.studioRequests.findIndex(
+      (r) => r.id === quote.studioRequestId && r.tenantId === tenantId
+    );
+    if (srIdx !== -1) {
+      const sr = db.studioRequests[srIdx];
+      const prevStatus = sr.status;
+      sr.status = 'convertida_pedido';
+      sr.orderId = orderId;
+      sr.orderNumber = orderNumber;
+      sr.updatedAt = new Date().toISOString();
+      sr.history = sr.history || [];
+      sr.history.unshift({
+        id: 'h_' + Date.now(),
+        date: sr.updatedAt,
+        fromStatus: prevStatus,
+        toStatus: 'convertida_pedido',
+        user: user.email || user.name,
+        note: `Orçamento ${quoteRefCode} aprovado e convertido no Pedido #${orderNumber}.`,
+      });
+      db.studioRequests[srIdx] = sr;
+    }
+  }
 
   const newOrder = {
     id: orderId,

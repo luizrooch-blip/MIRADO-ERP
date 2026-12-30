@@ -31,6 +31,15 @@ import {
   DEFAULT_STUDIO_RULES,
 } from '../src/lib/studio/catalogHelpers.ts';
 import { normalizeBrWhatsapp, formatWhatsappInputMask } from '../src/lib/studio/whatsapp.ts';
+import {
+  encodeStudioConfigLink,
+  decodeStudioConfigLink,
+  reconcileSlotsWithTemplate,
+} from '../src/lib/studio/shareConfig.ts';
+import {
+  STUDIO_REQUEST_STATUS_META,
+  validateStudioStatusTransition,
+} from '../src/lib/studio/workflow.ts';
 import { buildRbacPresetMatrix, RBAC_MODULES } from '../src/domain/types/rbac.ts';
 import {
   ALLOWED_IMAGE_MIME_TYPES,
@@ -410,6 +419,100 @@ assert(
   mergedInvCats.filter((c) => c === 'Contas e Pérolas').length === 1 &&
     mergedInvCats.includes('Fitas Especiais'),
   'buildMergedInventoryCategories deduplicates standard and keeps custom categories'
+);
+
+console.log('\n--- 11. STUDIO 2D SHARE LINK (?cfg=) & TEMPLATE RECONCILIATION ---');
+
+const encodedCfg = encodeStudioConfigLink({
+  templateId: 'tpl_mariano_tradicional',
+  slots: {
+    aveMaria: { materialId: 'ave_1' },
+    paiNosso: { materialId: 'pai_1' },
+    entremeio: { materialId: 'ent_1' },
+    crucifixo: { materialId: 'cruz_1' },
+    separador: null,
+    constructionMode: 'wired',
+    metalTier: 'standard',
+  },
+});
+assert(
+  encodedCfg.length > 0 && !encodedCfg.includes('+') && !encodedCfg.includes('/') && !encodedCfg.includes('='),
+  'encodeStudioConfigLink outputs URL-safe base64url token'
+);
+const decodedCfg = decodeStudioConfigLink(encodedCfg);
+assert(
+  decodedCfg?.templateId === 'tpl_mariano_tradicional' &&
+    decodedCfg?.slots?.aveMaria?.materialId === 'ave_1' &&
+    decodedCfg?.slots?.separador === null &&
+    decodedCfg?.slots?.constructionMode === 'wired',
+  'decodeStudioConfigLink round-trips templateId, slots, null optionals, and mode'
+);
+assert(decodeStudioConfigLink('%%%invalid%%%') === null, 'decodeStudioConfigLink safely returns null on invalid token');
+assert(decodeStudioConfigLink('a'.repeat(9000)) === null, 'decodeStudioConfigLink rejects oversized tokens');
+
+const demoMatsForReconcile = [
+  { id: 'ave_ok', role: 'ave_maria' as const, availableStock: 50 },
+  { id: 'ave_old', role: 'ave_maria' as const, availableStock: 50 },
+  { id: 'pai_ok', role: 'pai_nosso' as const, availableStock: 20 },
+  { id: 'ent_ok', role: 'entremeio' as const, availableStock: 10 },
+  { id: 'cruz_ok', role: 'crucifixo' as const, availableStock: 10 },
+  { id: 'fio_ok', role: 'fio_corrente' as const, availableStock: 10 },
+] as any;
+const restrictedTpl = {
+  ...tplMariano,
+  allowedMaterialIds: ['ave_ok', 'pai_ok', 'ent_ok', 'cruz_ok', 'fio_ok'],
+};
+const reconciled = reconcileSlotsWithTemplate(
+  restrictedTpl,
+  {
+    aveMaria: { materialId: 'ave_old' },
+    paiNosso: { materialId: 'pai_ok' },
+    entremeio: { materialId: 'ent_ok' },
+    crucifixo: { materialId: 'cruz_ok' },
+    fioCorrente: { materialId: 'fio_ok' },
+    customBeadOverrides: { 'decade-0-ave-0': 'ave_old' },
+  },
+  demoMatsForReconcile
+);
+assert(
+  reconciled.replacedCount === 2 &&
+    reconciled.slots.aveMaria?.materialId === 'ave_ok' &&
+    reconciled.slots.customBeadOverrides === undefined,
+  'reconcileSlotsWithTemplate replaces disallowed materials and clears invalid overrides'
+);
+
+console.log('\n--- 12. CENTRAL DO ATELIÊ WORKFLOW TRANSITION GUARDS ---');
+
+assert(
+  Object.keys(STUDIO_REQUEST_STATUS_META).length >= 15,
+  'STUDIO_REQUEST_STATUS_META defines complete workflow lifecycle including legacy statuses'
+);
+assert(
+  validateStudioStatusTransition({}, 'precificacao_concluida').ok === false,
+  'Blocks precificacao_concluida without costSnapshot'
+);
+assert(
+  validateStudioStatusTransition(
+    { costSnapshot: { finalPrice: 120 } as any },
+    'precificacao_concluida'
+  ).ok === true,
+  'Allows precificacao_concluida when valid costSnapshot exists'
+);
+assert(
+  validateStudioStatusTransition({}, 'orcamento_enviado').ok === false,
+  'Blocks orcamento_enviado without quoteId'
+);
+assert(
+  validateStudioStatusTransition({ quoteId: 'q_1' }, 'orcamento_enviado').ok === true,
+  'Allows orcamento_enviado when quoteId exists'
+);
+assert(
+  validateStudioStatusTransition({ quoteId: 'q_1' }, 'convertida_pedido').ok === false,
+  'Blocks convertida_pedido without orderId'
+);
+assert(
+  validateStudioStatusTransition({ quoteId: 'q_1', orderId: 'ord_1' }, 'convertida_pedido').ok === true,
+  'Allows convertida_pedido when orderId exists'
 );
 
 console.log(`\n========================================`);

@@ -10,6 +10,11 @@ export interface ServerStackCapabilities {
   stripe: boolean;
   resend: boolean;
   geminiOcr: boolean;
+  hasDemoVideo?: boolean;
+  demoVideoMp4?: boolean;
+  demoVideoWebm?: boolean;
+  demoVideoChapters?: Array<{ step: number; title: string; startSec: number }>;
+  availableModuleScreenshots?: string[];
 }
 
 export interface ErpClientShellProps {

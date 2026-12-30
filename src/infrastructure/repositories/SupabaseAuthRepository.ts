@@ -60,9 +60,9 @@ function mapSupabaseUser(
     isAdmin: isOwner || role === 'admin',
     rbacPreset: profile?.rbac_preset || (isOwner ? 'admin' : undefined),
     rbacMatrix: hasMatrix ? (profile!.rbac_matrix as Record<string, Record<string, boolean>>) : undefined,
-    phone: profile?.phone || meta.phone || supaUser.phone,
-    photoUrl: profile?.photo_url || meta.avatar_url || meta.photo_url,
-    companyName: meta.company_name || 'MIRADO',
+    phone: profile?.phone || meta.phone || supaUser.phone || '',
+    photoUrl: profile?.photo_url || meta.avatar_url || meta.photo_url || '',
+    companyName: meta.company_name || '',
     emailVerified: Boolean(supaUser.email_confirmed_at),
     twoFactorEnabled: false,
     createdAt: supaUser.created_at,
@@ -296,7 +296,7 @@ export class SupabaseAuthRepository implements IAuthRepository {
   async recoverPassword(email: string): Promise<{ success: boolean; message: string }> {
     const redirectTo =
       typeof window !== 'undefined'
-        ? `${window.location.origin}/reset-password`
+        ? `${window.location.origin}/auth?mode=reset`
         : undefined;
 
     const { error } = await this.client.auth.resetPasswordForEmail(email.trim(), {

@@ -6,7 +6,7 @@ import { DbProvider, useDb } from './context/DbContext';
 import { AuthProvider } from './context/AuthContext';
 import { AppShell } from './components/layout/AppShell';
 import { ModernAuthView } from './components/auth/ModernAuthView';
-import { motion, AnimatePresence, MotionConfig } from 'motion/react';
+import { MotionConfig } from 'motion/react';
 import { ToastContainer, toast } from './components/Toast';
 import { KineticLoader, MorphingBlob, KpiGridSkeleton, TableSkeleton } from './components/ui';
 
@@ -89,6 +89,69 @@ const ReportsView = dynamic(
 );
 
 const VALID_CYCLES = new Set<BillingCycle>(['monthly', 'quarterly', 'semiannual', 'annual']);
+const VALID_VIEWS = new Set<string>([
+  'dashboard',
+  'inventory',
+  'purchases',
+  'products',
+  'pricing',
+  'clients',
+  'quotes',
+  'orders',
+  'production',
+  'financial',
+  'settings',
+  'studio-admin',
+  'reports',
+]);
+const NAV_STORAGE_KEY = 'mirado_nav_state_v1';
+const SCROLL_STORAGE_KEY = 'mirado_view_scroll_v1';
+
+function readStoredNavState(): { view: string; params: Record<string, any> } {
+  if (typeof window === 'undefined') return { view: 'dashboard', params: {} };
+  try {
+    const urlParams = new URLSearchParams(window.location.search);
+    const urlView = urlParams.get('view');
+    const urlTab = urlParams.get('tab');
+    const raw = window.sessionStorage.getItem(NAV_STORAGE_KEY);
+    const parsed = raw ? JSON.parse(raw) : null;
+    const baseView =
+      urlView === 'subscription' || urlView === 'profile' || urlView === 'account_security'
+        ? 'settings'
+        : urlView && VALID_VIEWS.has(urlView)
+        ? urlView
+        : parsed?.view && VALID_VIEWS.has(parsed.view)
+        ? parsed.view
+        : 'dashboard';
+    const baseParams: Record<string, any> =
+      parsed?.params && typeof parsed.params === 'object' ? { ...parsed.params } : {};
+    if (urlView === 'subscription') {
+      baseParams.settings = { ...(baseParams.settings || {}), tab: 'subscription' };
+    } else if (urlView === 'profile') {
+      baseParams.settings = { ...(baseParams.settings || {}), tab: 'profile' };
+    } else if (urlView === 'account_security') {
+      baseParams.settings = { ...(baseParams.settings || {}), tab: 'security' };
+    } else if (urlTab && baseView === 'settings') {
+      baseParams.settings = { ...(baseParams.settings || {}), tab: urlTab };
+    } else if (urlTab && baseView === 'studio-admin') {
+      baseParams['studio-admin'] = { ...(baseParams['studio-admin'] || {}), tab: urlTab };
+    }
+    return { view: baseView, params: baseParams };
+  } catch {
+    return { view: 'dashboard', params: {} };
+  }
+}
+
+function readScrollMap(): Record<string, number> {
+  if (typeof window === 'undefined') return {};
+  try {
+    const raw = window.sessionStorage.getItem(SCROLL_STORAGE_KEY);
+    const parsed = raw ? JSON.parse(raw) : {};
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch {
+    return {};
+  }
+}
 
 interface AppRouteProps {
   stackCapabilities?: ServerStackCapabilities;
@@ -104,10 +167,19 @@ export const AppContent: React.FC<AppRouteProps> = ({
   initialBillingCycle: propBillingCycle = 'semiannual',
 }) => {
   const { user: dbUser, settings } = useDb();
-  const { user: authUser, session: authSession, loading: authLoading } = useAuth();
-  const [currentView, setCurrentView] = useState('dashboard');
+  const {
+    user: authUser,
+    session: authSession,
+    loading: authLoading,
+    isPasswordRecovery,
+    clearPasswordRecovery,
+  } = useAuth();
+  const [currentView, setCurrentView] = useState<string>(() => readStoredNavState().view);
+  const [visitedViews, setVisitedViews] = useState<string[]>(() => [readStoredNavState().view]);
   const [sidebarOpen, setSidebarOpen] = useState(false);
-  const [viewParams, setViewParams] = useState<Record<string, any>>({});
+  const [viewParams, setViewParams] = useState<Record<string, any>>(() => readStoredNavState().params);
+  const scrollMapRef = React.useRef<Record<string, number>>(readScrollMap());
+  const prevViewRef = React.useRef<string>(currentView);
   const [pendingCheckoutSessionId, setPendingCheckoutSessionId] = useState<string | null>(null);
   const [checkoutHandled, setCheckoutHandled] = useState(false);
 
@@ -126,7 +198,14 @@ export const AppContent: React.FC<AppRouteProps> = ({
         window.location.hash === '#auth' ||
         window.location.pathname === '/auth'));
 
+  const initialWantsReset =
+    propAuthMode === 'reset' ||
+    (typeof window !== 'undefined' &&
+      (new URLSearchParams(window.location.search).get('mode') === 'reset' ||
+        window.location.pathname === '/reset-password'));
+
   const [publicLandingActive, setPublicLandingActive] = useState<boolean>(initialWantsLanding);
+  const [recoveryScreenActive, setRecoveryScreenActive] = useState<boolean>(initialWantsReset);
   const [unauthScreen, setUnauthScreen] = useState<'landing' | 'auth'>(
     initialWantsLanding ? 'landing' : initialWantsAuth ? 'auth' : 'auth'
   );
@@ -181,10 +260,83 @@ export const AppContent: React.FC<AppRouteProps> = ({
         settings: { ...(prev.settings || {}), tab: 'subscription' },
       }));
       setCurrentView('settings');
-      params.delete('view');
-      const nextQuery = params.toString();
-      window.history.replaceState({}, '', `${window.location.pathname}${nextQuery ? `?${nextQuery}` : ''}`);
+      setVisitedViews((prev) => (prev.includes('settings') ? prev : [...prev, 'settings']));
     }
+  }, []);
+
+  // Persist current view & safe navigation params (excluding large object payloads like base64 previews)
+  useEffect(() => {
+    if (typeof window === 'undefined' || !user) return;
+    setVisitedViews((prev) => (prev.includes(currentView) ? prev : [...prev, currentView]));
+    try {
+      const serializableParams: Record<string, any> = {};
+      Object.entries(viewParams).forEach(([key, val]) => {
+        if (!val || typeof val !== 'object') return;
+        const { studioRequest: _sr, ...safeVal } = val as Record<string, any>;
+        serializableParams[key] = safeVal;
+      });
+      window.sessionStorage.setItem(
+        NAV_STORAGE_KEY,
+        JSON.stringify({ view: currentView, params: serializableParams })
+      );
+      const url = new URL(window.location.href);
+      if (url.pathname === '/' || url.pathname === '') {
+        if (currentView !== 'dashboard') url.searchParams.set('view', currentView);
+        else url.searchParams.delete('view');
+        window.history.replaceState({ view: currentView }, '', `${url.pathname}${url.search}${url.hash}`);
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }, [currentView, viewParams, user]);
+
+  // Restore scroll position per view without hard reloads
+  useEffect(() => {
+    if (typeof window === 'undefined' || !user) return;
+    const prevView = prevViewRef.current;
+    if (prevView !== currentView) {
+      prevViewRef.current = currentView;
+      const savedY = scrollMapRef.current[currentView] ?? 0;
+      requestAnimationFrame(() => {
+        window.scrollTo({ top: savedY, behavior: 'auto' });
+      });
+    }
+  }, [currentView, user]);
+
+  // Continuously save scroll position for the active view
+  useEffect(() => {
+    if (typeof window === 'undefined' || !user) return;
+    let raf = 0;
+    const onScroll = () => {
+      if (raf) return;
+      raf = window.requestAnimationFrame(() => {
+        raf = 0;
+        scrollMapRef.current[currentView] = window.scrollY;
+        try {
+          window.sessionStorage.setItem(SCROLL_STORAGE_KEY, JSON.stringify(scrollMapRef.current));
+        } catch {
+          // ignore
+        }
+      });
+    };
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => {
+      window.removeEventListener('scroll', onScroll);
+      if (raf) window.cancelAnimationFrame(raf);
+    };
+  }, [currentView, user]);
+
+  // Browser back/forward navigation sync
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const onPopState = () => {
+      const nextView = new URLSearchParams(window.location.search).get('view') || 'dashboard';
+      if (VALID_VIEWS.has(nextView)) {
+        setCurrentView(nextView);
+      }
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
   }, []);
 
   const isFirstSetup = settings?.firstSetup;
@@ -206,6 +358,13 @@ export const AppContent: React.FC<AppRouteProps> = ({
 
   // Handle Navigation with optional filter parameters and consolidated Settings sub-tab redirects
   const handleNavigate = (view: string, params?: Record<string, any>) => {
+    if (typeof window !== 'undefined') {
+      scrollMapRef.current[currentView] = window.scrollY;
+      try {
+        window.sessionStorage.setItem(SCROLL_STORAGE_KEY, JSON.stringify(scrollMapRef.current));
+      } catch {}
+    }
+
     if (view === 'subscription') {
       setViewParams((prev) => ({
         ...prev,
@@ -323,8 +482,14 @@ export const AppContent: React.FC<AppRouteProps> = ({
     refreshSubscriptionState,
   ]);
 
-  // Show loading indicator during initial authentication check
-  if (authLoading) {
+  useEffect(() => {
+    if (isPasswordRecovery) {
+      setRecoveryScreenActive(true);
+    }
+  }, [isPasswordRecovery]);
+
+  // Show full-screen loading indicator ONLY during initial cold-boot check (never unmount active app)
+  if (authLoading && !user) {
     const brandName = settings?.nomeFantasia || settings?.companyName || 'MIRADO';
     return (
       <div className="relative overflow-hidden flex min-h-screen items-center justify-center bg-[#FAF7F2] dark:bg-[#0D0B09] text-[var(--fg)]">
@@ -362,14 +527,19 @@ export const AppContent: React.FC<AppRouteProps> = ({
           isAuthenticated={true}
           userName={user?.name}
           stripeConfigured={Boolean(stackCapabilities?.stripe)}
+          hasDemoVideo={Boolean(stackCapabilities?.hasDemoVideo)}
+          demoVideoMp4={Boolean(stackCapabilities?.demoVideoMp4)}
+          demoVideoWebm={Boolean(stackCapabilities?.demoVideoWebm)}
+          demoVideoChapters={stackCapabilities?.demoVideoChapters}
+          availableModuleScreenshots={stackCapabilities?.availableModuleScreenshots}
         />
         <ToastContainer />
       </>
     );
   }
 
-  if (!user) {
-    if (unauthScreen === 'landing') {
+  if (!user || isPasswordRecovery || recoveryScreenActive) {
+    if (!user && !isPasswordRecovery && !recoveryScreenActive && unauthScreen === 'landing') {
       return (
         <>
           <LandingPageView
@@ -384,23 +554,43 @@ export const AppContent: React.FC<AppRouteProps> = ({
             onOpenApp={() => openAuthScreen('login')}
             isAuthenticated={false}
             stripeConfigured={Boolean(stackCapabilities?.stripe)}
+            hasDemoVideo={Boolean(stackCapabilities?.hasDemoVideo)}
+            demoVideoMp4={Boolean(stackCapabilities?.demoVideoMp4)}
+            demoVideoWebm={Boolean(stackCapabilities?.demoVideoWebm)}
+            demoVideoChapters={stackCapabilities?.demoVideoChapters}
+            availableModuleScreenshots={stackCapabilities?.availableModuleScreenshots}
           />
           <ToastContainer />
         </>
       );
     }
 
+    const effectiveAuthMode =
+      isPasswordRecovery || recoveryScreenActive ? 'reset' : authInitialMode;
+
     return (
       <>
         <ModernAuthView
-          initialMode={authInitialMode}
+          initialMode={effectiveAuthMode}
           initialBillingCycle={selectedBillingCycle}
           initialEmail={prefillEmail}
           initialAtelierName={prefillAtelier}
           stripeConfigured={Boolean(stackCapabilities?.stripe)}
           supabaseConfigured={Boolean(stackCapabilities?.supabase)}
           resendConfigured={Boolean(stackCapabilities?.resend)}
-          onBackToLanding={() => setUnauthScreen('landing')}
+          onBackToLanding={() => {
+            clearPasswordRecovery();
+            setRecoveryScreenActive(false);
+            setUnauthScreen('landing');
+          }}
+          onSuccess={() => {
+            clearPasswordRecovery();
+            setRecoveryScreenActive(false);
+            setAuthInitialMode('login');
+            if (typeof window !== 'undefined' && window.location.pathname === '/reset-password') {
+              window.history.replaceState({}, '', '/auth?mode=login');
+            }
+          }}
         />
         <ToastContainer />
       </>
@@ -433,21 +623,8 @@ export const AppContent: React.FC<AppRouteProps> = ({
   const isSubscriptionSettingsView =
     activeView === 'settings' && viewParams.settings?.tab === 'subscription';
 
-  const renderMainContent = () => {
-    if (isSubExpired && !isSubscriptionSettingsView) {
-      return (
-        <TrialExpiredGate
-          canonicalStatus={canonicalStatus}
-          canManageSubscription={canManageSubscription}
-          onGoToSubscription={() => handleNavigate('subscription')}
-          onGoToPlans={() => {
-            if (typeof window !== 'undefined') window.location.assign('/planos');
-          }}
-        />
-      );
-    }
-
-    switch (activeView) {
+  const renderSingleView = (viewKey: string) => {
+    switch (viewKey) {
       case 'dashboard':
         return <DashboardView onViewChange={handleNavigate} onQuickAction={handleQuickAction} />;
       case 'inventory':
@@ -457,11 +634,33 @@ export const AppContent: React.FC<AppRouteProps> = ({
       case 'products':
         return <ProductsView initialScreen={viewParams.products?.screen} onNavigate={handleNavigate} />;
       case 'pricing':
-        return <PricingView onNavigate={handleNavigate} />;
+        return (
+          <PricingView
+            onNavigate={handleNavigate}
+            initialStudioRequest={viewParams.pricing?.studioRequest}
+            onClearStudioRequest={() =>
+              setViewParams((prev) => ({
+                ...prev,
+                pricing: { ...(prev.pricing || {}), studioRequest: undefined },
+              }))
+            }
+          />
+        );
       case 'clients':
         return <ClientsView />;
       case 'quotes':
-        return <QuotesView />;
+        return (
+          <QuotesView
+            onNavigate={handleNavigate}
+            initialStudioRequest={viewParams.quotes?.studioRequest}
+            onClearStudioRequest={() =>
+              setViewParams((prev) => ({
+                ...prev,
+                quotes: { ...(prev.quotes || {}), studioRequest: undefined },
+              }))
+            }
+          />
+        );
       case 'orders':
         return <OrdersView initialFilter={viewParams.orders} />;
       case 'production':
@@ -476,12 +675,54 @@ export const AppContent: React.FC<AppRouteProps> = ({
           />
         );
       case 'studio-admin':
-        return <StudioAdminView onNavigate={handleNavigate} />;
+        return (
+          <StudioAdminView
+            onNavigate={handleNavigate}
+            initialTab={viewParams['studio-admin']?.tab}
+            initialSelectedRequestId={viewParams['studio-admin']?.selectedRequestId}
+            initialRefreshToken={viewParams['studio-admin']?.refreshToken}
+          />
+        );
       case 'reports':
         return <ReportsView />;
       default:
         return <DashboardView onViewChange={handleNavigate} onQuickAction={handleQuickAction} />;
     }
+  };
+
+  // Keep visited views mounted in the DOM so forms, filters, tabs, and state persist across switches
+  const renderMainContent = () => {
+    if (isSubExpired && !isSubscriptionSettingsView) {
+      return (
+        <TrialExpiredGate
+          canonicalStatus={canonicalStatus}
+          canManageSubscription={canManageSubscription}
+          onGoToSubscription={() => handleNavigate('subscription')}
+          onGoToPlans={() => {
+            if (typeof window !== 'undefined') window.location.assign('/planos');
+          }}
+        />
+      );
+    }
+
+    const viewsToKeepAlive = Array.from(new Set([...visitedViews, activeView]));
+    return (
+      <>
+        {viewsToKeepAlive.map((viewKey) => {
+          const isActive = viewKey === activeView;
+          return (
+            <div
+              key={viewKey}
+              hidden={!isActive}
+              aria-hidden={!isActive}
+              className={isActive ? 'animate-fade-in' : 'hidden'}
+            >
+              {renderSingleView(viewKey)}
+            </div>
+          );
+        })}
+      </>
+    );
   };
 
   return (
@@ -505,17 +746,7 @@ export const AppContent: React.FC<AppRouteProps> = ({
         />
       }
     >
-      <AnimatePresence mode="wait">
-        <motion.div
-          key={activeView}
-          initial={{ opacity: 0, y: 6 }}
-          animate={{ opacity: 1, y: 0 }}
-          exit={{ opacity: 0, y: -4 }}
-          transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
-        >
-          {renderMainContent()}
-        </motion.div>
-      </AnimatePresence>
+      {renderMainContent()}
     </AppShell>
   );
 };

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Shield, Lock, Save, UserX, UserCheck, RefreshCw } from 'lucide-react';
 import {
   RBAC_ACTIONS,
@@ -36,6 +36,7 @@ export const PermissionsMatrixTab: React.FC = () => {
   const [selectedId, setSelectedId] = useState<string>('');
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
+  const hasLoadedMembersRef = useRef(false);
 
   const activeTenantId =
     authUser?.activeTenantId ||
@@ -57,7 +58,7 @@ export const PermissionsMatrixTab: React.FC = () => {
   }, [authSession?.accessToken, activeTenantId]);
 
   const loadMembers = useCallback(async () => {
-    setLoading(true);
+    if (!hasLoadedMembersRef.current) setLoading(true);
     try {
       const res = await fetch('/api/team/permissions', {
         headers: getHeaders(),
@@ -86,13 +87,15 @@ export const PermissionsMatrixTab: React.FC = () => {
     } catch {
       // keep existing state
     } finally {
+      hasLoadedMembersRef.current = true;
       setLoading(false);
     }
-  }, [getHeaders, users]);
+  }, [activeTenantId, users]);
 
   useEffect(() => {
     loadMembers();
-  }, [loadMembers]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeTenantId]);
 
   const active = members.find((m) => m.id === selectedId) || null;
 

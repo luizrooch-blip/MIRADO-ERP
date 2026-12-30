@@ -1,6 +1,6 @@
 'use client';
 
-import React, { createContext, useContext, useState, useEffect, useCallback, useMemo } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { 
   UserAccount, 
   AuthSession, 
@@ -41,6 +41,8 @@ interface AuthContextType {
   invoices: BillingInvoice[];
   paymentMethods: PaymentMethod[];
   loading: boolean;
+  isPasswordRecovery: boolean;
+  clearPasswordRecovery: () => void;
   
   // Auth Operations
   login: (credentials: AuthCredentials) => Promise<{ success: boolean; error?: string }>;
@@ -111,6 +113,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [invoices, setInvoices] = useState<BillingInvoice[]>([]);
   const [paymentMethods, setPaymentMethods] = useState<PaymentMethod[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
+  const [isPasswordRecovery, setIsPasswordRecovery] = useState<boolean>(false);
+  const hasInitializedRef = useRef<boolean>(false);
+  const currentUserIdRef = useRef<string | null>(null);
+  const inFlightRefreshRef = useRef<Promise<void> | null>(null);
+  const lastDataLoadAtRef = useRef<number>(0);
+
+  useEffect(() => {
+    currentUserIdRef.current = user?.id ?? null;
+  }, [user?.id]);
 
   const getAuthHeaders = useCallback((currUser?: UserAccount | null, currSession?: AuthSession | null): Record<string, string> => {
     const token =
@@ -195,68 +206,119 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       setActiveSessions(sessList);
       setInvoices(effectiveInvoices);
       setPaymentMethods(pms);
+      lastDataLoadAtRef.current = Date.now();
     } catch (err) {
       console.error('Erro ao carregar dados do usuário:', err);
     }
   }, [getAuthHeaders]);
 
-  const refreshData = useCallback(async () => {
-    setLoading(true);
-    try {
-      const currSession = await authRepo.getCurrentSession();
-      if (currSession) {
-        const currUser = await authRepo.getCurrentUser();
-        if (currUser) {
-          setUser(currUser);
-          setSession(currSession);
-          await loadUserData(currUser, currSession);
-          return;
-        }
-      }
-
-      // Only attempt local storage auto-recovery when Supabase Auth is NOT active
-      if (!isSupabaseConfigured()) {
-        const storedUser = localStorage.getItem('as_user');
-        if (storedUser) {
-          try {
-            const parsed = JSON.parse(storedUser);
-            if (parsed && (parsed.email || parsed.id)) {
-              const allUsers = await userRepo.getAll();
-              const userAccount = allUsers.find(
-                u => (parsed.id && u.id === parsed.id) || (parsed.email && u.email.toLowerCase() === parsed.email.toLowerCase())
-              );
-              if (userAccount) {
-                const newSess = await sessionRepo.createSession(userAccount.id);
-                setUser(userAccount);
-                setSession(newSess);
-                await loadUserData(userAccount, newSess);
-                return;
-              }
-            }
-          } catch {
-            // fallback to null
+  const refreshData = useCallback(async (options?: { silent?: boolean }) => {
+    if (inFlightRefreshRef.current) {
+      return inFlightRefreshRef.current;
+    }
+    const shouldShowLoader = !options?.silent && !hasInitializedRef.current;
+    if (shouldShowLoader) {
+      setLoading(true);
+    }
+    const run = (async () => {
+      try {
+        const currSession = await authRepo.getCurrentSession();
+        if (currSession) {
+          const currUser = await authRepo.getCurrentUser();
+          if (currUser) {
+            currentUserIdRef.current = currUser.id;
+            setUser((prev) =>
+              prev && prev.id === currUser.id && prev.email === currUser.email && prev.name === currUser.name && prev.photoUrl === currUser.photoUrl && prev.companyName === currUser.companyName && prev.phone === currUser.phone && prev.activeTenantId === currUser.activeTenantId
+                ? prev
+                : currUser
+            );
+            setSession((prev) =>
+              prev && prev.accessToken === currSession.accessToken && prev.refreshToken === currSession.refreshToken
+                ? prev
+                : currSession
+            );
+            await loadUserData(currUser, currSession);
+            return;
           }
         }
-      }
 
-      setUser(null);
-      setSession(null);
-    } catch (err) {
-      console.error('Erro ao inicializar sessão:', err);
-    } finally {
-      setLoading(false);
-    }
+        // Only attempt local storage auto-recovery when Supabase Auth is NOT active
+        if (!isSupabaseConfigured()) {
+          const storedUser = localStorage.getItem('as_user');
+          if (storedUser) {
+            try {
+              const parsed = JSON.parse(storedUser);
+              if (parsed && (parsed.email || parsed.id)) {
+                const allUsers = await userRepo.getAll();
+                const userAccount = allUsers.find(
+                  u => (parsed.id && u.id === parsed.id) || (parsed.email && u.email.toLowerCase() === parsed.email.toLowerCase())
+                );
+                if (userAccount) {
+                  const newSess = await sessionRepo.createSession(userAccount.id);
+                  currentUserIdRef.current = userAccount.id;
+                  setUser(userAccount);
+                  setSession(newSess);
+                  await loadUserData(userAccount, newSess);
+                  return;
+                }
+              }
+            } catch {
+              // fallback to null
+            }
+          }
+        }
+
+        currentUserIdRef.current = null;
+        setUser(null);
+        setSession(null);
+      } catch (err) {
+        console.error('Erro ao inicializar sessão:', err);
+      } finally {
+        hasInitializedRef.current = true;
+        inFlightRefreshRef.current = null;
+        if (shouldShowLoader) {
+          setLoading(false);
+        }
+      }
+    })();
+
+    inFlightRefreshRef.current = run;
+    return run;
   }, [loadUserData]);
 
   useEffect(() => {
     refreshData();
 
     // Keep React state + localStorage synced with Supabase Auth token refreshes / OAuth callbacks
+    // WITHOUT unmounting the app or re-showing the full-screen loader on browser tab focus changes.
     if (isSupabaseConfigured()) {
       const client = createSupabaseBrowserClient();
       if (client) {
         const { data } = client.auth.onAuthStateChange((event, supaSession) => {
-          if (event === 'SIGNED_OUT') {
+          if (event === 'INITIAL_SESSION') {
+            if (supaSession) {
+              safeStorage.setItem('as_jwt', supaSession.access_token);
+              safeStorage.setItem('as_access_token', supaSession.access_token);
+              if (supaSession.refresh_token) {
+                safeStorage.setItem('as_refresh_token', supaSession.refresh_token);
+              }
+            }
+            return;
+          }
+
+          if (event === 'PASSWORD_RECOVERY') {
+            setIsPasswordRecovery(true);
+            if (supaSession) {
+              safeStorage.setItem('as_jwt', supaSession.access_token);
+              safeStorage.setItem('as_access_token', supaSession.access_token);
+              if (supaSession.refresh_token) {
+                safeStorage.setItem('as_refresh_token', supaSession.refresh_token);
+              }
+            }
+          } else if (event === 'SIGNED_OUT') {
+            hasInitializedRef.current = true;
+            currentUserIdRef.current = null;
+            setIsPasswordRecovery(false);
             setUser(null);
             setSession(null);
             setSubscription(null);
@@ -266,15 +328,49 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             safeStorage.removeItem('as_refresh_token');
             safeStorage.removeItem('as_user');
             safeStorage.removeItem('as_active_tenant_id');
-          } else if (supaSession && (event === 'TOKEN_REFRESHED' || event === 'SIGNED_IN')) {
+          } else if (supaSession && (event === 'TOKEN_REFRESHED' || event === 'SIGNED_IN' || event === 'USER_UPDATED')) {
             safeStorage.setItem('as_jwt', supaSession.access_token);
             safeStorage.setItem('as_access_token', supaSession.access_token);
             if (supaSession.refresh_token) {
               safeStorage.setItem('as_refresh_token', supaSession.refresh_token);
             }
-            if (event === 'SIGNED_IN') {
-              refreshData();
+
+            // Update in-memory session token silently without touching loading state or unmounting views
+            setSession((prev) =>
+              prev && prev.accessToken === supaSession.access_token
+                ? prev
+                : prev
+                ? {
+                    ...prev,
+                    accessToken: supaSession.access_token,
+                    refreshToken: supaSession.refresh_token || prev.refreshToken,
+                  }
+                : prev
+            );
+
+            const incomingUserId = supaSession.user?.id || null;
+            const isSameActiveUser =
+              Boolean(incomingUserId) && currentUserIdRef.current === incomingUserId;
+
+            if (event === 'TOKEN_REFRESHED') {
+              return;
             }
+
+            if (event === 'USER_UPDATED') {
+              refreshData({ silent: true });
+              return;
+            }
+
+            // Supabase re-emits SIGNED_IN on tab visibility/focus recovery even for the same user.
+            // Only reload silently if the user actually changed or data is stale (> 5 min).
+            if (isSameActiveUser) {
+              if (Date.now() - lastDataLoadAtRef.current > 5 * 60 * 1000) {
+                refreshData({ silent: true });
+              }
+              return;
+            }
+
+            refreshData({ silent: hasInitializedRef.current });
           }
         });
         return () => {
@@ -336,6 +432,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setLoading(true);
     try {
       await authRepo.logout(session?.id);
+      if (typeof window !== 'undefined') {
+        try {
+          window.sessionStorage.removeItem('mirado_nav_state_v1');
+          window.sessionStorage.removeItem('mirado_view_scroll_v1');
+          window.sessionStorage.removeItem('mirado_settings_tab_v1');
+        } catch {}
+      }
       setUser(null);
       setSession(null);
       setSubscription(null);
@@ -349,8 +452,16 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return authRepo.recoverPassword(email);
   }, []);
 
+  const clearPasswordRecovery = useCallback(() => {
+    setIsPasswordRecovery(false);
+  }, []);
+
   const resetPassword = useCallback(async (token: string, newPass: string) => {
-    return authRepo.resetPassword(token, newPass);
+    const res = await authRepo.resetPassword(token, newPass);
+    if (res.success) {
+      setIsPasswordRecovery(false);
+    }
+    return res;
   }, []);
 
   const changePassword = useCallback(async (currentPass: string, newPass: string) => {
@@ -368,10 +479,89 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const updateProfile = useCallback(async (data: Partial<UserAccount>) => {
     if (!user) throw new Error('Usuário não autenticado');
-    const updated = await userRepo.updateProfile(user.id, data);
+
+    const mergedPayload: Partial<UserAccount> = {
+      ...(data.name !== undefined ? { name: data.name.trim() } : {}),
+      ...(data.email !== undefined ? { email: data.email.trim().toLowerCase() } : {}),
+      ...(data.phone !== undefined ? { phone: data.phone.trim() } : {}),
+      ...(data.companyName !== undefined ? { companyName: data.companyName.trim() } : {}),
+      ...(data.photoUrl !== undefined ? { photoUrl: data.photoUrl } : {}),
+    };
+
+    let updated: UserAccount = { ...user, ...mergedPayload };
+
+    if (isSupabaseConfigured()) {
+      const res = await fetch('/api/auth/profile', {
+        method: 'PUT',
+        headers: getAuthHeaders(user, session),
+        credentials: 'include',
+        body: JSON.stringify(mergedPayload),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(json?.message || json?.error || 'Não foi possível salvar seu perfil no servidor.');
+      }
+      if (json?.user && typeof json.user === 'object') {
+        updated = {
+          ...user,
+          ...mergedPayload,
+          name: json.user.name ?? updated.name,
+          email: json.user.email ?? updated.email,
+          phone: json.user.phone ?? updated.phone,
+          companyName: json.user.companyName ?? updated.companyName,
+          photoUrl: json.user.photoUrl !== undefined ? json.user.photoUrl : updated.photoUrl,
+        };
+      }
+    } else {
+      try {
+        const res = await fetch('/api/auth/profile', {
+          method: 'PUT',
+          headers: getAuthHeaders(user, session),
+          credentials: 'include',
+          body: JSON.stringify(mergedPayload),
+        });
+        if (!res.ok && res.status !== 401) {
+          const json = await res.json().catch(() => ({}));
+          throw new Error(json?.message || json?.error || 'Erro ao salvar perfil.');
+        }
+      } catch (err) {
+        if (err instanceof Error && !err.message.includes('fetch')) {
+          throw err;
+        }
+      }
+
+      const existingLocal = await userRepo.getById(user.id);
+      if (existingLocal) {
+        updated = await userRepo.updateProfile(user.id, mergedPayload);
+      }
+    }
+
+    // Keep storage snapshot & Sidebar/Header synchronized immediately
+    try {
+      const rawStored = safeStorage.getItem('as_user');
+      const parsedStored = rawStored ? JSON.parse(rawStored) : {};
+      safeStorage.setItem(
+        'as_user',
+        JSON.stringify({
+          ...parsedStored,
+          id: updated.id,
+          name: updated.name,
+          email: updated.email,
+          phone: updated.phone,
+          companyName: updated.companyName,
+          photoUrl: updated.photoUrl,
+        })
+      );
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('as_auth_changed'));
+      }
+    } catch {
+      // ignore storage sync failure
+    }
+
     setUser(updated);
     return updated;
-  }, [user]);
+  }, [user, session, getAuthHeaders]);
 
   const upgradePlan = useCallback(async (planId: PlanId, cycle: BillingCycle) => {
     if (!user) throw new Error('Usuário não autenticado');
@@ -603,6 +793,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     invoices,
     paymentMethods,
     loading,
+    isPasswordRecovery,
+    clearPasswordRecovery,
     login,
     loginWithGoogle,
     register,
@@ -645,6 +837,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     invoices,
     paymentMethods,
     loading,
+    isPasswordRecovery,
+    clearPasswordRecovery,
     login,
     loginWithGoogle,
     register,

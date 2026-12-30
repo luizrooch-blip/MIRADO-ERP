@@ -29,22 +29,13 @@ import {
 } from '../../../../lib/studio/catalogHelpers';
 import { normalizeBrWhatsapp } from '../../../../lib/studio/whatsapp';
 import { validatePublicImageField } from '../../../../lib/security/fileValidation';
+import {
+  VALID_STUDIO_STATUSES,
+  validateStudioStatusTransition,
+} from '../../../../lib/studio/workflow';
 import type { StudioRequest, StudioRequestStatus } from '../../../../types/studio';
 
 export const dynamic = 'force-dynamic';
-
-const VALID_STATUSES = new Set<StudioRequestStatus>([
-  'pendente_avaliacao',
-  'em_analise',
-  'aguardando_informacoes',
-  'em_precificacao',
-  'aprovado_internamente',
-  'convertido_orcamento',
-  'orcamento_enviado',
-  'concluido',
-  'recusado',
-  'cancelado',
-]);
 
 export async function GET(request: Request) {
   const { user, tenantId, db, errorResponse } = await authenticateRequestAsync(request);
@@ -72,15 +63,22 @@ export async function GET(request: Request) {
       .sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime());
   }
 
-  const counts = {
+  const counts: Record<string, number> = {
     total: tenantRequests.length,
     pendente_avaliacao: 0,
     em_analise: 0,
     aguardando_informacoes: 0,
+    aguardando_precificacao: 0,
     em_precificacao: 0,
+    precificacao_concluida: 0,
+    orcamento_em_preparacao: 0,
     aprovado_internamente: 0,
     convertido_orcamento: 0,
     orcamento_enviado: 0,
+    aguardando_resposta_cliente: 0,
+    orcamento_aprovado: 0,
+    orcamento_recusado: 0,
+    convertida_pedido: 0,
     concluido: 0,
     recusado: 0,
     cancelado: 0,
@@ -208,6 +206,13 @@ export async function POST(request: Request) {
 
   const now = new Date().toISOString();
   const year = new Date().getFullYear();
+  const rawCreationName =
+    typeof body.creationName === 'string' ? body.creationName.trim().slice(0, 60) : '';
+  const baseDescription = bomCalc.compositionDescription || `Modelo ${template.name}`;
+  const fullDescription =
+    rawCreationName && rawCreationName !== 'Minha Personalização'
+      ? `${rawCreationName} — ${baseDescription}`
+      : baseDescription;
 
   if (supabase) {
     const { count } = await supabase
@@ -231,7 +236,7 @@ export async function POST(request: Request) {
       client_photo_original_path: originalPhotoCheck.value || null,
       client_photo_processed_path: processedPhotoCheck.value || null,
       preview_image_path: previewCheck.value || null,
-      composition_description: bomCalc.compositionDescription || `Modelo ${template.name}`,
+      composition_description: fullDescription,
       status: 'pendente_avaliacao',
       history: [
         {
@@ -290,7 +295,7 @@ export async function POST(request: Request) {
     clientPhotoOriginalUrl: originalPhotoCheck.value,
     clientPhotoProcessedUrl: processedPhotoCheck.value,
     previewImageUrl: previewCheck.value,
-    compositionDescription: bomCalc.compositionDescription || `Modelo ${template.name}`,
+    compositionDescription: fullDescription,
     status: 'pendente_avaliacao',
     history: [
       {
@@ -354,26 +359,55 @@ export async function PATCH(request: Request) {
     if (!current) return Response.json({ error: 'Não encontrada', message: 'Solicitação não encontrada.' }, { status: 404 });
 
     const patch: Record<string, any> = {};
-    if (body.status && VALID_STATUSES.has(body.status) && body.status !== current.status) {
-      patch.status = body.status;
-      patch.history = [
+    const hasIncomingSnapshot = Boolean(body.costSnapshot && typeof body.costSnapshot === 'object');
+    const hasIncomingQuote = Boolean(typeof body.quoteId === 'string' && body.quoteId.trim());
+    const hasIncomingOrder = Boolean(typeof body.orderId === 'string' && body.orderId.trim());
+
+    if (body.status && VALID_STUDIO_STATUSES.has(body.status as StudioRequestStatus)) {
+      const check = validateStudioStatusTransition(
+        mapStudioRequestRow(current),
+        body.status as StudioRequestStatus,
         {
-          id: 'h_' + generateEntityId().slice(0, 8),
-          date: now,
-          fromStatus: current.status,
-          toStatus: body.status,
-          user: user.email || user.name,
-          note: typeof body.statusNote === 'string' ? body.statusNote.trim() : undefined,
-        },
-        ...(Array.isArray(current.history) ? current.history : []),
-      ];
+          hasCostSnapshot: hasIncomingSnapshot,
+          hasQuoteId: hasIncomingQuote,
+          hasOrderId: hasIncomingOrder,
+        }
+      );
+      if (!check.ok) {
+        return Response.json(
+          { error: 'Transição bloqueada', message: check.reason },
+          { status: 400 }
+        );
+      }
+      if (body.status !== current.status) {
+        patch.status = body.status;
+        patch.history = [
+          {
+            id: 'h_' + generateEntityId().slice(0, 8),
+            date: now,
+            fromStatus: current.status,
+            toStatus: body.status,
+            user: user.email || user.name,
+            note: typeof body.statusNote === 'string' ? body.statusNote.trim() : undefined,
+          },
+          ...(Array.isArray(current.history) ? current.history : []),
+        ];
+      }
     }
     if (typeof body.assignedTo === 'string') patch.assigned_to = body.assignedTo.trim();
     if (typeof body.internalNotes === 'string') patch.internal_notes = body.internalNotes;
     if (body.adjustedSlots && typeof body.adjustedSlots === 'object') patch.adjusted_slots = body.adjustedSlots;
     if (Array.isArray(body.adjustedBom)) patch.adjusted_bom = body.adjustedBom;
-    if (body.costSnapshot && typeof body.costSnapshot === 'object') {
+    if (hasIncomingSnapshot) {
       patch.cost_snapshot = { ...body.costSnapshot, capturedAt: now };
+    }
+    if (hasIncomingQuote) patch.quote_id = body.quoteId.trim();
+    if (typeof body.quoteNumber === 'string' && body.quoteNumber.trim()) {
+      patch.quote_number = body.quoteNumber.trim();
+    }
+    if (hasIncomingOrder) patch.order_id = body.orderId.trim();
+    if (typeof body.orderNumber === 'string' && body.orderNumber.trim()) {
+      patch.order_number = body.orderNumber.trim();
     }
 
     const { data: updated, error: updErr } = await supabase
@@ -383,7 +417,18 @@ export async function PATCH(request: Request) {
       .eq('tenant_id', tenantId)
       .select('*')
       .single();
-    if (updErr) return supabaseErrorResponse('studio:requests:PATCH', updErr);
+    if (updErr) {
+      if (String(updErr.code) === '23514' || String(updErr.message || '').includes('studio_requests_status_check')) {
+        return Response.json(
+          {
+            error: 'MIGRATION_REQUIRED',
+            message: 'Execute supabase/migrations/012_studio_request_workflow_statuses.sql no Supabase para habilitar os novos status da Central do Ateliê.',
+          },
+          { status: 503 }
+        );
+      }
+      return supabaseErrorResponse('studio:requests:PATCH', updErr);
+    }
 
     await recordAuditLogAsync(db, user.email, 'Solicitação Studio atualizada', `${updated.code} atualizada (status: ${updated.status})`, tenantId);
     return Response.json({ request: mapStudioRequestRow(updated) });
@@ -393,26 +438,51 @@ export async function PATCH(request: Request) {
   if (idx === -1) return Response.json({ error: 'Não encontrada', message: 'Solicitação não encontrada.' }, { status: 404 });
 
   const reqObj = db.studioRequests[idx];
-  if (body.status && VALID_STATUSES.has(body.status) && body.status !== reqObj.status) {
-    const prev = reqObj.status;
-    reqObj.status = body.status;
-    reqObj.history = reqObj.history || [];
-    reqObj.history.unshift({
-      id: 'h_' + Date.now() + Math.random().toString(36).slice(2, 5),
-      date: now,
-      fromStatus: prev,
-      toStatus: body.status,
-      user: user.email || user.name,
-      note: typeof body.statusNote === 'string' ? body.statusNote.trim() : undefined,
+  const hasIncomingSnapshot = Boolean(body.costSnapshot && typeof body.costSnapshot === 'object');
+  const hasIncomingQuote = Boolean(typeof body.quoteId === 'string' && body.quoteId.trim());
+  const hasIncomingOrder = Boolean(typeof body.orderId === 'string' && body.orderId.trim());
+
+  if (body.status && VALID_STUDIO_STATUSES.has(body.status as StudioRequestStatus)) {
+    const check = validateStudioStatusTransition(reqObj, body.status as StudioRequestStatus, {
+      hasCostSnapshot: hasIncomingSnapshot,
+      hasQuoteId: hasIncomingQuote,
+      hasOrderId: hasIncomingOrder,
     });
+    if (!check.ok) {
+      return Response.json(
+        { error: 'Transição bloqueada', message: check.reason },
+        { status: 400 }
+      );
+    }
+    if (body.status !== reqObj.status) {
+      const prev = reqObj.status;
+      reqObj.status = body.status;
+      reqObj.history = reqObj.history || [];
+      reqObj.history.unshift({
+        id: 'h_' + Date.now() + Math.random().toString(36).slice(2, 5),
+        date: now,
+        fromStatus: prev,
+        toStatus: body.status,
+        user: user.email || user.name,
+        note: typeof body.statusNote === 'string' ? body.statusNote.trim() : undefined,
+      });
+    }
   }
 
   if (typeof body.assignedTo === 'string') reqObj.assignedTo = body.assignedTo.trim();
   if (typeof body.internalNotes === 'string') reqObj.internalNotes = body.internalNotes;
   if (body.adjustedSlots && typeof body.adjustedSlots === 'object') reqObj.adjustedSlots = body.adjustedSlots;
   if (Array.isArray(body.adjustedBom)) reqObj.adjustedBom = body.adjustedBom;
-  if (body.costSnapshot && typeof body.costSnapshot === 'object') {
+  if (hasIncomingSnapshot) {
     reqObj.costSnapshot = { ...body.costSnapshot, capturedAt: now };
+  }
+  if (hasIncomingQuote) reqObj.quoteId = body.quoteId.trim();
+  if (typeof body.quoteNumber === 'string' && body.quoteNumber.trim()) {
+    reqObj.quoteNumber = body.quoteNumber.trim();
+  }
+  if (hasIncomingOrder) reqObj.orderId = body.orderId.trim();
+  if (typeof body.orderNumber === 'string' && body.orderNumber.trim()) {
+    reqObj.orderNumber = body.orderNumber.trim();
   }
   reqObj.updatedAt = now;
 

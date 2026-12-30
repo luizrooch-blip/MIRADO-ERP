@@ -437,9 +437,33 @@ function createDefaultDatabase(): ErpDatabaseSchema {
   };
 }
 
-function ensureDirectories() {
-  if (!fs.existsSync(DATA_DIR)) {
-    fs.mkdirSync(DATA_DIR, { recursive: true });
+let warnedReadOnlyFs = false;
+
+function isReadOnlyFsError(err: unknown): boolean {
+  const code = (err as NodeJS.ErrnoException | undefined)?.code;
+  return code === 'EROFS' || code === 'EACCES' || code === 'EPERM';
+}
+
+function warnReadOnlyFsOnce(): void {
+  if (warnedReadOnlyFs) return;
+  warnedReadOnlyFs = true;
+  console.warn(
+    '[erp-backend] Sistema de arquivos somente leitura (serverless): gravação local em data/database.json foi ignorada.'
+  );
+}
+
+function ensureDirectories(): boolean {
+  try {
+    if (!fs.existsSync(DATA_DIR)) {
+      fs.mkdirSync(DATA_DIR, { recursive: true });
+    }
+    return true;
+  } catch (err) {
+    if (isReadOnlyFsError(err)) {
+      warnReadOnlyFsOnce();
+      return false;
+    }
+    throw err;
   }
 }
 
@@ -492,9 +516,20 @@ export function getDb(): ErpDatabaseSchema {
   return db;
 }
 
-export function saveDb(db: ErpDatabaseSchema): void {
-  ensureDirectories();
-  fs.writeFileSync(DB_FILE, JSON.stringify(db, null, 2), 'utf8');
+export function saveDb(db: ErpDatabaseSchema): boolean {
+  if (!ensureDirectories()) {
+    return false;
+  }
+  try {
+    fs.writeFileSync(DB_FILE, JSON.stringify(db, null, 2), 'utf8');
+    return true;
+  } catch (err) {
+    if (isReadOnlyFsError(err)) {
+      warnReadOnlyFsOnce();
+      return false;
+    }
+    throw err;
+  }
 }
 
 export function isActiveRecord(item: any): boolean {

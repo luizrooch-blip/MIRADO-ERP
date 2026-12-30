@@ -52,6 +52,8 @@ export interface AssembledLink2D {
   spacerCount: number;
   spacerFrom?: Point2D;
   spacerTo?: Point2D;
+  spacerColor?: string;
+  spacerBeads?: boolean;
   isJunction?: boolean;
   doubleLink?: boolean;
   color: string;
@@ -439,7 +441,7 @@ function createProceduralSprite(
       : { upper: 'single', top: [0.5, 0.06], bottom: [0.5, 0.94] };
 
   return {
-    key: `procedural:${role}:${mat?.id || 'default'}:${color}:${shape}`,
+    key: `procedural:${role}:${mat?.id || 'default'}:${color}:${finish}:${shape}`,
     image: canvas,
     width: w,
     height: h,
@@ -889,7 +891,7 @@ export async function assembleRosaryScene2D(
   // Preload unique assets in parallel
   const needed = new Map<string, Promise<PreparedCanvasAsset>>();
   const assetKeyFor = (mat: StudioCatalogMaterial | undefined, role: StudioComponentRole) =>
-    `${role}:${mat?.id || 'default'}:${mat?.useSolidColor ? 'solid' : 'img'}:${mat?.hexColor || ''}:${mat?.shape || ''}`;
+    `${role}:${mat?.id || 'default'}:${mat?.useSolidColor ? 'solid' : 'img'}:${mat?.hexColor || ''}:${mat?.finish || ''}:${mat?.shape || ''}:${mat?.beadSizeMm || ''}:${mat?.cutoutDataUrl ? mat.cutoutDataUrl.slice(-24) : mat?.imageUrl || ''}:${JSON.stringify(mat?.anchorProfile || {})}`;
   const fetchAsset = (mat: StudioCatalogMaterial | undefined, role: StudioComponentRole) => {
     const id = assetKeyFor(mat, role);
     if (!needed.has(id)) {
@@ -1074,6 +1076,7 @@ export async function assembleRosaryScene2D(
       const startOff = prevNode.surfaceOffset(prevAnchor, dir);
       const endOff = placed.surfaceOffset('bottom', [-dir[0], -dir[1]]);
 
+      const showChainCordSpacers = Boolean(spacerMat && besideHead && mode !== 'wired');
       links.push({
         from: fromPt,
         to: toPt,
@@ -1082,6 +1085,8 @@ export async function assembleRosaryScene2D(
           mode === 'wired' ? (besideHead && (template.includeSpacers || spacerMat) ? 3 : 1) : 0,
         spacerFrom: [fromPt[0] + dir[0] * startOff, fromPt[1] + dir[1] * startOff],
         spacerTo: [toPt[0] - dir[0] * endOff, toPt[1] - dir[1] * endOff],
+        spacerColor: spacerMat?.hexColor,
+        spacerBeads: showChainCordSpacers,
         isJunction: idx === 0,
         doubleLink: besideHead && mode === 'chain',
         color: metalColor,
@@ -1145,6 +1150,8 @@ export async function assembleRosaryScene2D(
       spacerCount: mode === 'wired' ? (besideHead ? 3 : 1) : 0,
       spacerFrom: [tailCursor[0], tailCursor[1] + startOff],
       spacerTo: [placed.point('top')[0], placed.point('top')[1] - endOff],
+      spacerColor: spacerMat?.hexColor,
+      spacerBeads: Boolean(spacerMat && besideHead && mode !== 'wired'),
       isJunction: prevRole === 'entremeio',
       doubleLink: besideHead && mode === 'chain',
       color: metalColor,
@@ -1301,6 +1308,20 @@ export function drawLink2D(ctx: CanvasRenderingContext2D, link: AssembledLink2D)
         ctx.stroke();
       }
     }
+    // Subtle rondelle spacer bead overlay for chain/cord modes when a spacer is selected
+    if (link.spacerBeads && length > 5) {
+      const spColor = link.spacerColor || link.color;
+      const spR = Math.min(3.4, length * 0.36);
+      const midY = length / 2;
+      const grad = ctx.createRadialGradient(-0.8, midY - 0.8, 0.4, 0, midY, spR * 1.4);
+      grad.addColorStop(0, mixHex(spColor, '#FFFFFF', 0.6));
+      grad.addColorStop(0.55, spColor);
+      grad.addColorStop(1, mixHex(spColor, '#120E0A', 0.38));
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.ellipse(0, midY, spR * 1.25, spR * 0.72, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
   } else {
     // Braided cord texture
     ctx.strokeStyle = link.color;
@@ -1318,6 +1339,20 @@ export function drawLink2D(ctx: CanvasRenderingContext2D, link: AssembledLink2D)
     ctx.lineTo(0, length);
     ctx.stroke();
     ctx.setLineDash([]);
+
+    if (link.spacerBeads && length > 4) {
+      const spColor = link.spacerColor || '#D4A039';
+      const spR = Math.min(3.6, length * 0.4);
+      const midY = length / 2;
+      const grad = ctx.createRadialGradient(-0.8, midY - 0.8, 0.4, 0, midY, spR * 1.4);
+      grad.addColorStop(0, mixHex(spColor, '#FFFFFF', 0.6));
+      grad.addColorStop(0.55, spColor);
+      grad.addColorStop(1, mixHex(spColor, '#120E0A', 0.38));
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.ellipse(0, midY, spR * 1.25, spR * 0.72, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
   }
 
   ctx.restore();
@@ -1329,6 +1364,7 @@ export function renderSceneToCanvas2D(
   options?: {
     selectedSlotKey?: string | null;
     engravingText?: string;
+    centerPhotoImage?: HTMLImageElement | null;
     hiddenRole?: StudioComponentRole | null;
     visibleKeys?: Set<string>;
     background?: string;
@@ -1379,6 +1415,35 @@ export function renderSceneToCanvas2D(
     ctx.shadowOffsetY = node.role === 'crucifixo' || node.role === 'entremeio' ? 3 : 1.5;
 
     ctx.drawImage(node.asset.image, -node.width / 2, -node.height / 2, node.width, node.height);
+
+    // Render client's adjusted circular photo clipped inside the centerpiece medal
+    if (node.role === 'entremeio' && options?.centerPhotoImage) {
+      const rx = node.width * 0.27;
+      const ry = node.height * 0.29;
+      const cy = node.height * -0.01;
+      ctx.save();
+      ctx.shadowColor = 'transparent';
+      ctx.beginPath();
+      ctx.ellipse(0, cy, rx, ry, 0, 0, Math.PI * 2);
+      ctx.clip();
+      const img = options.centerPhotoImage;
+      const iw = img.naturalWidth || img.width || 1;
+      const ih = img.naturalHeight || img.height || 1;
+      const cover = Math.max((rx * 2) / iw, (ry * 2) / ih);
+      const dw = iw * cover;
+      const dh = ih * cover;
+      ctx.drawImage(img, -dw / 2, cy - dh / 2, dw, dh);
+      ctx.restore();
+
+      ctx.save();
+      ctx.shadowColor = 'transparent';
+      ctx.strokeStyle = 'rgba(255,248,220,0.85)';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.ellipse(0, cy, rx, ry, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
 
     // Highlight ring if selected by user
     if (options?.selectedSlotKey && node.slotKey === options.selectedSlotKey) {
