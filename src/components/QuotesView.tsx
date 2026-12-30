@@ -97,13 +97,17 @@ export const QuotesView: React.FC<QuotesViewProps> = ({
   const studioBrandName = settings.nomeFantasia || settings.companyName || 'MIRADO';
 
   const quoteKpis = useMemo(() => {
-    const waitingCount = activeQuotes.filter(q => q.status === 'pending' || q.status === 'analysis').length;
-    const convertedOrApprovedCount = activeQuotes.filter(q => q.status === 'approved' || q.status === 'converted').length;
+    const waitingCount = activeQuotes.filter(
+      (q) => !q.isArchived && ['pending', 'analysis', 'draft', 'awaiting_send', 'sent'].includes(q.status)
+    ).length;
+    const convertedOrApprovedCount = activeQuotes.filter(
+      (q) => q.status === 'approved' || q.status === 'converted'
+    ).length;
     const openProposalValue = activeQuotes
-      .filter(q => q.status === 'pending' || q.status === 'analysis' || q.status === 'approved')
+      .filter((q) => !q.isArchived && ['pending', 'analysis', 'approved', 'sent'].includes(q.status))
       .reduce((sum, q) => sum + (q.total || 0), 0);
     return {
-      totalCount: activeQuotes.length,
+      totalCount: activeQuotes.filter((q) => !q.isArchived).length,
       waitingCount,
       convertedOrApprovedCount,
       openProposalValue,
@@ -192,7 +196,13 @@ export const QuotesView: React.FC<QuotesViewProps> = ({
       q.clientName.toLowerCase().includes(term) ||
       (q.quoteNumber || '').toLowerCase().includes(term) ||
       q.id.toLowerCase().includes(term);
-    const matchesStatus = selectedStatus === 'all' || q.status === selectedStatus;
+    const isArchived = Boolean(q.isArchived) || q.status === 'archived';
+    const matchesStatus =
+      selectedStatus === 'all'
+        ? !isArchived
+        : selectedStatus === 'archived'
+          ? isArchived
+          : q.status === selectedStatus;
     return matchesSearch && matchesStatus;
   });
 
@@ -533,14 +543,44 @@ export const QuotesView: React.FC<QuotesViewProps> = ({
   };
 
   const handleStatusChange = (q: Quote, newStatus: QuoteStatus) => {
-    updateQuote(q.id, { status: newStatus });
-    if (newStatus === 'rejected') {
+    const nowIso = new Date().toISOString();
+    const labelMap: Record<QuoteStatus, string> = {
+      draft: 'Em elaboração',
+      analysis: 'Em elaboração',
+      awaiting_send: 'Aguardando envio',
+      sent: 'Enviado ao cliente',
+      pending: 'Aguardando aprovação',
+      approved: 'Aprovado',
+      rejected: 'Recusado',
+      expired: 'Expirado',
+      converted: 'Convertido em pedido',
+      archived: 'Arquivado',
+    };
+    const nextHistory = [
+      ...(q.history || []),
+      {
+        id: `qh_${Date.now()}`,
+        date: nowIso,
+        action: `Status alterado de "${labelMap[q.status] || q.status}" para "${labelMap[newStatus] || newStatus}"`,
+        fromStatus: q.status,
+        toStatus: newStatus,
+        user: settings.userName || 'MIRADO',
+      },
+    ];
+    updateQuote(q.id, {
+      status: newStatus,
+      history: nextHistory,
+      ...(newStatus === 'sent' ? { sentAt: nowIso } : {}),
+      ...(newStatus === 'expired' ? { expiredAt: nowIso } : {}),
+      ...(newStatus === 'archived' ? { isArchived: true, archivedAt: nowIso } : { isArchived: false }),
+    });
+    if (newStatus === 'rejected' || newStatus === 'expired' || newStatus === 'archived') {
       toast.info(
         'Reservas Liberadas',
-        `O orçamento ${q.quoteNumber || `Q-${q.id.substring(6, 11).toUpperCase()}`} foi rejeitado. As matérias-primas reservadas retornaram ao saldo disponível!`
+        `O orçamento ${q.quoteNumber || `Q-${q.id.substring(6, 11).toUpperCase()}`} foi marcado como "${labelMap[newStatus]}". As matérias-primas reservadas retornaram ao saldo disponível.`
       );
     } else {
-      toast.success('Status Atualizado', `Orçamento atualizado para "${newStatus}".`);
+      toast.success('Status Atualizado', `Orçamento atualizado para "${labelMap[newStatus]}".`);
     }
   };
 
@@ -574,11 +614,16 @@ export const QuotesView: React.FC<QuotesViewProps> = ({
         : formatDateBR(addDaysLocal(q.date || getTodayLocalIso(), 10));
 
       const statusMap: Record<QuoteStatus, { label: string; tone: 'primary' | 'accent' | 'warning' | 'danger' | 'neutral' }> = {
-        pending: { label: 'Aguardando Aprovação', tone: 'warning' },
+        draft: { label: 'Em Elaboração', tone: 'primary' },
         analysis: { label: 'Em Análise Técnica', tone: 'primary' },
+        awaiting_send: { label: 'Aguardando Envio', tone: 'warning' },
+        sent: { label: 'Enviado ao Cliente', tone: 'primary' },
+        pending: { label: 'Aguardando Aprovação', tone: 'warning' },
         approved: { label: 'Aprovado', tone: 'accent' },
         converted: { label: 'Convertido em Pedido', tone: 'accent' },
-        rejected: { label: 'Rejeitado', tone: 'danger' },
+        rejected: { label: 'Recusado', tone: 'danger' },
+        expired: { label: 'Expirado', tone: 'danger' },
+        archived: { label: 'Arquivado', tone: 'neutral' },
       };
       const statusMeta = statusMap[q.status] || { label: q.status, tone: 'neutral' as const };
 
@@ -725,7 +770,10 @@ export const QuotesView: React.FC<QuotesViewProps> = ({
     if (navigator.clipboard?.writeText) {
       navigator.clipboard.writeText(getWhatsAppMessage(q)).catch(() => {});
     }
-    toast.success('Mensagem Copiada!', 'Texto para o WhatsApp copiado. Anexe o PDF que foi baixado.');
+    if (q.status === 'draft' || q.status === 'awaiting_send' || q.status === 'analysis') {
+      handleStatusChange(q, 'sent');
+    }
+    toast.success('Mensagem Copiada!', 'Texto para o WhatsApp copiado e envio registrado no histórico.');
   };
 
   const getQuoteStatusSelectClass = (st: QuoteStatus) => {
@@ -735,9 +783,15 @@ export const QuotesView: React.FC<QuotesViewProps> = ({
         return `${base} bg-emerald-500/12 text-emerald-700 dark:text-emerald-300 border-emerald-500/25`;
       case 'approved':
         return `${base} bg-sky-500/12 text-sky-700 dark:text-sky-300 border-sky-500/25`;
+      case 'sent':
+        return `${base} bg-cyan-500/12 text-cyan-700 dark:text-cyan-300 border-cyan-500/25`;
       case 'rejected':
+      case 'expired':
         return `${base} bg-rose-500/12 text-rose-700 dark:text-rose-300 border-rose-500/25`;
+      case 'archived':
+        return `${base} bg-slate-500/12 text-slate-700 dark:text-slate-300 border-slate-500/25`;
       case 'analysis':
+      case 'draft':
         return `${base} bg-indigo-500/12 text-indigo-700 dark:text-indigo-300 border-indigo-500/25`;
       default:
         return `${base} bg-amber-500/12 text-amber-800 dark:text-amber-300 border-amber-500/25`;
@@ -808,12 +862,16 @@ export const QuotesView: React.FC<QuotesViewProps> = ({
             onSearchChange={(q) => { setSearch(q); setQuotesPage(1); }}
             searchPlaceholder="Buscar por cliente ou código..."
             segmentedOptions={[
-              { id: 'all', label: 'Todos' },
-              { id: 'pending', label: 'Aguardando' },
-              { id: 'analysis', label: 'Em Análise' },
+              { id: 'all', label: 'Ativos' },
+              { id: 'draft', label: 'Em elaboração' },
+              { id: 'awaiting_send', label: 'Aguard. envio' },
+              { id: 'sent', label: 'Enviados' },
+              { id: 'pending', label: 'Aguard. aprovação' },
               { id: 'approved', label: 'Aprovados' },
               { id: 'converted', label: 'Convertidos' },
-              { id: 'rejected', label: 'Rejeitados' },
+              { id: 'rejected', label: 'Recusados' },
+              { id: 'expired', label: 'Expirados' },
+              { id: 'archived', label: 'Arquivados' },
             ]}
             selectedSegment={selectedStatus}
             onSegmentChange={(id) => { setSelectedStatus(id); setQuotesPage(1); }}
@@ -838,11 +896,16 @@ export const QuotesView: React.FC<QuotesViewProps> = ({
                           disabled={q.status === 'converted'}
                           className={getQuoteStatusSelectClass(q.status)}
                         >
-                          <option value="pending">Pendente</option>
-                          <option value="analysis">Em Análise</option>
+                          <option value="draft">Em elaboração</option>
+                          <option value="analysis">Em elaboração (análise)</option>
+                          <option value="awaiting_send">Aguardando envio</option>
+                          <option value="sent">Enviado ao cliente</option>
+                          <option value="pending">Aguardando aprovação</option>
                           <option value="approved">Aprovado</option>
-                          <option value="rejected">Rejeitado (Libera)</option>
-                          <option value="converted" disabled>Convertido</option>
+                          <option value="rejected">Recusado (libera)</option>
+                          <option value="expired">Expirado (libera)</option>
+                          <option value="archived">Arquivado</option>
+                          <option value="converted" disabled>Convertido em pedido</option>
                         </select>
                       </div>
 
@@ -965,7 +1028,18 @@ export const QuotesView: React.FC<QuotesViewProps> = ({
                             {q.quoteNumber || `Q-${q.id.substring(6, 11).toUpperCase()}`}
                           </td>
                           <td className="p-4 font-bold text-[var(--fg)]">{q.clientName}</td>
-                          <td className="p-4 font-medium text-[var(--fg-muted)] font-mono">{formatDateBR(q.date)}</td>
+                          <td className="p-4 font-medium text-[var(--fg-muted)] font-mono">
+                            <div>{formatDateBR(q.date)}</div>
+                            {q.validUntil && (
+                              <div className={`text-[10px] mt-0.5 ${
+                                !['converted', 'rejected', 'archived'].includes(q.status) && q.validUntil < new Date().toISOString().slice(0, 10)
+                                  ? 'text-rose-600 dark:text-rose-400 font-bold'
+                                  : 'text-[var(--fg-subtle)]'
+                              }`}>
+                                Val: {formatDateBR(q.validUntil)}
+                              </div>
+                            )}
+                          </td>
                           <td className="p-4 font-medium text-[var(--fg-secondary)] font-mono tabular-nums">{totalItemsQty} itens</td>
                           <td className="p-4 font-bold font-mono tabular-nums text-[var(--fg)]">
                             R$ {q.total.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
@@ -975,14 +1049,19 @@ export const QuotesView: React.FC<QuotesViewProps> = ({
                               value={q.status}
                               onChange={(e) => handleStatusChange(q, e.target.value as QuoteStatus)}
                               disabled={q.status === 'converted'}
-                              title={q.status === 'converted' ? 'Orçamento já convertido em pedido de venda' : 'Alterar status (Rejeitado libera reservas)'}
+                              title={q.status === 'converted' ? 'Orçamento já convertido em pedido de venda' : 'Alterar status (Recusado/Expirado/Arquivado libera reservas)'}
                               className={getQuoteStatusSelectClass(q.status)}
                             >
-                              <option value="pending">Pendente</option>
-                              <option value="analysis">Em Análise</option>
+                              <option value="draft">Em elaboração</option>
+                              <option value="analysis">Em elaboração (análise)</option>
+                              <option value="awaiting_send">Aguardando envio</option>
+                              <option value="sent">Enviado ao cliente</option>
+                              <option value="pending">Aguardando aprovação</option>
                               <option value="approved">Aprovado</option>
-                              <option value="rejected">Rejeitado (Libera)</option>
-                              <option value="converted" disabled>Convertido</option>
+                              <option value="rejected">Recusado (libera)</option>
+                              <option value="expired">Expirado (libera)</option>
+                              <option value="archived">Arquivado</option>
+                              <option value="converted" disabled>Convertido em pedido</option>
                             </select>
                           </td>
                           <td className="p-4 text-right">

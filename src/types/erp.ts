@@ -92,7 +92,7 @@ export interface InventoryMovement {
   unitValue: number;
   cost?: number;
   reason: string;
-  sourceType?: 'compra' | 'orcamento' | 'pedido' | 'producao' | 'inventario' | 'conferencia';
+  sourceType?: 'compra' | 'orcamento' | 'pedido' | 'producao' | 'inventario' | 'conferencia' | 'estorno';
   sourceId?: string;
   sourceCode?: string;
   user?: string;
@@ -199,7 +199,27 @@ export interface Product {
  createdAt: string;
 }
 
-export type QuoteStatus = 'analysis' | 'pending' | 'approved' | 'rejected' | 'converted';
+export type QuoteStatus =
+  | 'draft'
+  | 'awaiting_send'
+  | 'sent'
+  | 'analysis'
+  | 'pending'
+  | 'approved'
+  | 'rejected'
+  | 'expired'
+  | 'converted'
+  | 'archived';
+
+export interface QuoteHistoryEvent {
+  id: string;
+  date: string;
+  action: string;
+  fromStatus?: QuoteStatus;
+  toStatus?: QuoteStatus;
+  user: string;
+  note?: string;
+}
 
 export interface QuoteItem {
  productId: string;
@@ -254,6 +274,13 @@ export interface Quote {
  studioRequestCode?: string;
  productionDays?: number;
  costSnapshot?: Record<string, any>;
+ convertedOrderId?: string;
+ convertedOrderNumber?: string;
+ isArchived?: boolean;
+ archivedAt?: string;
+ sentAt?: string;
+ expiredAt?: string;
+ history?: QuoteHistoryEvent[];
 }
 
 export type OrderStatus = 'received' | 'approved' | 'production' | 'finishing' | 'packing' | 'ready' | 'completed' | 'cancelled';
@@ -300,6 +327,10 @@ export interface Order {
  archivedAt?: string;
  isArchived?: boolean;
  isCancelled?: boolean;
+ statusChangedAt?: string;
+ deliveredAt?: string;
+ queuePosition?: number;
+ awaitingMaterial?: boolean;
 }
 
 export type ProductionStatus = 'todo' | 'producing' | 'finishing' | 'done';
@@ -551,9 +582,14 @@ export interface SystemNotification {
  tenantId?: string;
  title: string;
  message: string;
- type: 'low_stock' | 'critical_stock' | 'delayed_order' | 'info' | 'success';
+ type: 'low_stock' | 'critical_stock' | 'delayed_order' | 'due_soon' | 'quote_expiring' | 'stalled_order' | 'restock' | 'studio_request' | 'support_reply' | 'warning' | 'error' | 'info' | 'success';
  date: string;
  read: boolean;
+ link?: string;
+ entityType?: string;
+ entityId?: string;
+ requiredModule?: string;
+ dedupeKey?: string;
  isDeleted?: boolean;
 }
 
@@ -576,6 +612,7 @@ export interface AuditLog {
   user: string;
   action: string;
   module: string; // e.g. 'agenda', 'clients', 'orders', 'financial', etc.
+  details?: string;
 }
 
 export interface ReceiptOcrItem {
@@ -592,5 +629,89 @@ export interface ReceiptOcrData {
   totalAmount: number;
   category: 'materiais' | 'embalagens' | 'ferramentas' | 'indireto' | string;
   items: ReceiptOcrItem[];
+}
+
+export interface PurchaseItemRecord {
+  id: string;
+  inventoryItemId: string;
+  itemName: string;
+  quantity: number;
+  unit: string;
+  unitCost: number;
+  totalCost: number;
+}
+
+export interface PurchaseRecord {
+  id: string;
+  tenantId?: string;
+  purchaseNumber: string;
+  supplierName: string;
+  invoiceNumber?: string;
+  purchaseDate: string;
+  paymentMode: 'paid' | 'payable';
+  paymentMethod?: string;
+  payableId?: string;
+  subtotal: number;
+  freightCost: number;
+  discountCost: number;
+  taxCost: number;
+  totalAmount: number;
+  status: 'draft' | 'ordered' | 'received' | 'cancelled';
+  notes?: string;
+  items: PurchaseItemRecord[];
+  createdBy?: string;
+  createdAt: string;
+}
+
+export type SupportCategory =
+  | 'tecnico'
+  | 'duvidas'
+  | 'financeiro'
+  | 'estoque_compras'
+  | 'studio_2d'
+  | 'orcamentos_pedidos'
+  | 'sugestoes';
+
+export type SupportStatus = 'open' | 'in_progress' | 'waiting_user' | 'resolved' | 'closed';
+
+export interface SupportAttachment {
+  id: string;
+  originalName: string;
+  mimeType: string;
+  sizeBytes: number;
+  dataUrl?: string;
+  storagePath?: string;
+  createdAt: string;
+}
+
+export interface SupportMessage {
+  id: string;
+  ticketId: string;
+  senderType: 'tenant_user' | 'support_agent';
+  senderId?: string;
+  senderName: string;
+  body: string;
+  attachments?: SupportAttachment[];
+  createdAt: string;
+}
+
+export interface SupportTicket {
+  id: string;
+  tenantId: string;
+  ticketNumber: string;
+  createdById?: string;
+  createdByName?: string;
+  createdByEmail?: string;
+  category: SupportCategory;
+  subject: string;
+  status: SupportStatus;
+  priority: 'low' | 'normal' | 'high' | 'urgent';
+  unreadForTenant: number;
+  unreadForSupport: number;
+  lastMessageAt: string;
+  resolvedAt?: string;
+  createdAt: string;
+  updatedAt: string;
+  messages?: SupportMessage[];
 }
 

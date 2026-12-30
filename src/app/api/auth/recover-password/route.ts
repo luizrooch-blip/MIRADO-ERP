@@ -1,6 +1,6 @@
 import crypto from 'crypto';
 import { getDb, saveDb, writeAuditLog } from '../../../../lib/server/erp-backend';
-import { sendTransactionalEmail } from '../../../../lib/email/resend';
+import { isResendConfigured, sendTransactionalEmail } from '../../../../lib/email/resend';
 import { passwordResetEmailTemplate } from '../../../../lib/email/templates';
 import { isSupabaseConfigured } from '../../../../lib/supabase/client';
 import { createSupabaseServerClient } from '../../../../lib/supabase/server';
@@ -28,7 +28,7 @@ export async function POST(request: Request) {
       ).replace(/\/$/, '');
       const supabase = createSupabaseServerClient();
       await supabase.auth.resetPasswordForEmail(cleanEmail, {
-        redirectTo: `${origin}/auth?mode=reset`,
+        redirectTo: `${origin}/reset-password`,
       });
     } catch {
       // Never disclose account existence
@@ -51,15 +51,17 @@ export async function POST(request: Request) {
       user.tenantId || 'tenant_atelie_sagrado'
     );
 
-    try {
-      const tpl = passwordResetEmailTemplate({ resetCode, email: cleanEmail });
-      await sendTransactionalEmail({
-        to: cleanEmail,
-        subject: tpl.subject,
-        html: tpl.html,
-      });
-    } catch {
-      // Email transport errors must not reveal account existence
+    if (isResendConfigured()) {
+      try {
+        const tpl = passwordResetEmailTemplate({ resetCode, email: cleanEmail });
+        await sendTransactionalEmail({
+          to: cleanEmail,
+          subject: tpl.subject,
+          html: tpl.html,
+        });
+      } catch {
+        // Email transport errors must not reveal account existence
+      }
     }
   }
 

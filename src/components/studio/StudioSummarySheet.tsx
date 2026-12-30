@@ -1,7 +1,8 @@
 'use client';
 
 import React, { useEffect } from 'react';
-import { ArrowRight, Check, Link2, RotateCcw, X } from 'lucide-react';
+import { AlertTriangle, ArrowRight, Check, Link2, RotateCcw, X } from 'lucide-react';
+import type { CompositionIssue } from '../../lib/studio/compositionValidator';
 import type {
   RosaryTemplate,
   StudioBomItem,
@@ -31,6 +32,7 @@ interface StudioSummarySheetProps {
   personalization: StudioPersonalization;
   clientPhotoProcessedUrl?: string;
   copiedShareUrl: boolean;
+  validationIssues?: CompositionIssue[];
   onClose: () => void;
   onJumpToRole: (role: StudioComponentRole) => void;
   onJumpToPersonalization: () => void;
@@ -48,6 +50,7 @@ export function StudioSummarySheet({
   personalization,
   clientPhotoProcessedUrl,
   copiedShareUrl,
+  validationIssues = [],
   onClose,
   onJumpToRole,
   onJumpToPersonalization,
@@ -96,6 +99,22 @@ export function StudioSummarySheet({
         </div>
 
         <div className="flex-1 overflow-y-auto p-5 space-y-4">
+          {validationIssues.length > 0 && (
+            <div className="rounded-2xl border border-amber-200 bg-amber-50 p-3.5 space-y-2">
+              <div className="flex items-center gap-2 text-xs font-bold text-amber-800">
+                <AlertTriangle className="w-4 h-4 shrink-0" aria-hidden="true" />
+                <span>Verificação da Montagem ({validationIssues.length})</span>
+              </div>
+              <ul className="space-y-1.5 text-[11px] text-amber-900">
+                {validationIssues.map((issue) => (
+                  <li key={issue.id} className="leading-snug">
+                    <strong>{issue.title}:</strong> {issue.message}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+
           {bom.length === 0 ? (
             <p className="text-sm text-[#5B6679] text-center py-8">
               Nenhum componente selecionado ainda.

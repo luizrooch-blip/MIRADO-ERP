@@ -52,6 +52,7 @@ import { SubscriptionBillingView } from './subscription/SubscriptionBillingView'
 import { TeamInvitationsTab } from './settings/TeamInvitationsTab';
 import { PermissionsMatrixTab } from './settings/PermissionsMatrixTab';
 import { AuditLogsTab } from './settings/AuditLogsTab';
+import { AlertSoundSettingsCard } from './settings/AlertSoundSettingsCard';
 
 export type SettingsTabId =
   | 'atelier'
@@ -1776,6 +1777,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     </select>
                   </div>
                 </div>
+
+                <AlertSoundSettingsCard />
 
                 <div className="pt-3 border-t border-[var(--border)] flex flex-col-reverse sm:flex-row justify-between items-stretch sm:items-center gap-3">
                   <Button

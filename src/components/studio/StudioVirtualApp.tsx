@@ -45,6 +45,11 @@ import {
   encodeStudioConfigLink,
   reconcileSlotsWithTemplate,
 } from '../../lib/studio/shareConfig';
+import {
+  detectDuplicateSlotSelection,
+  formatRoleLabel,
+  validateStudioComposition,
+} from '../../lib/studio/compositionValidator';
 import { CircularPhotoEditorModal } from './CircularPhotoEditorModal';
 import {
   RosaryVisualAssembler,
@@ -158,6 +163,14 @@ export function StudioVirtualApp({
   const [activeColorFilter, setActiveColorFilter] = useState<string>('all');
   const [inspectMaterial, setInspectMaterial] = useState<StudioCatalogMaterial | null>(null);
   const [summaryOpen, setSummaryOpen] = useState(false);
+  const [duplicateConfirm, setDuplicateConfirm] = useState<{
+    slotKey: string;
+    role: StudioComponentRole;
+    materialId: string;
+    materialName: string;
+    otherRolesLabel: string;
+  } | null>(null);
+  const confirmedDuplicatesRef = useRef<Set<string>>(new Set());
   const [mobilePreviewExpanded, setMobilePreviewExpanded] = useState(false);
   const [mobilePreviewCollapsed, setMobilePreviewCollapsed] = useState(false);
   const [copiedShareUrl, setCopiedShareUrl] = useState(false);
@@ -724,7 +737,12 @@ export function StudioVirtualApp({
     return combos;
   }, [compatibleMaterials, slots.crucifixo, slots.fioCorrente]);
 
-  const handleAssignMaterialToSlot = useCallback(
+  const compositionIssues = useMemo(
+    () => validateStudioComposition(currentTemplate, slots, compatibleMaterials, bomCalc.missingMaterials),
+    [currentTemplate, slots, compatibleMaterials, bomCalc.missingMaterials]
+  );
+
+  const applyAssignedMaterial = useCallback(
     (slotKey: string, role: StudioComponentRole, materialId: string) => {
       commitSlots((prev) => {
         const next: StudioRosarySlots = {
@@ -748,6 +766,30 @@ export function StudioVirtualApp({
       });
     },
     [commitSlots, rules.allowPerDecadeCustomization]
+  );
+
+  const handleAssignMaterialToSlot = useCallback(
+    (slotKey: string, role: StudioComponentRole, materialId: string) => {
+      const targetRole: StudioComponentRole =
+        slotKey === 'crucifixo' || slotKey === 'entremeio' || slotKey === 'separador' || slotKey === 'fio_corrente' || slotKey === 'embalagem' || slotKey === 'ave_maria' || slotKey === 'pai_nosso'
+          ? slotKey
+          : role;
+      const dupCheck = detectDuplicateSlotSelection(slots, targetRole, materialId);
+      const dupKey = `${targetRole}::${materialId}`;
+      if (dupCheck.isSinglePieceWarning && !confirmedDuplicatesRef.current.has(dupKey)) {
+        const mat = compatibleMaterials.find((m) => m.id === materialId);
+        setDuplicateConfirm({
+          slotKey,
+          role,
+          materialId,
+          materialName: mat?.displayName || 'este componente',
+          otherRolesLabel: dupCheck.otherRoles.map(formatRoleLabel).join(', '),
+        });
+        return;
+      }
+      applyAssignedMaterial(slotKey, role, materialId);
+    },
+    [slots, compatibleMaterials, applyAssignedMaterial]
   );
 
   const handleSelectSlotOnCanvas = useCallback((slotKey: string, role: StudioComponentRole) => {
@@ -1823,6 +1865,7 @@ export function StudioVirtualApp({
       {/* Drawer de Resumo / Pular para Etapa */}
       <StudioSummarySheet
         open={summaryOpen}
+        validationIssues={compositionIssues}
         template={currentTemplate}
         constructionModeLabel={activeModeLabel}
         bom={bomCalc.bom}
@@ -1850,6 +1893,54 @@ export function StudioVirtualApp({
           setPhotoModalOpen(false);
         }}
       />
+
+      {/* Confirmação não-bloqueante de material possivelmente duplicado */}
+      {duplicateConfirm && (
+        <div
+          className="fixed inset-0 z-50 bg-[#0C1222]/55 backdrop-blur-xs flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Material possivelmente duplicado"
+        >
+          <div className="w-full max-w-md bg-white rounded-3xl border border-[#E2E7F0] shadow-2xl p-6 space-y-4">
+            <div className="flex items-start gap-3">
+              <div className="w-10 h-10 rounded-2xl bg-amber-100 text-amber-700 flex items-center justify-center shrink-0">
+                <AlertTriangle className="w-5 h-5" aria-hidden="true" />
+              </div>
+              <div className="space-y-1">
+                <h3 className="text-base font-bold text-[#12151E]">
+                  Material possivelmente duplicado!
+                </h3>
+                <p className="text-sm text-[#5B6679] leading-relaxed">
+                  Você já adicionou <strong>{duplicateConfirm.materialName}</strong> em{' '}
+                  <strong>{duplicateConfirm.otherRolesLabel}</strong>. Deseja adicionar novamente?
+                </p>
+              </div>
+            </div>
+            <div className="flex items-center justify-end gap-2.5 pt-2">
+              <button
+                type="button"
+                onClick={() => setDuplicateConfirm(null)}
+                className="min-h-[44px] px-4 rounded-full border border-[#E2E7F0] text-xs font-semibold text-[#5B6679] hover:text-[#12151E] hover:bg-[#F4F6FA] cursor-pointer"
+              >
+                Não, cancelar
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const target = duplicateConfirm;
+                  confirmedDuplicatesRef.current.add(`${target.role}::${target.materialId}`);
+                  applyAssignedMaterial(target.slotKey, target.role, target.materialId);
+                  setDuplicateConfirm(null);
+                }}
+                className="min-h-[44px] px-5 rounded-full bg-[var(--primary)] text-white text-xs font-semibold hover:opacity-90 cursor-pointer"
+              >
+                Sim, continuar
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

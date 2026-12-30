@@ -30,6 +30,14 @@ import {
   DEFAULT_ROSARY_TEMPLATES,
   DEFAULT_STUDIO_RULES,
 } from '../src/lib/studio/catalogHelpers.ts';
+import {
+  detectDuplicateSlotSelection,
+  getExpectedRosaryCounts,
+  validateStudioComposition,
+} from '../src/lib/studio/compositionValidator.ts';
+import { computeInventoryIntelligence } from '../src/utils/inventoryIntelligence.ts';
+import { calculateProductionQueueScore, sortProductionQueue } from '../src/utils/productionQueue.ts';
+import { evaluateSmartAlerts } from '../src/utils/alertEngine.ts';
 import { normalizeBrWhatsapp, formatWhatsappInputMask } from '../src/lib/studio/whatsapp.ts';
 import {
   encodeStudioConfigLink,
@@ -255,7 +263,7 @@ const stdBom = calculateCreationBom(
 );
 assert(stdBom.allStockSufficient === true, 'Studio BOM marks stock sufficient when all items available');
 assert(stdBom.costBreakdown.lossPercent === 5, 'Studio BOM respects template configurable lossPercent (5%)');
-assert(stdBom.costBreakdown.rawMaterialsCost === roundCurrency(53 * 1 + 7 * 2 + 10 + 15 + 1.8 * 5), `Studio raw materials cost exact (got ${stdBom.costBreakdown.rawMaterialsCost})`);
+assert(stdBom.costBreakdown.rawMaterialsCost === roundCurrency(53 * 1 + 6 * 2 + 10 + 15 + 1.8 * 5), `Studio raw materials cost exact (got ${stdBom.costBreakdown.rawMaterialsCost})`);
 assert(stdBom.costBreakdown.laborCost === 30, 'Studio labor cost 60min * R$30/h = R$30');
 assert(stdBom.compositionDescription.includes('Aramada'), 'Studio description reflects constructionMode=wired');
 
@@ -513,6 +521,100 @@ assert(
 assert(
   validateStudioStatusTransition({ quoteId: 'q_1', orderId: 'ord_1' }, 'convertida_pedido').ok === true,
   'Allows convertida_pedido when orderId exists'
+);
+
+console.log('\n--- 13. GESTÃO INTELIGENTE (ANATOMIA, DUPLICIDADE, CONSUMO, FILA, ALERTAS) ---');
+
+const rosaryCounts = getExpectedRosaryCounts(DEFAULT_ROSARY_TEMPLATES[0]);
+assert(
+  rosaryCounts.totalAve === 53 && rosaryCounts.totalPai === 6 && rosaryCounts.totalBeads === 59,
+  `Traditional 5-decade rosary anatomy = 53 Ave-Marias + 6 Pai-Nossos = 59 beads (got ${rosaryCounts.totalAve}/${rosaryCounts.totalPai})`
+);
+
+const dupCheck = detectDuplicateSlotSelection(
+  { entremeio: { materialId: 'ent_1' }, crucifixo: { materialId: 'cruz_1' } },
+  'crucifixo',
+  'ent_1'
+);
+assert(
+  dupCheck.isDuplicate === true && dupCheck.isSinglePieceWarning === true,
+  'Flags single-piece duplicate when same entremeio is reused on crucifixo'
+);
+
+const compIssues = validateStudioComposition(
+  DEFAULT_ROSARY_TEMPLATES[0],
+  { aveMaria: { materialId: 'ave_1' } },
+  []
+);
+assert(
+  compIssues.some((i) => i.code === 'missing_required' && i.role === 'crucifixo') &&
+  compIssues.some((i) => i.code === 'missing_required' && i.role === 'entremeio'),
+  'Detects missing required components (crucifixo and entremeio)'
+);
+
+const intelResult = computeInventoryIntelligence(
+  [
+    {
+      id: 'i1',
+      name: 'Pérola 8mm',
+      code: 'CP-001',
+      category: 'Contas e Pérolas',
+      description: '',
+      supplier: 'Fornecedor A',
+      unit: 'unidade',
+      weightG: 0.5,
+      quantity: 20,
+      minQuantity: 10,
+      unitValue: 2,
+      calcMethod: 'fixed',
+      notes: '',
+      status: 'active',
+      createdAt: '2026-10-01',
+      movements: [
+        { id: 'm1', date: '2026-12-01T10:00:00Z', type: 'entrada', sourceType: 'compra', amount: 100, balanceBefore: 0, balanceAfter: 100, unitValue: 2, reason: 'Compra 1' },
+        { id: 'm2', date: '2026-12-16T10:00:00Z', type: 'entrada', sourceType: 'compra', amount: 50, balanceBefore: 20, balanceAfter: 70, unitValue: 2, reason: 'Compra 2' },
+        { id: 'm3', date: '2026-12-20T10:00:00Z', type: 'saida', sourceType: 'pedido', amount: 60, balanceBefore: 80, balanceAfter: 20, unitValue: 2, reason: 'Pedido PED-1' },
+        { id: 'm4', date: '2026-12-21T10:00:00Z', type: 'perda', sourceType: 'inventario', amount: 5, balanceBefore: 20, balanceAfter: 15, unitValue: 2, reason: 'Perda' },
+      ],
+    },
+  ],
+  '30d',
+  undefined,
+  undefined,
+  '2026-12-30'
+);
+assert(intelResult.totalConsumedQty === 60 && intelResult.totalPurchasedQty === 150 && intelResult.totalLossQty === 5, 'Separates effective consumption (60) from purchases (150) and losses (5)');
+assert(intelResult.rows[0].avgDaysBetweenPurchases === 15, `Computes average days between purchases = 15 (got ${intelResult.rows[0].avgDaysBetweenPurchases})`);
+assert(intelResult.rows[0].abcClass === 'A' && intelResult.rows[0].sharePercent === 100, 'Assigns ABC class A and 100% share to single consumed item');
+
+const queueOrders = sortProductionQueue(
+  [
+    { id: 'o_normal', orderNumber: '1', clientId: 'c', clientName: 'A', items: [], totalValue: 10, date: '2026-12-20', dueDate: '2027-01-15', status: 'received', productionProgress: 0, timeline: [], createdAt: '', priority: 'Baixa' },
+    { id: 'o_overdue', orderNumber: '2', clientId: 'c', clientName: 'B', items: [], totalValue: 10, date: '2026-12-10', dueDate: '2026-12-25', status: 'received', productionProgress: 0, timeline: [], createdAt: '', priority: 'Média' },
+    { id: 'o_urgent', orderNumber: '3', clientId: 'c', clientName: 'C', items: [], totalValue: 10, date: '2026-12-20', dueDate: '2027-01-05', status: 'received', productionProgress: 0, timeline: [], createdAt: '', priority: 'Urgente' },
+  ],
+  { todayIso: '2026-12-30' }
+);
+assert(queueOrders[0].id === 'o_overdue' && queueOrders[1].id === 'o_urgent', 'Production queue places overdue before urgent and low priority');
+assert(
+  calculateProductionQueueScore({ order: queueOrders[0], todayIso: '2026-12-30', hasMissingMaterial: true }) <
+    calculateProductionQueueScore({ order: queueOrders[0], todayIso: '2026-12-30', hasMissingMaterial: false }),
+  'Missing material lowers readiness score without mutating dueDate'
+);
+
+const smartAlerts = evaluateSmartAlerts(
+  [{ id: 'm0', name: 'Cruz', code: 'CC-1', category: 'Cruzes', description: '', supplier: '', unit: 'un', weightG: 1, quantity: 0, minQuantity: 5, unitValue: 1, calcMethod: 'fixed', notes: '', status: 'active', createdAt: '' }],
+  [{ id: 'o1', orderNumber: 'PED-99', clientId: 'c', clientName: 'X', items: [], totalValue: 50, date: '2026-12-20', dueDate: '2026-12-31', status: 'production', productionProgress: 40, statusChangedAt: '2026-12-20', timeline: [], createdAt: '' }],
+  [{ id: 'q1', clientId: 'c', clientName: 'Y', items: [], subtotal: 50, discount: 0, shipping: 0, total: 50, status: 'sent', date: '2026-12-20', validUntil: '2026-12-31', createdAt: '' }],
+  { todayIso: '2026-12-30', pausedOrderIds: ['o1'] }
+);
+assert(
+  smartAlerts.some((a) => a.category === 'critical_stock') &&
+  smartAlerts.some((a) => a.category === 'due_soon') &&
+  smartAlerts.some((a) => a.category === 'stalled_order') &&
+  smartAlerts.some((a) => a.category === 'quote_expiring') &&
+  smartAlerts.some((a) => a.category === 'paused_production'),
+  'Smart alert engine detects critical stock, due soon, stalled order, expiring quote, and paused production'
 );
 
 console.log(`\n========================================`);

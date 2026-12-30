@@ -1,4 +1,5 @@
 import { cookies } from 'next/headers';
+import type { EmailOtpType } from '@supabase/supabase-js';
 import { createSupabaseServerClient } from '../../../../lib/supabase/server';
 import { createSupabaseAdminClient } from '../../../../lib/supabase/admin';
 import { ensureAndLinkStripeCustomerForAccount } from '../../../../lib/stripe/service';
@@ -36,8 +37,35 @@ function mapRoleToPreset(role: string): { preset: RbacPresetId; label: string } 
 export async function GET(request: Request) {
   const requestUrl = new URL(request.url);
   const code = requestUrl.searchParams.get('code');
-  const next = sanitizeNextPath(requestUrl.searchParams.get('next'));
+  const tokenHash = requestUrl.searchParams.get('token_hash');
+  const otpType = requestUrl.searchParams.get('type') as EmailOtpType | null;
+  const rawNext = requestUrl.searchParams.get('next');
+  const next = sanitizeNextPath(
+    rawNext || (otpType === 'recovery' ? '/reset-password' : null)
+  );
   const intent = requestUrl.searchParams.get('intent') || 'login';
+
+  if (tokenHash && otpType && !code) {
+    try {
+      const cookieStore = await cookies();
+      const supabase = createSupabaseServerClient(cookieStore);
+      const { error } = await supabase.auth.verifyOtp({
+        type: otpType,
+        token_hash: tokenHash,
+      });
+      if (error) {
+        const errMode = otpType === 'recovery' ? 'recover' : 'login';
+        return Response.redirect(
+          new URL(`/auth?mode=${errMode}&error_code=otp_expired`, requestUrl.origin)
+        );
+      }
+      return Response.redirect(new URL(next, requestUrl.origin));
+    } catch {
+      return Response.redirect(
+        new URL('/auth?mode=login&auth_error=callback_failed', requestUrl.origin)
+      );
+    }
+  }
 
   if (code) {
     try {

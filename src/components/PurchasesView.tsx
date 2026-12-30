@@ -66,13 +66,14 @@ export const PurchasesView: React.FC<PurchasesViewProps> = () => {
   const [purchaseQty, setPurchaseQty] = useState<number>(0);
   const [purchaseNotes, setPurchaseNotes] = useState('');
 
-  // 1. Calculate required quantities of each material based on pending production tasks
+  // 1. Calculate required quantities for un-deducted production tasks only
+  // (Orders already deduct physical inventory on creation/conversion, so summing them again against `available` caused MRP double counting.)
   const pendingTasks = useMemo(
-    () => productionTasks.filter((task) => task.status !== 'done'),
+    () => productionTasks.filter((task) => task.status !== 'done' && (task as any).isCancelled !== true),
     [productionTasks]
   );
 
-  // Aggregate required materials from both catalog products AND custom Studio order compositions
+  // Aggregate required materials only for standalone tasks not yet deducted from inventory
   const materialRequired = useMemo(() => {
     const productQuantitiesToProduce: Record<string, number> = {};
     const reqMap: Record<string, number> = {};
@@ -80,22 +81,11 @@ export const PurchasesView: React.FC<PurchasesViewProps> = () => {
     pendingTasks.forEach((task) => {
       if (task.orderId) {
         const order = orders.find((o) => o.id === task.orderId);
-        if (!order || order.isDeleted || order.isCancelled || order.status === 'cancelled') return;
-        const item = order.items.find((i) => i.productId === task.productId);
-        if (item) {
-          if (item.customComposition && item.customComposition.length > 0) {
-            item.customComposition.forEach((comp) => {
-              reqMap[comp.materialId] = (reqMap[comp.materialId] || 0) + comp.quantity * item.quantity;
-            });
-          } else {
-            productQuantitiesToProduce[task.productId] =
-              (productQuantitiesToProduce[task.productId] || 0) + item.quantity;
-          }
-        }
-      } else {
-        productQuantitiesToProduce[task.productId] =
-          (productQuantitiesToProduce[task.productId] || 0) + 1;
+        // Existing orders already deducted stock on creation/conversion; skip to prevent double counting.
+        if (order) return;
       }
+      productQuantitiesToProduce[task.productId] =
+        (productQuantitiesToProduce[task.productId] || 0) + 1;
     });
 
     Object.keys(productQuantitiesToProduce).forEach((prodId) => {

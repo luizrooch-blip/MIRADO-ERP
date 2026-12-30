@@ -16,10 +16,14 @@ import {
 
 const ORDER_TO_TASK_STATUS: Record<string, string> = {
   received: 'todo',
-  production: 'in_progress',
-  in_production: 'in_progress',
-  quality_check: 'in_progress',
+  approved: 'todo',
+  production: 'producing',
+  in_production: 'producing',
+  finishing: 'finishing',
+  quality_check: 'finishing',
+  packing: 'finishing',
   ready: 'done',
+  completed: 'done',
   shipped: 'done',
   delivered: 'done',
 };
@@ -73,14 +77,17 @@ export async function PUT(request: Request, context: { params: Promise<{ id: str
       if (mappedTaskStatus) {
         const taskPatch: Record<string, any> = { status: mappedTaskStatus };
         if (mappedTaskStatus === 'done') taskPatch.end_date = nowIso;
-        if (mappedTaskStatus === 'in_progress') taskPatch.start_date = nowIso;
+        if (mappedTaskStatus === 'producing') taskPatch.start_date = nowIso;
         await supabase
           .from('production_tasks')
           .update(taskPatch)
           .eq('tenant_id', tenantId)
           .eq('order_id', orderRow.id)
           .eq('is_cancelled', false);
-        if (mappedTaskStatus === 'done') patch.production_progress = 100;
+        if (mappedTaskStatus === 'done' || status === 'completed') patch.production_progress = 100;
+      }
+      if (status === 'completed' && !orderRow.archived_at) {
+        patch.archived_at = nowIso;
       }
     }
 

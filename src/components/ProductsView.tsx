@@ -336,6 +336,10 @@ export const ProductsView: React.FC<ProductsViewProps> = ({ initialScreen = 'lis
   const handleUpdateCompQty = (materialId: string, newQty: number) => {
     const mat = inventory.find((i) => i.id === materialId);
     if (!mat) return;
+    if (!Number.isFinite(newQty) || newQty <= 0) {
+      toast.warning('Quantidade inválida', 'Informe uma quantidade maior que zero.');
+      return;
+    }
 
     setCompositionItems(
       compositionItems.map((item) => {

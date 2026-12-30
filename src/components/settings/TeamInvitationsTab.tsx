@@ -141,7 +141,7 @@ export const TeamInvitationsTab: React.FC = () => {
       if (data.emailDelivered) {
         const via =
           data.emailProvider === 'supabase'
-            ? 'via Supabase Auth'
+            ? 'via Supabase Auth (padrão)'
             : data.emailProvider === 'resend'
               ? 'por e-mail (Resend)'
               : '';
@@ -152,13 +152,13 @@ export const TeamInvitationsTab: React.FC = () => {
         toast.success('Convite enviado', `E-mail disparado ${via} com link válido por 7 dias.`);
       } else {
         const reason = data.emailError
-          ? `Falha no envio do e-mail: ${data.emailError}.`
-          : 'Serviço de e-mail não configurado no servidor.';
+          ? data.emailError
+          : 'No modo de e-mail padrão da Supabase (sem SMTP customizado), envie o link seguro abaixo ao colaborador.';
         setLastInviteNotice({
           ok: false,
-          text: `${reason} Compartilhe manualmente o link seguro abaixo.`,
+          text: `Convite gravado com sucesso! ${reason} Copie e compartilhe o link seguro abaixo.`,
         });
-        toast.error('Convite criado sem entrega de e-mail', reason);
+        toast.info('Convite criado — compartilhe o link', reason);
       }
 
       loadInvitations();

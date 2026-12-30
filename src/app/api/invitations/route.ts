@@ -1,6 +1,10 @@
 import crypto from 'node:crypto';
 import { createSupabaseAdminClient } from '../../../lib/supabase/admin';
-import { sendTransactionalEmail } from '../../../lib/email/resend';
+import {
+  isResendConfigured,
+  sendTransactionalEmail,
+  translateSupabaseEmailError,
+} from '../../../lib/email/resend';
 import {
   authenticateRequestAsync,
   checkPermission,
@@ -240,44 +244,45 @@ export async function POST(request: Request) {
       savedInvitation = safe;
     }
 
-    // 1. Primary delivery: branded transactional email via Resend
+    // E-mail delivery: uses Supabase Auth built-in email by default (without custom SMTP).
+    // Custom Resend delivery is attempted only when explicitly enabled (isResendConfigured() === true).
     let emailDelivered = false;
     let emailProvider: 'resend' | 'supabase' | 'none' = 'none';
     let emailError: string | undefined;
 
-    const resendRes = await sendTransactionalEmail({
-      to: email,
-      subject: `Convite para acessar ${companyName} no MIRADO`,
-      html: `
-        <div style="font-family: 'Plus Jakarta Sans', Arial, sans-serif; color: #1F1C18; max-width: 520px; margin: 0 auto; padding: 28px; background: #FAF7F2; border-radius: 20px; border: 1px solid #EAE0CF;">
-          <h2 style="margin: 0 0 10px; font-size: 20px;">Você foi convidado para ${companyName}</h2>
-          <p style="color: #5D5348; font-size: 14px; line-height: 1.6; margin: 0 0 20px;">
-            Olá! Você recebeu um convite para acessar o sistema de gestão <strong>${companyName}</strong> com o perfil <strong>${roleLabel}</strong>. Clique no botão abaixo para definir sua senha e ativar seu acesso (válido por 7 dias).
-          </p>
-          <p style="margin: 24px 0;">
-            <a href="${inviteLink}" style="display:inline-block;padding:12px 26px;border-radius:999px;background:#B88E4A;color:#fff;text-decoration:none;font-weight:700;font-size:14px;">
-              Aceitar convite e criar acesso
-            </a>
-          </p>
-          <p style="font-size:12px;color:#7A6E5F;word-break:break-all;">Ou copie este link no navegador:<br/>${inviteLink}</p>
-          <p style="font-size:11px;color:#9A8F80;margin-top:20px;">Se você não esperava este convite, pode ignorar este e-mail com segurança.</p>
-        </div>
-      `,
-    });
+    if (isResendConfigured()) {
+      const resendRes = await sendTransactionalEmail({
+        to: email,
+        subject: `Convite para acessar ${companyName} no MIRADO`,
+        html: `
+          <div style="font-family: 'Plus Jakarta Sans', Arial, sans-serif; color: #1F1C18; max-width: 520px; margin: 0 auto; padding: 28px; background: #FAF7F2; border-radius: 20px; border: 1px solid #EAE0CF;">
+            <h2 style="margin: 0 0 10px; font-size: 20px;">Você foi convidado para ${companyName}</h2>
+            <p style="color: #5D5348; font-size: 14px; line-height: 1.6; margin: 0 0 20px;">
+              Olá! Você recebeu um convite para acessar o sistema de gestão <strong>${companyName}</strong> com o perfil <strong>${roleLabel}</strong>. Clique no botão abaixo para definir sua senha e ativar seu acesso (válido por 7 dias).
+            </p>
+            <p style="margin: 24px 0;">
+              <a href="${inviteLink}" style="display:inline-block;padding:12px 26px;border-radius:999px;background:#B88E4A;color:#fff;text-decoration:none;font-weight:700;font-size:14px;">
+                Aceitar convite e criar acesso
+              </a>
+            </p>
+            <p style="font-size:12px;color:#7A6E5F;word-break:break-all;">Ou copie este link no navegador:<br/>${inviteLink}</p>
+            <p style="font-size:11px;color:#9A8F80;margin-top:20px;">Se você não esperava este convite, pode ignorar este e-mail com segurança.</p>
+          </div>
+        `,
+      });
 
-    if (resendRes.success && resendRes.provider === 'resend') {
-      emailDelivered = true;
-      emailProvider = 'resend';
-    } else if (!resendRes.success) {
-      emailError = resendRes.error;
-      console.error('[api/invitations] Resend falhou:', resendRes.error);
+      if (resendRes.success && resendRes.provider === 'resend') {
+        emailDelivered = true;
+        emailProvider = 'resend';
+      } else if (!resendRes.success) {
+        emailError = resendRes.error;
+        console.error('[api/invitations] Resend falhou:', resendRes.error);
+      }
     }
 
-    // 2. Fallback delivery via Supabase Auth invite email when Resend fails or isn't configured
     if (!emailDelivered && supabase) {
-      const callbackUrl = `${baseUrl}/api/auth/callback?intent=invite&next=${encodeURIComponent(`/convite?token=${rawToken}`)}`;
       const { error: supaInviteErr } = await supabase.auth.admin.inviteUserByEmail(email, {
-        redirectTo: callbackUrl,
+        redirectTo: inviteLink,
         data: {
           name: email.split('@')[0],
           company_name: companyName,
@@ -292,10 +297,11 @@ export async function POST(request: Request) {
         emailProvider = 'supabase';
         emailError = undefined;
       } else {
-        console.error('[api/invitations] Supabase inviteUserByEmail falhou:', supaInviteErr.message);
+        const friendlySupaErr = translateSupabaseEmailError(supaInviteErr.message);
+        console.warn('[api/invitations] Supabase inviteUserByEmail aviso:', supaInviteErr.message);
         emailError = emailError
-          ? `Resend: ${emailError} | Supabase: ${supaInviteErr.message}`
-          : supaInviteErr.message;
+          ? `Resend: ${emailError} | Supabase: ${friendlySupaErr}`
+          : friendlySupaErr;
       }
     }
 

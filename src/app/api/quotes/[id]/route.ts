@@ -38,6 +38,17 @@ export async function PUT(request: Request, context: { params: Promise<{ id: str
     if (updateData.date !== undefined) patch.date = updateData.date;
     if (updateData.validUntil !== undefined) patch.valid_until = updateData.validUntil || null;
     if (updateData.notes !== undefined) patch.notes = updateData.notes;
+    if (updateData.source !== undefined) patch.source = updateData.source || null;
+    if (updateData.studioCreationId !== undefined) patch.studio_creation_id = updateData.studioCreationId || null;
+    if (updateData.studioShareSlug !== undefined) patch.studio_share_slug = updateData.studioShareSlug || null;
+    if (updateData.studioRequestId !== undefined) patch.studio_request_id = updateData.studioRequestId || null;
+    if (updateData.studioRequestCode !== undefined) patch.studio_request_code = updateData.studioRequestCode || null;
+    if (updateData.costSnapshot !== undefined) patch.cost_snapshot = updateData.costSnapshot || null;
+    if (updateData.convertedOrderId !== undefined) patch.converted_order_id = updateData.convertedOrderId || null;
+    if (updateData.convertedOrderNumber !== undefined) patch.converted_order_number = updateData.convertedOrderNumber || null;
+    if (updateData.productionDays !== undefined) patch.production_days = Number(updateData.productionDays) || null;
+    if (updateData.snapshot !== undefined) patch.snapshot = updateData.snapshot || null;
+    if (updateData.isDeleted !== undefined) patch.is_deleted = Boolean(updateData.isDeleted);
 
     const { data, error } = await supabase
       .from('quotes')
@@ -98,7 +109,7 @@ export async function DELETE(request: Request, context: { params: Promise<{ id: 
   const idx = db.quotes.findIndex((q) => q.id === params.id && matchesTenant(q, tenantId));
   if (idx === -1) return Response.json({ error: 'Não encontrado', message: 'Orçamento não encontrado nesta organização.' }, { status: 404 });
 
-  db.quotes.splice(idx, 1);
+  db.quotes[idx] = { ...db.quotes[idx], isDeleted: true };
   saveDb(db);
   return Response.json({ success: true });
 }

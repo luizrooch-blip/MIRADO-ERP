@@ -8,6 +8,7 @@ import {
   UserRole,
 } from '../../domain/types/auth';
 import { createSupabaseBrowserClient } from '../../lib/supabase/client';
+import { translateSupabaseEmailError } from '../../lib/email/resend';
 import { safeStorage } from '../../utils/storage';
 import type { User, Session } from '@supabase/supabase-js';
 
@@ -296,7 +297,7 @@ export class SupabaseAuthRepository implements IAuthRepository {
   async recoverPassword(email: string): Promise<{ success: boolean; message: string }> {
     const redirectTo =
       typeof window !== 'undefined'
-        ? `${window.location.origin}/auth?mode=reset`
+        ? `${window.location.origin}/reset-password`
         : undefined;
 
     const { error } = await this.client.auth.resetPasswordForEmail(email.trim(), {
@@ -304,7 +305,7 @@ export class SupabaseAuthRepository implements IAuthRepository {
     });
 
     if (error) {
-      return { success: false, message: error.message };
+      return { success: false, message: translateSupabaseEmailError(error.message) };
     }
 
     return {
@@ -346,7 +347,7 @@ export class SupabaseAuthRepository implements IAuthRepository {
       email: email.trim(),
     });
     if (error) {
-      return { success: false, message: error.message };
+      return { success: false, message: translateSupabaseEmailError(error.message) };
     }
     return { success: true, message: `Novo e-mail de confirmação enviado para ${email}.` };
   }

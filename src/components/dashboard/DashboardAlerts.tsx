@@ -1,7 +1,19 @@
-import React from 'react';
-import { AlertTriangle, Hammer, Package, FileText, ArrowRight, CheckCircle2 } from 'lucide-react';
+import React, { useMemo } from 'react';
+import {
+  AlertTriangle,
+  Hammer,
+  Package,
+  FileText,
+  ArrowRight,
+  CheckCircle2,
+  Clock,
+  DollarSign,
+} from 'lucide-react';
 import { Order, InventoryItem, Quote, ProductionTask } from '../../types/erp';
-import { getTodayLocalIso, isDateOverdue } from '../../utils/date';
+import { useDb } from '../../context/DbContext';
+import { usePermissions } from '../../hooks/usePermissions';
+import { useAuth } from '../../hooks/useAuth';
+import { evaluateSmartAlerts, SmartAlertItem } from '../../utils/alertEngine';
 import { Card, LiveStatusDot } from '../ui';
 
 interface DashboardAlertsProps {
@@ -18,169 +30,68 @@ export const DashboardAlerts: React.FC<DashboardAlertsProps> = ({
   activeOrders,
   inventory,
   quotes,
-  productionTasks,
   pausedTaskIds,
 }) => {
-  const todayStr = getTodayLocalIso();
+  const { payables, receivables } = useDb();
+  const { canAccessModule } = usePermissions();
+  const { user: authUser } = useAuth();
 
-  const delayedOrders = activeOrders.filter(
-    (o) =>
-      !o.isCancelled &&
-      !['completed', 'shipped', 'delivered', 'cancelled'].includes(o.status) &&
-      isDateOverdue(o.dueDate, todayStr)
-  );
-
-  const pausedTasks = productionTasks.filter((t) => pausedTaskIds.includes(t.id));
-  const criticalStockItems = inventory.filter((i) => !i.isDeleted && i.quantity === 0);
-  const lowStockItems = inventory.filter(
-    (i) => !i.isDeleted && i.quantity > 0 && i.quantity <= i.minQuantity
-  );
-  const reorderPointItems = inventory.filter((i) => {
-    if (i.isDeleted) return false;
-    const avail = i.available ?? i.quantity;
-    const point = i.reorderPoint || i.minQuantity;
-    return avail > 0 && avail <= point && i.quantity > i.minQuantity;
-  });
-  const reservedExhaustedItems = inventory.filter((i) => {
-    if (i.isDeleted) return false;
-    const avail = i.available ?? i.quantity;
-    return i.quantity > 0 && avail === 0 && (i.reserved || 0) > 0;
-  });
-
-  const quotesWithReservations = quotes.filter(
-    (q) => !q.isDeleted && (q.status === 'pending' || q.status === 'analysis')
-  );
-
-  interface AlertItem {
-    id: string;
-    title: string;
-    message: string;
-    priority: 'Alta' | 'Média' | 'Baixa';
-    icon: React.ReactNode;
-    accentText: string;
-    actionText: string;
-    targetView: string;
-    targetParams?: Record<string, any>;
-  }
-
-  const alertsList: AlertItem[] = [];
-
-  if (delayedOrders.length > 0) {
-    alertsList.push({
-      id: 'delayed_orders',
-      title: 'Pedidos em Atraso',
-      message: `${delayedOrders.length} pedido(s) ultrapassaram o prazo (${delayedOrders
-        .map((o) => o.orderNumber)
-        .slice(0, 3)
-        .join(', ')}).`,
-      priority: 'Alta',
-      icon: <Hammer className="text-rose-600 dark:text-rose-400" size={14} />,
-      accentText: 'text-rose-600 dark:text-rose-400',
-      actionText: 'Ver Pedidos',
-      targetView: 'orders',
-      targetParams: { status: 'delayed' },
+  const alertsList = useMemo(() => {
+    const raw = evaluateSmartAlerts(inventory, activeOrders, quotes, {
+      pausedOrderIds: pausedTaskIds,
+      payables,
+      receivables,
     });
-  }
+    if (!authUser) return raw;
+    return raw.filter((a) => canAccessModule(a.requiredModule));
+  }, [inventory, activeOrders, quotes, pausedTaskIds, payables, receivables, authUser, canAccessModule]);
 
-  if (pausedTasks.length > 0) {
-    alertsList.push({
-      id: 'paused_productions',
-      title: 'Produções Pausadas',
-      message: `${pausedTasks.length} peça(s) pausadas no chão de fábrica.`,
-      priority: 'Alta',
-      icon: <AlertTriangle className="text-rose-600 dark:text-rose-400" size={14} />,
-      accentText: 'text-rose-600 dark:text-rose-400',
-      actionText: 'Retomar',
-      targetView: 'production',
-    });
-  }
+  const criticalCount = alertsList.filter((a) => a.severity === 'critical').length;
 
-  if (criticalStockItems.length > 0) {
-    alertsList.push({
-      id: 'critical_stock',
-      title: 'Insumos Zerados',
-      message: `${criticalStockItems.length} item(ns) sem saldo: ${criticalStockItems
-        .map((m) => m.name)
-        .slice(0, 2)
-        .join(', ')}.`,
-      priority: 'Alta',
-      icon: <Package className="text-rose-600 dark:text-rose-400" size={14} />,
-      accentText: 'text-rose-600 dark:text-rose-400',
-      actionText: 'Comprar Insumos',
-      targetView: 'purchases',
-    });
-  }
-
-  if (lowStockItems.length > 0) {
-    alertsList.push({
-      id: 'low_stock',
-      title: 'Estoque Abaixo do Mínimo',
-      message: `${lowStockItems.length} insumo(s) abaixo da segurança: ${lowStockItems
-        .map((m) => m.name)
-        .slice(0, 2)
-        .join(', ')}.`,
-      priority: 'Média',
-      icon: <Package className="text-amber-600 dark:text-amber-400" size={14} />,
-      accentText: 'text-amber-700 dark:text-amber-400',
-      actionText: 'Ver Estoque',
-      targetView: 'inventory',
-      targetParams: { status: 'low_stock' },
-    });
-  }
-
-  if (reservedExhaustedItems.length > 0) {
-    alertsList.push({
-      id: 'reserved_exhausted',
-      title: 'Saldo Livre Comprometido',
-      message: `${reservedExhaustedItems.length} insumo(s) 100% comprometidos por reservas.`,
-      priority: 'Alta',
-      icon: <Package className="text-amber-600 dark:text-amber-400" size={14} />,
-      accentText: 'text-amber-700 dark:text-amber-400',
-      actionText: 'Ver Reservas',
-      targetView: 'inventory',
-    });
-  }
-
-  if (reorderPointItems.length > 0) {
-    alertsList.push({
-      id: 'reorder_point',
-      title: 'Ponto de Reposição',
-      message: `${reorderPointItems.length} insumo(s) atingiram o ponto de reposição.`,
-      priority: 'Média',
-      icon: <Package className="text-sky-600 dark:text-sky-400" size={14} />,
-      accentText: 'text-sky-700 dark:text-sky-400',
-      actionText: 'Repor',
-      targetView: 'purchases',
-    });
-  }
-
-  if (quotesWithReservations.length > 0) {
-    alertsList.push({
-      id: 'pending_quotes_res',
-      title: 'Orçamentos Retendo Materiais',
-      message: `${quotesWithReservations.length} orçamento(s) em aberto com reserva de estoque.`,
-      priority: 'Baixa',
-      icon: <FileText className="text-[var(--primary-ink)]" size={14} />,
-      accentText: 'text-[var(--primary-ink)]',
-      actionText: 'Orçamentos',
-      targetView: 'quotes',
-    });
-  }
+  const renderIcon = (alert: SmartAlertItem) => {
+    if (alert.category === 'delayed_order' || alert.category === 'paused_production') {
+      return <Hammer className="text-rose-600 dark:text-rose-400" size={14} />;
+    }
+    if (alert.category === 'due_soon' || alert.category === 'stalled_order' || alert.category === 'ready_not_delivered') {
+      return <Clock className="text-amber-600 dark:text-amber-400" size={14} />;
+    }
+    if (alert.category === 'quote_pending' || alert.category === 'quote_expiring') {
+      return <FileText className="text-[var(--primary-ink)]" size={14} />;
+    }
+    if (alert.category === 'overdue_financial') {
+      return <DollarSign className="text-amber-600 dark:text-amber-400" size={14} />;
+    }
+    if (alert.severity === 'critical') {
+      return <Package className="text-rose-600 dark:text-rose-400" size={14} />;
+    }
+    if (alert.category === 'restock' || alert.category === 'near_empty_stock') {
+      return <Package className="text-sky-600 dark:text-sky-400" size={14} />;
+    }
+    return <AlertTriangle className="text-amber-600 dark:text-amber-400" size={14} />;
+  };
 
   return (
     <Card padding="md" hoverable className="space-y-3.5 no-print">
       <div className="flex items-center justify-between gap-2 border-b border-[var(--border-subtle)] pb-2.5">
         <div>
           <h3 className="font-bold text-sm sm:text-[15px] tracking-[-0.015em] text-[var(--fg)]">
-            Resumo Operacional & Alertas
+            Central de Alertas Inteligentes
           </h3>
           <p className="text-[11.5px] text-[var(--fg-muted)] mt-0.5">
-            Pontos de atenção identificados automaticamente no ERP
+            Situações que exigem atenção imediata em estoque, prazos, orçamentos e produção
           </p>
         </div>
-        <span className="font-mono tabular-nums text-xs font-semibold text-[var(--fg-muted)] shrink-0">
-          {alertsList.length} aviso{alertsList.length === 1 ? '' : 's'}
-        </span>
+        <div className="flex items-center gap-2 shrink-0">
+          {criticalCount > 0 && (
+            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-rose-500/15 text-rose-600 dark:text-rose-400 text-[11px] font-bold">
+              <LiveStatusDot tone="danger" size="sm" />
+              {criticalCount} crítico{criticalCount === 1 ? '' : 's'}
+            </span>
+          )}
+          <span className="font-mono tabular-nums text-xs font-semibold text-[var(--fg-muted)]">
+            {alertsList.length} aviso{alertsList.length === 1 ? '' : 's'}
+          </span>
+        </div>
       </div>
 
       {alertsList.length === 0 ? (
@@ -190,46 +101,61 @@ export const DashboardAlerts: React.FC<DashboardAlertsProps> = ({
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
-          {alertsList.map((alert) => (
-            <div
-              key={alert.id}
-              className={`flashlight-card group p-4 rounded-xl border border-l-4 ${
-                alert.priority === 'Alta'
-                  ? 'border-l-rose-500'
-                  : alert.priority === 'Média'
-                  ? 'border-l-amber-500'
-                  : 'border-l-[var(--primary)]'
-              } border-[var(--border)] bg-[var(--surface-subtle)] flex flex-col justify-between gap-3 text-xs erp-card-hover`}
-            >
-              <div className="flashlight-border" />
-              <div className="space-y-1.5 relative z-10">
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2 min-w-0">
-                    {alert.icon}
-                    <span className="font-semibold text-[var(--fg)] truncate">
-                      {alert.title}
+          {alertsList.map((alert) => {
+            const borderClass =
+              alert.severity === 'critical'
+                ? 'border-l-rose-500'
+                : alert.severity === 'warning'
+                ? 'border-l-amber-500'
+                : 'border-l-[var(--primary)]';
+            const severityText =
+              alert.severity === 'critical'
+                ? 'Crítico'
+                : alert.severity === 'warning'
+                ? 'Atenção'
+                : 'Info';
+            const severityColor =
+              alert.severity === 'critical'
+                ? 'text-rose-600 dark:text-rose-400'
+                : alert.severity === 'warning'
+                ? 'text-amber-700 dark:text-amber-400'
+                : 'text-[var(--primary-ink)]';
+
+            return (
+              <div
+                key={alert.id}
+                className={`flashlight-card group p-4 rounded-xl border border-l-4 ${borderClass} border-[var(--border)] bg-[var(--surface-subtle)] flex flex-col justify-between gap-3 text-xs erp-card-hover`}
+              >
+                <div className="flashlight-border" />
+                <div className="space-y-1.5 relative z-10">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 min-w-0">
+                      {renderIcon(alert)}
+                      <span className="font-semibold text-[var(--fg)] truncate">
+                        {alert.title}
+                      </span>
+                    </div>
+                    <span className={`inline-flex items-center gap-1.5 text-[11px] font-semibold shrink-0 ${severityColor}`}>
+                      {alert.severity === 'critical' && <LiveStatusDot tone="danger" size="sm" />}
+                      {severityText}
                     </span>
                   </div>
-                  <span className={`inline-flex items-center gap-1.5 text-[11px] font-semibold shrink-0 ${alert.accentText}`}>
-                    {alert.priority === 'Alta' && <LiveStatusDot tone="danger" size="sm" />}
-                    {alert.priority}
-                  </span>
+                  <p className="text-[var(--fg-muted)] text-xs leading-relaxed">
+                    {alert.message}
+                  </p>
                 </div>
-                <p className="text-[var(--fg-muted)] text-xs leading-relaxed">
-                  {alert.message}
-                </p>
-              </div>
 
-              <button
-                type="button"
-                onClick={() => onViewChange(alert.targetView, alert.targetParams)}
-                className="relative z-10 inline-flex items-center gap-1 min-h-[34px] text-xs font-semibold text-[var(--fg-secondary)] hover:text-[var(--primary)] transition-colors cursor-pointer self-start group/btn"
-              >
-                <span>{alert.actionText}</span>
-                <ArrowRight size={12} className="kinetic-arrow-shift" />
-              </button>
-            </div>
-          ))}
+                <button
+                  type="button"
+                  onClick={() => onViewChange(alert.targetView, alert.targetParams)}
+                  className="relative z-10 inline-flex items-center gap-1 min-h-[34px] text-xs font-semibold text-[var(--fg-secondary)] hover:text-[var(--primary)] transition-colors cursor-pointer self-start group/btn"
+                >
+                  <span>{alert.actionLabel}</span>
+                  <ArrowRight size={12} className="kinetic-arrow-shift" />
+                </button>
+              </div>
+            );
+          })}
         </div>
       )}
     </Card>

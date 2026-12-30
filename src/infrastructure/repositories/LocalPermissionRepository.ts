@@ -113,6 +113,17 @@ export class LocalPermissionRepository implements IPermissionRepository {
     if (moduleId === 'subscription') return canManageBilling(user);
     if (user.isOwner === true) return true;
 
+    if (moduleId === 'studio-admin' || moduleId === 'studio') {
+      if (user.rbacMatrix?.studio !== undefined) {
+        return Boolean(user.rbacMatrix.studio.view);
+      }
+      return this.hasRole(user, ['admin', 'moderator']);
+    }
+
+    if (moduleId === 'reports') {
+      return this.hasPermission(user, 'audit:read');
+    }
+
     const moduleToPermMap: Record<string, ResourcePermission> = {
       dashboard: 'dashboard:read',
       inventory: 'inventory:read',

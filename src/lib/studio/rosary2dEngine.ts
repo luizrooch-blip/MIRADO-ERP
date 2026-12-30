@@ -1076,16 +1076,17 @@ export async function assembleRosaryScene2D(
       const startOff = prevNode.surfaceOffset(prevAnchor, dir);
       const endOff = placed.surfaceOffset('bottom', [-dir[0], -dir[1]]);
 
-      const showChainCordSpacers = Boolean(spacerMat && besideHead && mode !== 'wired');
+      const hasActiveSpacer = Boolean(template.includeSpacers && spacerMat);
+      const showChainCordSpacers = Boolean(hasActiveSpacer && besideHead && mode !== 'wired');
       links.push({
         from: fromPt,
         to: toPt,
         mode,
         spacerCount:
-          mode === 'wired' ? (besideHead && (template.includeSpacers || spacerMat) ? 3 : 1) : 0,
+          mode === 'wired' ? (besideHead && hasActiveSpacer ? 3 : 1) : 0,
         spacerFrom: [fromPt[0] + dir[0] * startOff, fromPt[1] + dir[1] * startOff],
         spacerTo: [toPt[0] - dir[0] * endOff, toPt[1] - dir[1] * endOff],
-        spacerColor: spacerMat?.hexColor,
+        spacerColor: hasActiveSpacer ? spacerMat?.hexColor : undefined,
         spacerBeads: showChainCordSpacers,
         isJunction: idx === 0,
         doubleLink: besideHead && mode === 'chain',

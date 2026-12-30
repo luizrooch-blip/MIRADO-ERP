@@ -11,6 +11,7 @@ import { PageHeader, StatCard, Badge, Button, Card, ConfirmDialog, Tabs, LiveSta
 import { MotionReveal } from './ui/MotionPrimitives';
 import { motion, AnimatePresence } from 'motion/react';
 import { formatDateBR, toDateIsoPrefix, getTodayLocalIso, addDaysLocal, isDateOverdue } from '../utils/date';
+import { getOrderUrgencyMeta, sortProductionQueue } from '../utils/productionQueue';
 import {
   DndContext,
   DragOverlay,
@@ -481,17 +482,20 @@ export const ProductionView: React.FC = () => {
                     const stageOrders = kanbanOrders.filter(o => o.status === stage.status);
                     const hiddenOnMobile = mobileStageFilter !== 'all' && mobileStageFilter !== stage.status;
 
-                    const priorityWeight = {
-                      'Urgente': 4,
-                      'Alta': 3,
-                      'Média': 2,
-                      'Baixa': 1
+                    const sortedStageOrders = sortProductionQueue(stageOrders);
+
+                    const handleMoveInQueue = (orderId: string, direction: 'up' | 'down') => {
+                      const idx = sortedStageOrders.findIndex(o => o.id === orderId);
+                      if (idx === -1) return;
+                      const swapIdx = direction === 'up' ? idx - 1 : idx + 1;
+                      if (swapIdx < 0 || swapIdx >= sortedStageOrders.length) return;
+                      const reordered = [...sortedStageOrders];
+                      const [moved] = reordered.splice(idx, 1);
+                      reordered.splice(swapIdx, 0, moved);
+                      reordered.forEach((o, i) => {
+                        if (o.queuePosition !== i) updateOrder(o.id, { queuePosition: i });
+                      });
                     };
-                    const sortedStageOrders = [...stageOrders].sort((a, b) => {
-                      const weightA = priorityWeight[a.priority || 'Média'] || 2;
-                      const weightB = priorityWeight[b.priority || 'Média'] || 2;
-                      return weightB - weightA;
-                    });
 
                     return (
                       <DroppableStageColumn
@@ -510,13 +514,39 @@ export const ProductionView: React.FC = () => {
                         </div>
 
                         <div className="flex-1 mt-4 space-y-4 pr-1">
-                          {sortedStageOrders.map(order => (
+                          {sortedStageOrders.map((order, queueIdx) => {
+                            const urgency = getOrderUrgencyMeta(order);
+                            return (
                             <DraggableOrderCard key={order.id} orderId={order.id}>
                               {({ attributes, listeners }) => (
-                                <div className="bg-[var(--surface)] border border-[var(--border)] rounded-xl p-3.5 sm:p-4 shadow-[var(--shadow-card)] erp-card-hover transition-all space-y-3 relative group">
+                                <div className={`bg-[var(--surface)] border rounded-xl p-3.5 sm:p-4 shadow-[var(--shadow-card)] erp-card-hover transition-all space-y-3 relative group ${
+                                  urgency.isOverdue
+                                    ? 'border-rose-500/50'
+                                    : order.priority === 'Urgente'
+                                      ? 'border-rose-400/40'
+                                      : order.awaitingMaterial
+                                        ? 'border-amber-500/40'
+                                        : 'border-[var(--border)]'
+                                }`}>
+                                  {(urgency.isOverdue || urgency.isDueSoon || urgency.isStalled || order.awaitingMaterial) && (
+                                    <div className="flex flex-wrap gap-1.5">
+                                      {urgency.isOverdue && (
+                                        <Badge variant="danger" size="xs">Atrasado</Badge>
+                                      )}
+                                      {!urgency.isOverdue && urgency.isDueSoon && (
+                                        <Badge variant="warning" size="xs">Vence em breve</Badge>
+                                      )}
+                                      {urgency.isStalled && (
+                                        <Badge variant="warning" size="xs">Parado {urgency.daysInStage}d</Badge>
+                                      )}
+                                      {order.awaitingMaterial && (
+                                        <Badge variant="info" size="xs">Aguardando material</Badge>
+                                      )}
+                                    </div>
+                                  )}
                                   {/* Order metadata & Priority dropdown */}
                                   <div className="flex justify-between items-center gap-2 flex-wrap bg-[var(--surface-subtle)] p-2 sm:p-2.5 rounded-xl border border-[var(--border-subtle)]">
-                                    <div className="flex items-center gap-1.5">
+                                    <div className="flex items-center gap-1">
                                       <button
                                         type="button"
                                         {...attributes}
@@ -527,6 +557,28 @@ export const ProductionView: React.FC = () => {
                                       >
                                         <GripVertical size={15} />
                                       </button>
+                                      <div className="flex flex-col">
+                                        <button
+                                          type="button"
+                                          disabled={queueIdx === 0}
+                                          onClick={() => handleMoveInQueue(order.id, 'up')}
+                                          className="text-[10px] leading-none px-1 py-0.5 text-[var(--fg-subtle)] hover:text-[var(--primary)] disabled:opacity-25 cursor-pointer"
+                                          title="Subir na fila"
+                                          aria-label="Subir pedido na fila"
+                                        >
+                                          ▲
+                                        </button>
+                                        <button
+                                          type="button"
+                                          disabled={queueIdx === sortedStageOrders.length - 1}
+                                          onClick={() => handleMoveInQueue(order.id, 'down')}
+                                          className="text-[10px] leading-none px-1 py-0.5 text-[var(--fg-subtle)] hover:text-[var(--primary)] disabled:opacity-25 cursor-pointer"
+                                          title="Descer na fila"
+                                          aria-label="Descer pedido na fila"
+                                        >
+                                          ▼
+                                        </button>
+                                      </div>
                                       <span className="text-[11px] font-bold font-mono text-[var(--fg)] bg-[var(--surface)] px-2 py-0.5 rounded border border-[var(--border)]">
                                         #{order.orderNumber}
                                       </span>
@@ -719,10 +771,22 @@ export const ProductionView: React.FC = () => {
                                       Cancelar
                                     </Button>
                                   </div>
+                                  <button
+                                    type="button"
+                                    onClick={() => updateOrder(order.id, { awaitingMaterial: !order.awaitingMaterial })}
+                                    className={`w-full text-[11px] font-semibold py-1.5 rounded-lg border transition-colors cursor-pointer ${
+                                      order.awaitingMaterial
+                                        ? 'bg-amber-500/15 border-amber-500/35 text-amber-800 dark:text-amber-300'
+                                        : 'bg-[var(--surface-subtle)] border-[var(--border-subtle)] text-[var(--fg-muted)] hover:text-[var(--fg)]'
+                                    }`}
+                                  >
+                                    {order.awaitingMaterial ? 'Material pendente (clique p/ liberar)' : 'Marcar aguardando material'}
+                                  </button>
                                 </div>
                               )}
                             </DraggableOrderCard>
-                          ))}
+                            );
+                          })}
 
                           {stageOrders.length === 0 && (
                             <div className="flex flex-col items-center justify-center py-8 text-center border-2 border-dashed border-[var(--border)] rounded-xl bg-[var(--surface)]/50">

@@ -1,6 +1,6 @@
 -- =============================================================================
 -- MIRADO — ERP & Ateliê Católico (Setup Consolidado Idempotente)
--- Inclui: 001 a 011 (schema inicial, RLS, upgrades, profiles, Studio 2D, RBAC, hardening, Trial 20 dias/Stripe, blindagem Owner/Profiles e tabelas completas do ERP com RLS otimizada)
+-- Inclui: 001 a 015 (schema inicial, RLS, upgrades, profiles, Studio 2D, RBAC, hardening, Trial 20 dias/Stripe, blindagem Owner/Profiles, tabelas completas do ERP, workflow da Central do Ateliê, alinhamento Supabase Advisors/Storage, schema ERP P0 e Gestão Inteligente/Compras/Suporte Online)
 -- Seguro para rodar mesmo se alguma tabela já existir parcialmente no banco.
 -- =============================================================================
 
@@ -2042,3 +2042,832 @@ BEGIN
     END IF;
   END LOOP;
 END $$;
+
+
+-- =============================================================================
+-- MIRADO — ERP & Ateliê Católico - Migration 012: Fluxo Completo Central do Ateliê
+-- Aditiva e idempotente — preserva 100% dos registros e status legados
+-- =============================================================================
+
+ALTER TABLE public.studio_requests
+  ADD COLUMN IF NOT EXISTS order_id TEXT,
+  ADD COLUMN IF NOT EXISTS order_number TEXT;
+
+-- Atualiza constraint de status para contemplar o fluxo completo:
+-- Recebida -> Análise -> Aguardando/Em Precificação -> Precificação Concluída
+-- -> Orçamento em Preparação / Preparado -> Enviado -> Aguardando Resposta
+-- -> Aprovado / Recusado -> Convertida em Pedido
+ALTER TABLE public.studio_requests
+  DROP CONSTRAINT IF EXISTS studio_requests_status_check;
+
+ALTER TABLE public.studio_requests
+  ADD CONSTRAINT studio_requests_status_check CHECK (status IN (
+    'pendente_avaliacao',
+    'em_analise',
+    'aguardando_informacoes',
+    'aguardando_precificacao',
+    'em_precificacao',
+    'precificacao_concluida',
+    'orcamento_em_preparacao',
+    'aprovado_internamente',
+    'convertido_orcamento',
+    'orcamento_enviado',
+    'aguardando_resposta_cliente',
+    'orcamento_aprovado',
+    'orcamento_recusado',
+    'convertida_pedido',
+    'concluido',
+    'recusado',
+    'cancelado'
+  ));
+
+CREATE INDEX IF NOT EXISTS idx_studio_requests_tenant_quote ON public.studio_requests(tenant_id, quote_id);
+CREATE INDEX IF NOT EXISTS idx_studio_requests_tenant_order ON public.studio_requests(tenant_id, order_id);
+
+
+-- =============================================================================
+-- MIRADO — ERP & Ateliê Católico - Migration 013
+-- Alinhamento completo de Segurança, RLS InitPlan, Storage Upsert e Índices FK
+-- Seguindo as recomendações oficiais do Supabase Database Linter & Advisors.
+-- =============================================================================
+
+-- -----------------------------------------------------------------------------
+-- 1. Hardening de funções auxiliares e revogação de EXECUTE público/anônimo
+-- -----------------------------------------------------------------------------
+CREATE OR REPLACE FUNCTION public.current_user_email()
+RETURNS text
+LANGUAGE sql
+STABLE
+SECURITY INVOKER
+SET search_path = public
+AS $$
+  SELECT lower(coalesce((SELECT auth.jwt()) ->> 'email', ''));
+$$;
+
+CREATE OR REPLACE FUNCTION public.touch_updated_at()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY INVOKER
+SET search_path = public
+AS $$
+BEGIN
+  NEW.updated_at := now();
+  RETURN NEW;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.current_user_tenant_id()
+RETURNS text
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+  SELECT p.tenant_id
+  FROM public.profiles p
+  WHERE (SELECT auth.uid()) IS NOT NULL
+    AND p.id = (SELECT auth.uid())
+  LIMIT 1;
+$$;
+
+CREATE OR REPLACE FUNCTION public.is_current_user_admin()
+RETURNS boolean
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+  SELECT EXISTS (
+    SELECT 1
+    FROM public.profiles p
+    WHERE (SELECT auth.uid()) IS NOT NULL
+      AND p.id = (SELECT auth.uid())
+      AND p.role = 'admin'
+      AND p.is_active = true
+  );
+$$;
+
+CREATE OR REPLACE FUNCTION public.is_current_user_owner()
+RETURNS boolean
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+  SELECT EXISTS (
+    SELECT 1
+    FROM public.profiles p
+    LEFT JOIN public.tenants t ON t.id = p.tenant_id
+    WHERE (SELECT auth.uid()) IS NOT NULL
+      AND p.id = (SELECT auth.uid())
+      AND p.is_active = true
+      AND (p.is_owner = true OR t.owner_id = (SELECT auth.uid()))
+  );
+$$;
+
+CREATE OR REPLACE FUNCTION public.second_step_ok()
+RETURNS boolean
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+  SELECT COALESCE((SELECT auth.jwt()) ->> 'aal', 'aal1') = 'aal2'
+    OR NOT EXISTS (
+      SELECT 1
+      FROM auth.mfa_factors mf
+      WHERE (SELECT auth.uid()) IS NOT NULL
+        AND mf.user_id = (SELECT auth.uid())
+        AND mf.status = 'verified'
+    );
+$$;
+
+REVOKE EXECUTE ON FUNCTION public.current_user_tenant_id() FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.current_user_tenant_id() TO authenticated, service_role;
+
+REVOKE EXECUTE ON FUNCTION public.current_user_email() FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.current_user_email() TO authenticated, service_role;
+
+REVOKE EXECUTE ON FUNCTION public.is_current_user_admin() FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.is_current_user_admin() TO authenticated, service_role;
+
+REVOKE EXECUTE ON FUNCTION public.is_current_user_owner() FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.is_current_user_owner() TO authenticated, service_role;
+
+REVOKE EXECUTE ON FUNCTION public.second_step_ok() FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.second_step_ok() TO authenticated, service_role;
+
+DO $$
+BEGIN
+  IF to_regprocedure('public.accept_workspace_invite(text)') IS NOT NULL THEN
+    EXECUTE 'REVOKE EXECUTE ON FUNCTION public.accept_workspace_invite(text) FROM PUBLIC, anon, authenticated';
+  END IF;
+  IF to_regprocedure('public.create_workspace_with_owner(text,text)') IS NOT NULL THEN
+    EXECUTE 'REVOKE EXECUTE ON FUNCTION public.create_workspace_with_owner(text,text) FROM PUBLIC, anon, authenticated';
+  END IF;
+  IF to_regprocedure('public.is_workspace_admin(uuid)') IS NOT NULL THEN
+    EXECUTE 'REVOKE EXECUTE ON FUNCTION public.is_workspace_admin(uuid) FROM PUBLIC, anon';
+  END IF;
+  IF to_regprocedure('public.is_workspace_member(uuid)') IS NOT NULL THEN
+    EXECUTE 'REVOKE EXECUTE ON FUNCTION public.is_workspace_member(uuid) FROM PUBLIC, anon';
+  END IF;
+END $$;
+
+-- -----------------------------------------------------------------------------
+-- 2. Remoção de auth.role() depreciado + políticas explícitas service_role
+-- -----------------------------------------------------------------------------
+DROP POLICY IF EXISTS "password_reset_tokens_service_only" ON public.password_reset_tokens;
+CREATE POLICY "password_reset_tokens_service_only" ON public.password_reset_tokens
+  FOR ALL TO service_role
+  USING (true)
+  WITH CHECK (true);
+
+DROP POLICY IF EXISTS "stripe_webhook_events_service_only" ON public.stripe_webhook_events;
+CREATE POLICY "stripe_webhook_events_service_only" ON public.stripe_webhook_events
+  FOR ALL TO service_role
+  USING (true)
+  WITH CHECK (true);
+
+DROP POLICY IF EXISTS "trial_eligibility_service_only" ON public.trial_eligibility;
+CREATE POLICY "trial_eligibility_service_only" ON public.trial_eligibility
+  FOR ALL TO service_role
+  USING (true)
+  WITH CHECK (true);
+
+DO $$
+BEGIN
+  IF to_regclass('public.erp_users') IS NOT NULL THEN
+    EXECUTE 'DROP POLICY IF EXISTS "erp_users_service_only" ON public.erp_users';
+    EXECUTE 'CREATE POLICY "erp_users_service_only" ON public.erp_users FOR ALL TO service_role USING (true) WITH CHECK (true)';
+  END IF;
+  IF to_regclass('public.erp_tenant_settings') IS NOT NULL THEN
+    EXECUTE 'DROP POLICY IF EXISTS "erp_tenant_settings_service_only" ON public.erp_tenant_settings';
+    EXECUTE 'CREATE POLICY "erp_tenant_settings_service_only" ON public.erp_tenant_settings FOR ALL TO service_role USING (true) WITH CHECK (true)';
+  END IF;
+  IF to_regclass('public.erp_team_invitations') IS NOT NULL THEN
+    EXECUTE 'DROP POLICY IF EXISTS "erp_team_invitations_service_only" ON public.erp_team_invitations';
+    EXECUTE 'CREATE POLICY "erp_team_invitations_service_only" ON public.erp_team_invitations FOR ALL TO service_role USING (true) WITH CHECK (true)';
+  END IF;
+END $$;
+
+-- -----------------------------------------------------------------------------
+-- 3. Consolidação de políticas RLS duplicadas e otimização InitPlan (SELECT ...)
+-- -----------------------------------------------------------------------------
+DROP POLICY IF EXISTS "ateliers_ws_isolation" ON public.ateliers;
+DROP POLICY IF EXISTS "audit_logs_ws_select" ON public.audit_logs;
+DROP POLICY IF EXISTS "billing_invoices_ws_select" ON public.billing_invoices;
+DROP POLICY IF EXISTS "clients_ws_isolation" ON public.clients;
+DROP POLICY IF EXISTS "financial_ws_isolation" ON public.financial_transactions;
+DROP POLICY IF EXISTS "inventory_ws_isolation" ON public.inventory_items;
+DROP POLICY IF EXISTS "orders_ws_isolation" ON public.orders;
+DROP POLICY IF EXISTS "payment_charges_ws_isolation" ON public.payment_charges;
+DROP POLICY IF EXISTS "products_ws_isolation" ON public.products;
+DROP POLICY IF EXISTS "quotes_ws_isolation" ON public.quotes;
+DROP POLICY IF EXISTS "subscriptions_select_member" ON public.subscriptions;
+DROP POLICY IF EXISTS "profiles_select_self_or_coworker" ON public.profiles;
+DROP POLICY IF EXISTS "profiles_update_self" ON public.profiles;
+
+-- profiles (TO authenticated + initPlan)
+DROP POLICY IF EXISTS "profiles_insert_self" ON public.profiles;
+CREATE POLICY "profiles_insert_self" ON public.profiles
+  FOR INSERT TO authenticated
+  WITH CHECK (id = (SELECT auth.uid()));
+
+DROP POLICY IF EXISTS "profiles_select_tenant" ON public.profiles;
+CREATE POLICY "profiles_select_tenant" ON public.profiles
+  FOR SELECT TO authenticated
+  USING (
+    id = (SELECT auth.uid())
+    OR tenant_id = (SELECT public.current_user_tenant_id())
+  );
+
+DROP POLICY IF EXISTS "profiles_update_self_or_admin" ON public.profiles;
+CREATE POLICY "profiles_update_self_or_admin" ON public.profiles
+  FOR UPDATE TO authenticated
+  USING (
+    id = (SELECT auth.uid())
+    OR (
+      tenant_id = (SELECT public.current_user_tenant_id())
+      AND (SELECT public.is_current_user_admin())
+    )
+  )
+  WITH CHECK (
+    (
+      id = (SELECT auth.uid())
+      AND tenant_id = (SELECT public.current_user_tenant_id())
+    )
+    OR (
+      tenant_id = (SELECT public.current_user_tenant_id())
+      AND (SELECT public.is_current_user_admin())
+    )
+  );
+
+-- tenants, invitations, subscriptions, billing_invoices (TO authenticated + initPlan)
+DROP POLICY IF EXISTS "tenants_select_own" ON public.tenants;
+CREATE POLICY "tenants_select_own" ON public.tenants
+  FOR SELECT TO authenticated
+  USING (id = (SELECT public.current_user_tenant_id()));
+
+DROP POLICY IF EXISTS "tenants_update_admin" ON public.tenants;
+CREATE POLICY "tenants_update_admin" ON public.tenants
+  FOR UPDATE TO authenticated
+  USING (
+    id = (SELECT public.current_user_tenant_id())
+    AND ((SELECT public.is_current_user_owner()) OR (SELECT public.is_current_user_admin()))
+  )
+  WITH CHECK (id = (SELECT public.current_user_tenant_id()));
+
+DROP POLICY IF EXISTS "invitations_admin_manage" ON public.invitations;
+CREATE POLICY "invitations_admin_manage" ON public.invitations
+  FOR ALL TO authenticated
+  USING (
+    tenant_id = (SELECT public.current_user_tenant_id())
+    AND (SELECT public.is_current_user_admin())
+  )
+  WITH CHECK (
+    tenant_id = (SELECT public.current_user_tenant_id())
+    AND (SELECT public.is_current_user_admin())
+  );
+
+DROP POLICY IF EXISTS "subscriptions_select_tenant" ON public.subscriptions;
+CREATE POLICY "subscriptions_select_tenant" ON public.subscriptions
+  FOR SELECT TO authenticated
+  USING (tenant_id = (SELECT public.current_user_tenant_id()));
+
+DROP POLICY IF EXISTS "billing_invoices_select_tenant" ON public.billing_invoices;
+CREATE POLICY "billing_invoices_select_tenant" ON public.billing_invoices
+  FOR SELECT TO authenticated
+  USING (tenant_id = (SELECT public.current_user_tenant_id()));
+
+-- tenant_settings: separar escrita de SELECT para eliminar multiple_permissive_policies
+DROP POLICY IF EXISTS "tenant_settings_write_admin" ON public.tenant_settings;
+DROP POLICY IF EXISTS "tenant_settings_insert_admin" ON public.tenant_settings;
+DROP POLICY IF EXISTS "tenant_settings_update_admin" ON public.tenant_settings;
+DROP POLICY IF EXISTS "tenant_settings_delete_admin" ON public.tenant_settings;
+
+CREATE POLICY "tenant_settings_insert_admin" ON public.tenant_settings
+  FOR INSERT TO authenticated
+  WITH CHECK (
+    tenant_id = (SELECT public.current_user_tenant_id())
+    AND (SELECT public.is_current_user_admin())
+  );
+
+CREATE POLICY "tenant_settings_update_admin" ON public.tenant_settings
+  FOR UPDATE TO authenticated
+  USING (
+    tenant_id = (SELECT public.current_user_tenant_id())
+    AND (SELECT public.is_current_user_admin())
+  )
+  WITH CHECK (
+    tenant_id = (SELECT public.current_user_tenant_id())
+    AND (SELECT public.is_current_user_admin())
+  );
+
+CREATE POLICY "tenant_settings_delete_admin" ON public.tenant_settings
+  FOR DELETE TO authenticated
+  USING (
+    tenant_id = (SELECT public.current_user_tenant_id())
+    AND (SELECT public.is_current_user_admin())
+  );
+
+-- Studio 2D tables (TO authenticated + initPlan)
+DROP POLICY IF EXISTS "studio_configs_tenant_isolation" ON public.studio_configs;
+CREATE POLICY "studio_configs_tenant_isolation" ON public.studio_configs
+  FOR ALL TO authenticated
+  USING (tenant_id = (SELECT public.current_user_tenant_id()))
+  WITH CHECK (tenant_id = (SELECT public.current_user_tenant_id()));
+
+DROP POLICY IF EXISTS "studio_clients_tenant_isolation" ON public.studio_clients;
+CREATE POLICY "studio_clients_tenant_isolation" ON public.studio_clients
+  FOR ALL TO authenticated
+  USING (tenant_id = (SELECT public.current_user_tenant_id()))
+  WITH CHECK (tenant_id = (SELECT public.current_user_tenant_id()));
+
+DROP POLICY IF EXISTS "studio_creations_tenant_isolation" ON public.studio_creations;
+CREATE POLICY "studio_creations_tenant_isolation" ON public.studio_creations
+  FOR ALL TO authenticated
+  USING (tenant_id = (SELECT public.current_user_tenant_id()))
+  WITH CHECK (tenant_id = (SELECT public.current_user_tenant_id()));
+
+DROP POLICY IF EXISTS "studio_requests_tenant_isolation" ON public.studio_requests;
+CREATE POLICY "studio_requests_tenant_isolation" ON public.studio_requests
+  FOR ALL TO authenticated
+  USING (tenant_id = (SELECT public.current_user_tenant_id()))
+  WITH CHECK (tenant_id = (SELECT public.current_user_tenant_id()));
+
+-- Tabelas legadas workspaces / workspace_members (otimização InitPlan caso existam no banco)
+DO $$
+BEGIN
+  IF to_regclass('public.workspaces') IS NOT NULL THEN
+    EXECUTE 'DROP POLICY IF EXISTS "workspaces_select_member" ON public.workspaces';
+    EXECUTE 'CREATE POLICY "workspaces_select_member" ON public.workspaces FOR SELECT TO authenticated USING (public.is_workspace_member(id) OR owner_id = (SELECT auth.uid()))';
+    EXECUTE 'DROP POLICY IF EXISTS "workspaces_insert_owner" ON public.workspaces';
+    EXECUTE 'CREATE POLICY "workspaces_insert_owner" ON public.workspaces FOR INSERT TO authenticated WITH CHECK ((SELECT auth.uid()) IS NOT NULL AND owner_id = (SELECT auth.uid()))';
+    EXECUTE 'DROP POLICY IF EXISTS "workspaces_delete_owner" ON public.workspaces';
+    EXECUTE 'CREATE POLICY "workspaces_delete_owner" ON public.workspaces FOR DELETE TO authenticated USING (owner_id = (SELECT auth.uid()))';
+  END IF;
+  IF to_regclass('public.workspace_members') IS NOT NULL THEN
+    EXECUTE 'DROP POLICY IF EXISTS "workspace_members_delete_admin_or_self" ON public.workspace_members';
+    EXECUTE 'CREATE POLICY "workspace_members_delete_admin_or_self" ON public.workspace_members FOR DELETE TO authenticated USING (public.is_workspace_admin(workspace_id) OR user_id = (SELECT auth.uid()))';
+  END IF;
+END $$;
+
+-- -----------------------------------------------------------------------------
+-- 4. Storage RLS completa com suporte a UPSERT (SELECT + INSERT + UPDATE + DELETE)
+-- -----------------------------------------------------------------------------
+DROP POLICY IF EXISTS "mirado_storage_read_tenant" ON storage.objects;
+CREATE POLICY "mirado_storage_read_tenant" ON storage.objects
+  FOR SELECT TO authenticated
+  USING (
+    bucket_id IN ('mirado-fotos', 'mirado-documentos', 'mirado-studio')
+    AND (storage.foldername(name))[1] = (SELECT public.current_user_tenant_id())
+    AND (SELECT public.second_step_ok())
+  );
+
+DROP POLICY IF EXISTS "mirado_storage_write_tenant" ON storage.objects;
+CREATE POLICY "mirado_storage_write_tenant" ON storage.objects
+  FOR INSERT TO authenticated
+  WITH CHECK (
+    bucket_id IN ('mirado-fotos', 'mirado-documentos', 'mirado-studio')
+    AND (storage.foldername(name))[1] = (SELECT public.current_user_tenant_id())
+    AND (SELECT public.second_step_ok())
+  );
+
+DROP POLICY IF EXISTS "mirado_storage_update_tenant" ON storage.objects;
+CREATE POLICY "mirado_storage_update_tenant" ON storage.objects
+  FOR UPDATE TO authenticated
+  USING (
+    bucket_id IN ('mirado-fotos', 'mirado-documentos', 'mirado-studio')
+    AND (storage.foldername(name))[1] = (SELECT public.current_user_tenant_id())
+    AND (SELECT public.second_step_ok())
+  )
+  WITH CHECK (
+    bucket_id IN ('mirado-fotos', 'mirado-documentos', 'mirado-studio')
+    AND (storage.foldername(name))[1] = (SELECT public.current_user_tenant_id())
+    AND (SELECT public.second_step_ok())
+  );
+
+DROP POLICY IF EXISTS "mirado_storage_delete_tenant" ON storage.objects;
+CREATE POLICY "mirado_storage_delete_tenant" ON storage.objects
+  FOR DELETE TO authenticated
+  USING (
+    bucket_id IN ('mirado-fotos', 'mirado-documentos', 'mirado-studio')
+    AND (storage.foldername(name))[1] = (SELECT public.current_user_tenant_id())
+    AND (SELECT public.is_current_user_admin())
+    AND (SELECT public.second_step_ok())
+  );
+
+-- -----------------------------------------------------------------------------
+-- 5. Remoção de índices duplicados e cobertura de Foreign Keys
+-- -----------------------------------------------------------------------------
+DROP INDEX IF EXISTS public.idx_inventory_tenant_id;
+DROP INDEX IF EXISTS public.idx_password_reset_email;
+DROP INDEX IF EXISTS public.idx_profiles_email;
+
+CREATE INDEX IF NOT EXISTS idx_billing_invoices_subscription_id ON public.billing_invoices(subscription_id);
+CREATE INDEX IF NOT EXISTS idx_invitations_invited_by ON public.invitations(invited_by);
+CREATE INDEX IF NOT EXISTS idx_orders_client_id ON public.orders(client_id);
+CREATE INDEX IF NOT EXISTS idx_orders_origin_quote_id ON public.orders(origin_quote_id);
+CREATE INDEX IF NOT EXISTS idx_payment_charges_order_id ON public.payment_charges(order_id);
+CREATE INDEX IF NOT EXISTS idx_quotes_client_id ON public.quotes(client_id);
+CREATE INDEX IF NOT EXISTS idx_quotes_studio_creation_id ON public.quotes(studio_creation_id);
+CREATE INDEX IF NOT EXISTS idx_quotes_studio_request_id ON public.quotes(studio_request_id);
+CREATE INDEX IF NOT EXISTS idx_studio_clients_erp_client_id ON public.studio_clients(erp_client_id);
+CREATE INDEX IF NOT EXISTS idx_studio_creations_erp_client_id ON public.studio_creations(erp_client_id);
+CREATE INDEX IF NOT EXISTS idx_studio_creations_order_id ON public.studio_creations(order_id);
+CREATE INDEX IF NOT EXISTS idx_studio_creations_quote_id ON public.studio_creations(quote_id);
+CREATE INDEX IF NOT EXISTS idx_studio_creations_studio_client_id ON public.studio_creations(studio_client_id);
+CREATE INDEX IF NOT EXISTS idx_studio_requests_quote_id ON public.studio_requests(quote_id);
+CREATE INDEX IF NOT EXISTS idx_trial_eligibility_tenant_id ON public.trial_eligibility(tenant_id);
+
+DO $$
+BEGIN
+  IF EXISTS (
+    SELECT 1 FROM information_schema.columns
+    WHERE table_schema = 'public' AND table_name = 'tenants' AND column_name = 'workspace_id'
+  ) THEN
+    EXECUTE 'CREATE INDEX IF NOT EXISTS idx_tenants_workspace_id ON public.tenants(workspace_id)';
+  END IF;
+  IF to_regclass('public.deals') IS NOT NULL THEN
+    EXECUTE 'CREATE INDEX IF NOT EXISTS idx_deals_created_by ON public.deals(created_by)';
+  END IF;
+  IF to_regclass('public.leads') IS NOT NULL THEN
+    EXECUTE 'CREATE INDEX IF NOT EXISTS idx_leads_created_by ON public.leads(created_by)';
+  END IF;
+  IF to_regclass('public.workspace_invites') IS NOT NULL THEN
+    EXECUTE 'CREATE INDEX IF NOT EXISTS idx_workspace_invites_invited_by ON public.workspace_invites(invited_by)';
+  END IF;
+END $$;
+
+
+-- =============================================================================
+-- MIRADO — ERP & Ateliê Católico - Migration 014
+-- Alinhamento completo de schema entre PostgreSQL (Supabase), APIs REST e TS:
+--   1. Colunas faltantes em inventory_items (reorder_point, average_cost, aquisição)
+--   2. Colunas de custeio em products
+--   3. Múltiplos endereços (addresses JSONB) em clients
+--   4. Ciclo de vida, histórico e snapshot em quotes (retrocompatível)
+--   5. Rastreamento de etapa/fila/entrega em orders
+--   6. Constraint production_tasks.status incluindo 'finishing'
+--   7. Constraint notifications.type e metadados (dedupe_key, deep-link, RBAC)
+--   8. Coluna module em audit_logs
+-- Totalmente idempotente e seguro para reexecução.
+-- =============================================================================
+
+-- -----------------------------------------------------------------------------
+-- 1. inventory_items — ponto de reposição, custo médio e detalhes de aquisição
+-- -----------------------------------------------------------------------------
+ALTER TABLE public.inventory_items
+  ADD COLUMN IF NOT EXISTS reorder_point NUMERIC(14, 4),
+  ADD COLUMN IF NOT EXISTS average_cost NUMERIC(14, 4),
+  ADD COLUMN IF NOT EXISTS available NUMERIC(14, 4),
+  ADD COLUMN IF NOT EXISTS quantity_origin TEXT,
+  ADD COLUMN IF NOT EXISTS conversion_factor_origin TEXT,
+  ADD COLUMN IF NOT EXISTS purchase_price NUMERIC(14, 4),
+  ADD COLUMN IF NOT EXISTS freight_cost NUMERIC(14, 4),
+  ADD COLUMN IF NOT EXISTS discount_cost NUMERIC(14, 4),
+  ADD COLUMN IF NOT EXISTS tax_cost NUMERIC(14, 4),
+  ADD COLUMN IF NOT EXISTS additional_expenses NUMERIC(14, 4),
+  ADD COLUMN IF NOT EXISTS total_acquisition_cost NUMERIC(14, 4);
+
+-- -----------------------------------------------------------------------------
+-- 2. products — parâmetros detalhados de custo e variações de pagamento
+-- -----------------------------------------------------------------------------
+ALTER TABLE public.products
+  ADD COLUMN IF NOT EXISTS loss_percent NUMERIC(8, 4),
+  ADD COLUMN IF NOT EXISTS labor_hourly_rate NUMERIC(12, 2),
+  ADD COLUMN IF NOT EXISTS cost_embalagem NUMERIC(12, 2),
+  ADD COLUMN IF NOT EXISTS cost_energia NUMERIC(12, 2),
+  ADD COLUMN IF NOT EXISTS cost_ferramentas NUMERIC(12, 2),
+  ADD COLUMN IF NOT EXISTS cost_operacional NUMERIC(12, 2),
+  ADD COLUMN IF NOT EXISTS target_margin_percent NUMERIC(8, 4),
+  ADD COLUMN IF NOT EXISTS payment_variations JSONB NOT NULL DEFAULT '[]'::jsonb;
+
+-- -----------------------------------------------------------------------------
+-- 3. clients — múltiplos endereços
+-- -----------------------------------------------------------------------------
+ALTER TABLE public.clients
+  ADD COLUMN IF NOT EXISTS addresses JSONB NOT NULL DEFAULT '[]'::jsonb;
+
+-- -----------------------------------------------------------------------------
+-- 4. quotes — histórico, arquivamento, prazo de produção e snapshot
+-- -----------------------------------------------------------------------------
+ALTER TABLE public.quotes
+  ADD COLUMN IF NOT EXISTS production_days INTEGER,
+  ADD COLUMN IF NOT EXISTS snapshot JSONB,
+  ADD COLUMN IF NOT EXISTS history JSONB NOT NULL DEFAULT '[]'::jsonb,
+  ADD COLUMN IF NOT EXISTS is_archived BOOLEAN NOT NULL DEFAULT false,
+  ADD COLUMN IF NOT EXISTS archived_at TIMESTAMPTZ,
+  ADD COLUMN IF NOT EXISTS sent_at TIMESTAMPTZ,
+  ADD COLUMN IF NOT EXISTS expired_at TIMESTAMPTZ;
+
+DO $$
+DECLARE
+  c RECORD;
+BEGIN
+  FOR c IN
+    SELECT conname
+    FROM pg_constraint
+    WHERE conrelid = 'public.quotes'::regclass
+      AND contype = 'c'
+      AND pg_get_constraintdef(oid) ILIKE '%status%'
+  LOOP
+    EXECUTE format('ALTER TABLE public.quotes DROP CONSTRAINT IF EXISTS %I', c.conname);
+  END LOOP;
+END $$;
+
+ALTER TABLE public.quotes
+  ADD CONSTRAINT quotes_status_check
+  CHECK (status IN (
+    'analysis', 'pending', 'approved', 'rejected', 'converted',
+    'draft', 'awaiting_send', 'sent', 'expired', 'archived'
+  ));
+
+CREATE INDEX IF NOT EXISTS idx_quotes_tenant_archived_valid
+  ON public.quotes (tenant_id, is_deleted, is_archived, valid_until);
+
+-- -----------------------------------------------------------------------------
+-- 5. orders — rastreamento de etapa, fila manual, entrega e falta de material
+-- -----------------------------------------------------------------------------
+ALTER TABLE public.orders
+  ADD COLUMN IF NOT EXISTS status_changed_at TIMESTAMPTZ,
+  ADD COLUMN IF NOT EXISTS delivered_at TIMESTAMPTZ,
+  ADD COLUMN IF NOT EXISTS queue_position INTEGER,
+  ADD COLUMN IF NOT EXISTS awaiting_material BOOLEAN NOT NULL DEFAULT false;
+
+-- -----------------------------------------------------------------------------
+-- 6. production_tasks — incluir 'finishing' na CHECK constraint de status
+-- -----------------------------------------------------------------------------
+DO $$
+DECLARE
+  c RECORD;
+BEGIN
+  FOR c IN
+    SELECT conname
+    FROM pg_constraint
+    WHERE conrelid = 'public.production_tasks'::regclass
+      AND contype = 'c'
+      AND pg_get_constraintdef(oid) ILIKE '%status%'
+  LOOP
+    EXECUTE format('ALTER TABLE public.production_tasks DROP CONSTRAINT IF EXISTS %I', c.conname);
+  END LOOP;
+END $$;
+
+ALTER TABLE public.production_tasks
+  ADD CONSTRAINT production_tasks_status_check
+  CHECK (status IN ('todo', 'in_progress', 'producing', 'finishing', 'quality_check', 'done'));
+
+-- -----------------------------------------------------------------------------
+-- 7. notifications — alinhar types, deduplicação, deep-link e RBAC
+-- -----------------------------------------------------------------------------
+ALTER TABLE public.notifications
+  ADD COLUMN IF NOT EXISTS category TEXT,
+  ADD COLUMN IF NOT EXISTS severity TEXT NOT NULL DEFAULT 'info',
+  ADD COLUMN IF NOT EXISTS entity_type TEXT,
+  ADD COLUMN IF NOT EXISTS entity_id TEXT,
+  ADD COLUMN IF NOT EXISTS required_module TEXT,
+  ADD COLUMN IF NOT EXISTS dedupe_key TEXT,
+  ADD COLUMN IF NOT EXISTS snoozed_until TIMESTAMPTZ,
+  ADD COLUMN IF NOT EXISTS resolved_at TIMESTAMPTZ,
+  ADD COLUMN IF NOT EXISTS is_deleted BOOLEAN NOT NULL DEFAULT false;
+
+DO $$
+DECLARE
+  c RECORD;
+BEGIN
+  FOR c IN
+    SELECT conname
+    FROM pg_constraint
+    WHERE conrelid = 'public.notifications'::regclass
+      AND contype = 'c'
+      AND pg_get_constraintdef(oid) ILIKE '%type%'
+  LOOP
+    EXECUTE format('ALTER TABLE public.notifications DROP CONSTRAINT IF EXISTS %I', c.conname);
+  END LOOP;
+END $$;
+
+ALTER TABLE public.notifications
+  ADD CONSTRAINT notifications_type_check
+  CHECK (type IN (
+    'info', 'success', 'warning', 'error',
+    'low_stock', 'critical_stock', 'delayed_order',
+    'due_soon', 'quote_expiring', 'stalled_order',
+    'restock', 'studio_request', 'support_reply'
+  ));
+
+CREATE INDEX IF NOT EXISTS idx_notifications_tenant_unread
+  ON public.notifications (tenant_id, is_deleted, is_read, created_at DESC);
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_notifications_tenant_dedupe_active
+  ON public.notifications (tenant_id, dedupe_key)
+  WHERE dedupe_key IS NOT NULL AND is_deleted = false AND resolved_at IS NULL;
+
+-- -----------------------------------------------------------------------------
+-- 8. audit_logs — coluna module para filtragem por módulo na UI
+-- -----------------------------------------------------------------------------
+ALTER TABLE public.audit_logs
+  ADD COLUMN IF NOT EXISTS module TEXT;
+
+CREATE INDEX IF NOT EXISTS idx_audit_logs_tenant_module_created
+  ON public.audit_logs (tenant_id, module, created_at DESC);
+
+
+-- =============================================================================
+-- MIRADO — ERP & Ateliê Católico - Migration 015
+-- Novas estruturas para Gestão Inteligente (Fases 2 e 3):
+--   1. public.inventory_movements (rastreabilidade analítica de consumo/compras)
+--   2. public.purchases & public.purchase_items (registro estruturado de compras)
+--   3. public.support_tickets, support_messages & support_attachments (Suporte Online)
+-- Totalmente idempotente, com RLS estrita por tenant_id e índices otimizados.
+-- =============================================================================
+
+-- -----------------------------------------------------------------------------
+-- 1. Movimentações normalizadas de estoque (ranking, Curva ABC e previsão)
+-- -----------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS public.inventory_movements (
+  id TEXT PRIMARY KEY DEFAULT gen_random_uuid()::text,
+  tenant_id TEXT NOT NULL REFERENCES public.tenants(id) ON DELETE CASCADE,
+  inventory_item_id TEXT NOT NULL,
+  movement_type TEXT NOT NULL CHECK (movement_type IN (
+    'entrada', 'saida', 'reserva', 'liberacao_reserva',
+    'ajuste', 'perda', 'devolucao', 'conferencia'
+  )),
+  source_type TEXT CHECK (source_type IN (
+    'compra', 'orcamento', 'pedido', 'producao',
+    'inventario', 'conferencia', 'estorno'
+  )),
+  source_id TEXT,
+  source_code TEXT,
+  amount NUMERIC(14, 4) NOT NULL CHECK (amount >= 0),
+  balance_before NUMERIC(14, 4) NOT NULL DEFAULT 0,
+  balance_after NUMERIC(14, 4) NOT NULL DEFAULT 0,
+  unit_value NUMERIC(14, 4) NOT NULL DEFAULT 0,
+  total_cost NUMERIC(14, 4) NOT NULL DEFAULT 0,
+  reason TEXT,
+  actor_name TEXT,
+  occurred_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS idx_inv_movements_tenant_date
+  ON public.inventory_movements (tenant_id, occurred_at DESC);
+
+CREATE INDEX IF NOT EXISTS idx_inv_movements_tenant_item_date
+  ON public.inventory_movements (tenant_id, inventory_item_id, occurred_at DESC);
+
+CREATE INDEX IF NOT EXISTS idx_inv_movements_tenant_source
+  ON public.inventory_movements (tenant_id, source_type, occurred_at DESC);
+
+ALTER TABLE public.inventory_movements ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "inv_movements_tenant_select" ON public.inventory_movements;
+CREATE POLICY "inv_movements_tenant_select" ON public.inventory_movements
+  FOR SELECT TO authenticated
+  USING (tenant_id = (SELECT public.current_user_tenant_id()));
+
+DROP POLICY IF EXISTS "inv_movements_tenant_insert" ON public.inventory_movements;
+CREATE POLICY "inv_movements_tenant_insert" ON public.inventory_movements
+  FOR INSERT TO authenticated
+  WITH CHECK (tenant_id = (SELECT public.current_user_tenant_id()));
+
+-- -----------------------------------------------------------------------------
+-- 2. Compras e Itens de Compra (integráveis com Contas a Pagar)
+-- -----------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS public.purchases (
+  id TEXT PRIMARY KEY DEFAULT gen_random_uuid()::text,
+  tenant_id TEXT NOT NULL REFERENCES public.tenants(id) ON DELETE CASCADE,
+  purchase_number TEXT NOT NULL,
+  supplier_name TEXT NOT NULL,
+  invoice_number TEXT,
+  purchase_date DATE NOT NULL DEFAULT CURRENT_DATE,
+  payment_mode TEXT NOT NULL DEFAULT 'paid' CHECK (payment_mode IN ('paid', 'payable')),
+  payment_method TEXT DEFAULT 'Pix',
+  payable_id TEXT,
+  subtotal NUMERIC(12, 2) NOT NULL DEFAULT 0,
+  freight_cost NUMERIC(12, 2) NOT NULL DEFAULT 0,
+  discount_cost NUMERIC(12, 2) NOT NULL DEFAULT 0,
+  tax_cost NUMERIC(12, 2) NOT NULL DEFAULT 0,
+  total_amount NUMERIC(12, 2) NOT NULL DEFAULT 0,
+  status TEXT NOT NULL DEFAULT 'received' CHECK (status IN ('draft', 'ordered', 'received', 'cancelled')),
+  notes TEXT,
+  created_by TEXT,
+  is_deleted BOOLEAN NOT NULL DEFAULT false,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS public.purchase_items (
+  id TEXT PRIMARY KEY DEFAULT gen_random_uuid()::text,
+  tenant_id TEXT NOT NULL REFERENCES public.tenants(id) ON DELETE CASCADE,
+  purchase_id TEXT NOT NULL REFERENCES public.purchases(id) ON DELETE CASCADE,
+  inventory_item_id TEXT NOT NULL,
+  item_name TEXT NOT NULL,
+  quantity NUMERIC(14, 4) NOT NULL CHECK (quantity > 0),
+  unit TEXT NOT NULL DEFAULT 'unidade',
+  unit_cost NUMERIC(14, 4) NOT NULL DEFAULT 0,
+  total_cost NUMERIC(14, 4) NOT NULL DEFAULT 0,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS idx_purchases_tenant_date
+  ON public.purchases (tenant_id, is_deleted, purchase_date DESC);
+
+CREATE INDEX IF NOT EXISTS idx_purchase_items_tenant_item
+  ON public.purchase_items (tenant_id, inventory_item_id, created_at DESC);
+
+ALTER TABLE public.purchases ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.purchase_items ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "purchases_tenant_all" ON public.purchases;
+CREATE POLICY "purchases_tenant_all" ON public.purchases
+  FOR ALL TO authenticated
+  USING (tenant_id = (SELECT public.current_user_tenant_id()))
+  WITH CHECK (tenant_id = (SELECT public.current_user_tenant_id()));
+
+DROP POLICY IF EXISTS "purchase_items_tenant_all" ON public.purchase_items;
+CREATE POLICY "purchase_items_tenant_all" ON public.purchase_items
+  FOR ALL TO authenticated
+  USING (tenant_id = (SELECT public.current_user_tenant_id()))
+  WITH CHECK (tenant_id = (SELECT public.current_user_tenant_id()));
+
+-- -----------------------------------------------------------------------------
+-- 3. Central de Atendimento e Suporte Online (estritamente isolada por tenant)
+-- -----------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS public.support_tickets (
+  id TEXT PRIMARY KEY DEFAULT gen_random_uuid()::text,
+  tenant_id TEXT NOT NULL REFERENCES public.tenants(id) ON DELETE CASCADE,
+  ticket_number TEXT NOT NULL,
+  created_by_id TEXT,
+  created_by_name TEXT,
+  created_by_email TEXT,
+  category TEXT NOT NULL CHECK (category IN (
+    'tecnico', 'duvidas', 'financeiro', 'estoque_compras',
+    'studio_2d', 'orcamentos_pedidos', 'sugestoes'
+  )),
+  subject TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'open' CHECK (status IN (
+    'open', 'in_progress', 'waiting_user', 'resolved', 'closed'
+  )),
+  priority TEXT NOT NULL DEFAULT 'normal' CHECK (priority IN ('low', 'normal', 'high', 'urgent')),
+  unread_for_tenant INTEGER NOT NULL DEFAULT 0,
+  unread_for_support INTEGER NOT NULL DEFAULT 0,
+  last_message_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  resolved_at TIMESTAMPTZ,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS public.support_messages (
+  id TEXT PRIMARY KEY DEFAULT gen_random_uuid()::text,
+  tenant_id TEXT NOT NULL REFERENCES public.tenants(id) ON DELETE CASCADE,
+  ticket_id TEXT NOT NULL REFERENCES public.support_tickets(id) ON DELETE CASCADE,
+  sender_type TEXT NOT NULL CHECK (sender_type IN ('tenant_user', 'support_agent')),
+  sender_id TEXT,
+  sender_name TEXT NOT NULL,
+  body TEXT NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS public.support_attachments (
+  id TEXT PRIMARY KEY DEFAULT gen_random_uuid()::text,
+  tenant_id TEXT NOT NULL REFERENCES public.tenants(id) ON DELETE CASCADE,
+  ticket_id TEXT NOT NULL REFERENCES public.support_tickets(id) ON DELETE CASCADE,
+  message_id TEXT NOT NULL REFERENCES public.support_messages(id) ON DELETE CASCADE,
+  original_name TEXT NOT NULL,
+  mime_type TEXT NOT NULL,
+  size_bytes INTEGER NOT NULL DEFAULT 0,
+  data_url TEXT,
+  storage_path TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS idx_support_tickets_tenant_status
+  ON public.support_tickets (tenant_id, status, last_message_at DESC);
+
+CREATE INDEX IF NOT EXISTS idx_support_messages_ticket
+  ON public.support_messages (tenant_id, ticket_id, created_at ASC);
+
+CREATE INDEX IF NOT EXISTS idx_support_attachments_ticket
+  ON public.support_attachments (tenant_id, ticket_id);
+
+ALTER TABLE public.support_tickets ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.support_messages ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.support_attachments ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "support_tickets_tenant_all" ON public.support_tickets;
+CREATE POLICY "support_tickets_tenant_all" ON public.support_tickets
+  FOR ALL TO authenticated
+  USING (tenant_id = (SELECT public.current_user_tenant_id()))
+  WITH CHECK (tenant_id = (SELECT public.current_user_tenant_id()));
+
+DROP POLICY IF EXISTS "support_messages_tenant_all" ON public.support_messages;
+CREATE POLICY "support_messages_tenant_all" ON public.support_messages
+  FOR ALL TO authenticated
+  USING (tenant_id = (SELECT public.current_user_tenant_id()))
+  WITH CHECK (tenant_id = (SELECT public.current_user_tenant_id()));
+
+DROP POLICY IF EXISTS "support_attachments_tenant_all" ON public.support_attachments;
+CREATE POLICY "support_attachments_tenant_all" ON public.support_attachments
+  FOR ALL TO authenticated
+  USING (tenant_id = (SELECT public.current_user_tenant_id()))
+  WITH CHECK (tenant_id = (SELECT public.current_user_tenant_id()));

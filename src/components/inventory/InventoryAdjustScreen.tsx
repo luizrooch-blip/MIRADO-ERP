@@ -66,9 +66,10 @@ export const InventoryAdjustScreen: React.FC<InventoryAdjustScreenProps> = ({
     let finalExpenseValue: number | undefined = undefined;
 
     if (adjustType === 'add' && adjustUpdatePrice) {
+      // Send raw entry unit cost; DbContext.adjustStock applies weighted average once (avoids double weighting).
       finalUnitValue =
         adjustMethod === 'weighted'
-          ? weightedCalculatedUnitPrice
+          ? targetUnitPriceToApply
           : targetUnitPriceToApply;
 
       if (adjustCalcType === 'calc') {

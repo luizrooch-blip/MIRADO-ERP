@@ -11,6 +11,10 @@ const p8 = fs.readFileSync('supabase/migrations/008_trial_20_days.sql', 'utf8');
 const p9 = fs.readFileSync('supabase/migrations/009_fix_auth_billing_constraints.sql', 'utf8');
 const p10 = fs.readFileSync('supabase/migrations/010_security_rls_and_billing_owner.sql', 'utf8');
 const p11 = fs.readFileSync('supabase/migrations/011_erp_core_tables_and_rls.sql', 'utf8');
+const p12 = fs.readFileSync('supabase/migrations/012_studio_request_workflow_statuses.sql', 'utf8');
+const p13 = fs.readFileSync('supabase/migrations/013_supabase_security_rls_and_storage_alignment.sql', 'utf8');
+const p14 = fs.readFileSync('supabase/migrations/014_erp_schema_alignment.sql', 'utf8');
+const p15 = fs.readFileSync('supabase/migrations/015_intelligence_purchases_support.sql', 'utf8');
 
 const guardProfiles = `
 -- Garantia de compatibilidade caso public.profiles já existisse com outro schema
@@ -64,9 +68,9 @@ const p6Fixed = p6
 
 const header = `-- =============================================================================
 -- MIRADO — ERP & Ateliê Católico (Setup Consolidado Idempotente)
--- Inclui: 001 a 011 (schema inicial, RLS, upgrades, profiles, Studio 2D, RBAC, hardening, Trial 20 dias/Stripe, blindagem Owner/Profiles e tabelas completas do ERP com RLS otimizada)
+-- Inclui: 001 a 015 (schema inicial, RLS, upgrades, profiles, Studio 2D, RBAC, hardening, Trial 20 dias/Stripe, blindagem Owner/Profiles, tabelas completas do ERP, workflow da Central do Ateliê, alinhamento Supabase Advisors/Storage, schema ERP P0 e Gestão Inteligente/Compras/Suporte Online)
 -- Seguro para rodar mesmo se alguma tabela já existir parcialmente no banco.
 -- =============================================================================\n\n`;
 
-fs.writeFileSync('supabase/MIRADO_SETUP_COMPLETO.sql', header + [p1Final, p2Final, p3, p4, p5Fixed, p6Fixed, p7, p8, p9, p10, p11].join('\n\n'), 'utf8');
-console.log('OK - supabase/MIRADO_SETUP_COMPLETO.sql rebuilt cleanly (001..011, UTF-8, idempotent)');
+fs.writeFileSync('supabase/MIRADO_SETUP_COMPLETO.sql', header + [p1Final, p2Final, p3, p4, p5Fixed, p6Fixed, p7, p8, p9, p10, p11, p12, p13, p14, p15].join('\n\n'), 'utf8');
+console.log('OK - supabase/MIRADO_SETUP_COMPLETO.sql rebuilt cleanly (001..015, UTF-8, idempotent)');

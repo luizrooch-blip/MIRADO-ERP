@@ -346,11 +346,9 @@ export const RosaryVisualAssembler = forwardRef<
     if (!matId) return;
     const hit = hitTestNode(e.clientX, e.clientY);
     const droppedMat = materials.find((m) => m.id === matId);
-    if (
-      hit &&
-      droppedMat &&
-      (hit.role === droppedMat.role || droppedMat.role === 'ave_maria' || droppedMat.role === 'pai_nosso')
-    ) {
+    const isBeadHit = hit && (hit.role === 'ave_maria' || hit.role === 'pai_nosso');
+    const isBeadMat = droppedMat && (droppedMat.role === 'ave_maria' || droppedMat.role === 'pai_nosso');
+    if (hit && droppedMat && (hit.role === droppedMat.role || (isBeadHit && isBeadMat))) {
       onAssignMaterialToSlot(hit.slotKey, hit.role, matId);
       onSelectSlot(hit.slotKey, hit.role);
     } else if (droppedMat) {

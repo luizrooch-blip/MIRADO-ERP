@@ -97,10 +97,18 @@ export async function POST(request: Request) {
         discount: Number(discount) || 0,
         shipping: Number(shipping) || 0,
         total: Number(total) || 0,
-        status: status || 'analysis',
+        status: status || 'pending',
         date: quoteDate,
         valid_until: validUntil || null,
         notes: notes || null,
+        source: body.source || null,
+        studio_creation_id: body.studioCreationId || null,
+        studio_share_slug: body.studioShareSlug || null,
+        studio_request_id: body.studioRequestId || null,
+        studio_request_code: body.studioRequestCode || null,
+        cost_snapshot: body.costSnapshot || null,
+        ...(body.productionDays !== undefined ? { production_days: Number(body.productionDays) || null } : {}),
+        ...(body.snapshot !== undefined ? { snapshot: body.snapshot } : {}),
       })
       .select('*')
       .single();
@@ -128,6 +136,7 @@ export async function POST(request: Request) {
   const newQuote = {
     id: 'q' + Date.now(),
     tenantId,
+    quoteNumber: body.quoteNumber || `ORC-${quoteDate.slice(0, 4)}-${String(db.quotes.filter((q) => matchesTenant(q, tenantId)).length + 1).padStart(4, '0')}`,
     clientId,
     clientName,
     items: items || [],
@@ -135,8 +144,18 @@ export async function POST(request: Request) {
     discount: Number(discount) || 0,
     shipping: Number(shipping) || 0,
     total: Number(total) || 0,
-    status: status || 'analysis',
+    status: status || 'pending',
     date: quoteDate,
+    validUntil: validUntil || undefined,
+    notes: notes || undefined,
+    source: body.source || undefined,
+    studioCreationId: body.studioCreationId || undefined,
+    studioShareSlug: body.studioShareSlug || undefined,
+    studioRequestId: body.studioRequestId || undefined,
+    studioRequestCode: body.studioRequestCode || undefined,
+    costSnapshot: body.costSnapshot || undefined,
+    productionDays: body.productionDays !== undefined ? Number(body.productionDays) || undefined : undefined,
+    snapshot: body.snapshot || undefined,
     createdAt: new Date().toISOString(),
   };
 

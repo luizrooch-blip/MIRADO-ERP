@@ -30,9 +30,11 @@ import { MotionReveal } from './ui/MotionPrimitives';
 import { getTodayLocalIso, toDateIsoPrefix, formatDateBR } from '../utils/date';
 import { getChartPalette } from '../utils/theme';
 import { toast } from './Toast';
+import { InventoryIntelligencePanel } from './reports/InventoryIntelligencePanel';
 
 type ReportTab =
   | 'overview'
+  | 'intelligence'
   | 'inventory'
   | 'sales'
   | 'production'
@@ -287,6 +289,7 @@ export const ReportsView: React.FC = () => {
 
   const tabs: Array<{ id: ReportTab; label: string; icon: LucideIcon }> = [
     { id: 'overview', label: 'Visão Geral', icon: FileBarChart2 },
+    { id: 'intelligence', label: 'Inteligência de Consumo', icon: TrendingUp },
     { id: 'inventory', label: 'Estoque', icon: Package },
     { id: 'sales', label: 'Vendas & Clientes', icon: Users },
     { id: 'production', label: 'Produção', icon: Hammer },
@@ -450,6 +453,10 @@ export const ReportsView: React.FC = () => {
             </div>
           </Card>
         </div>
+      )}
+
+      {activeTab === 'intelligence' && (
+        <InventoryIntelligencePanel inventory={activeInventory} />
       )}
 
       {activeTab === 'inventory' && (

@@ -4,6 +4,7 @@ import { motion } from 'motion/react';
 import { useDb } from '../context/DbContext';
 import { useAuth } from '../hooks/useAuth';
 import { usePermissions } from '../hooks/usePermissions';
+import { useOperationalCounters } from '../hooks/useOperationalCounters';
 import { BrandMark } from './ui/BrandMark';
 import {
   LayoutDashboard,
@@ -20,6 +21,7 @@ import {
   ShoppingBag,
   Wand2,
   FileBarChart2,
+  LifeBuoy,
   PanelLeftClose,
   PanelLeftOpen,
   type LucideIcon,
@@ -57,6 +59,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const { settings, user: dbUser } = useDb();
   const { user: authUser } = useAuth();
   const { canAccessModule } = usePermissions();
+  const counters = useOperationalCounters();
   const user = authUser || dbUser;
   const [isHovered, setIsHovered] = useState(false);
   const [pendingStudioRequests, setPendingStudioRequests] = useState(0);
@@ -83,9 +86,33 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
   const hasAuthContextUser = Boolean(authUser);
   const canViewModule = (moduleId: string): boolean => {
-    if (moduleId === 'settings') return true;
+    if (moduleId === 'settings' || moduleId === 'support') return true;
     if (!hasAuthContextUser) return true;
     return canAccessModule(moduleId);
+  };
+
+  const getBadgeCount = (moduleId: string): { count: number; tone: string } => {
+    switch (moduleId) {
+      case 'orders':
+        return { count: counters.ordersBadge, tone: 'bg-rose-500 text-white' };
+      case 'production':
+        return { count: counters.productionBadge, tone: 'bg-rose-500 text-white' };
+      case 'quotes':
+        return { count: counters.quotesBadge, tone: 'bg-amber-500 text-white' };
+      case 'inventory':
+        return {
+          count: counters.inventoryBadge,
+          tone: counters.criticalInventory > 0 ? 'bg-rose-500 text-white' : 'bg-amber-500 text-white',
+        };
+      case 'purchases':
+        return { count: counters.purchasesBadge, tone: 'bg-amber-500 text-white' };
+      case 'financial':
+        return { count: counters.financialBadge, tone: 'bg-amber-500 text-white' };
+      case 'studio-admin':
+        return { count: pendingStudioRequests, tone: 'bg-amber-500 text-white' };
+      default:
+        return { count: 0, tone: '' };
+    }
   };
 
   const navGroups: SidebarNavGroup[] = settings?.firstSetup
@@ -129,6 +156,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
           items: [
             { id: 'financial', label: 'Financeiro', icon: TrendingUp },
             { id: 'reports', label: 'Relatórios', icon: FileBarChart2 },
+            { id: 'support', label: 'Suporte', icon: LifeBuoy },
             { id: 'settings', label: 'Configurações', icon: Settings },
           ],
         },
@@ -278,11 +306,23 @@ export const Sidebar: React.FC<SidebarProps> = ({
                       >
                         {item.label}
                       </span>
-                      {item.id === 'studio-admin' && pendingStudioRequests > 0 && isExpanded && (
-                        <span className="px-1.5 py-0.5 rounded-full bg-amber-500 text-white text-[11px] font-bold leading-none shrink-0">
-                          {pendingStudioRequests}
-                        </span>
-                      )}
+                      {(() => {
+                        const badge = getBadgeCount(item.id);
+                        if (badge.count <= 0) return null;
+                        if (isExpanded) {
+                          return (
+                            <span className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold leading-none shrink-0 font-mono tabular-nums ${badge.tone}`}>
+                              {badge.count > 99 ? '99+' : badge.count}
+                            </span>
+                          );
+                        }
+                        return (
+                          <span
+                            aria-hidden="true"
+                            className={`hidden lg:block absolute top-1.5 right-1.5 w-2 h-2 rounded-full ring-2 ring-[var(--surface)] ${badge.tone.split(' ')[0]}`}
+                          />
+                        );
+                      })()}
                     </button>
                   );
                 })}

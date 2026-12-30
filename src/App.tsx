@@ -87,6 +87,10 @@ const ReportsView = dynamic(
   () => import('./components/ReportsView').then((m) => m.ReportsView),
   { ssr: false, loading: ViewFallback }
 );
+const SupportView = dynamic(
+  () => import('./components/SupportView').then((m) => m.SupportView),
+  { ssr: false, loading: ViewFallback }
+);
 
 const VALID_CYCLES = new Set<BillingCycle>(['monthly', 'quarterly', 'semiannual', 'annual']);
 const VALID_VIEWS = new Set<string>([
@@ -103,6 +107,7 @@ const VALID_VIEWS = new Set<string>([
   'settings',
   'studio-admin',
   'reports',
+  'support',
 ]);
 const NAV_STORAGE_KEY = 'mirado_nav_state_v1';
 const SCROLL_STORAGE_KEY = 'mirado_view_scroll_v1';
@@ -202,6 +207,8 @@ export const AppContent: React.FC<AppRouteProps> = ({
     propAuthMode === 'reset' ||
     (typeof window !== 'undefined' &&
       (new URLSearchParams(window.location.search).get('mode') === 'reset' ||
+        new URLSearchParams(window.location.search).get('type') === 'recovery' ||
+        window.location.hash.includes('type=recovery') ||
         window.location.pathname === '/reset-password'));
 
   const [publicLandingActive, setPublicLandingActive] = useState<boolean>(initialWantsLanding);
@@ -685,6 +692,8 @@ export const AppContent: React.FC<AppRouteProps> = ({
         );
       case 'reports':
         return <ReportsView />;
+      case 'support':
+        return <SupportView />;
       default:
         return <DashboardView onViewChange={handleNavigate} onQuickAction={handleQuickAction} />;
     }

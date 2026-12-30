@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { CheckCircle2, AlertOctagon, AlertTriangle, Info, X } from 'lucide-react';
+import { playAlertSound, unlockAudioOnFirstInteraction } from '../lib/audio/alertSounds';
 
 export interface ToastMessage {
   id: string;
@@ -13,15 +14,18 @@ let toastListener: ((toast: ToastMessage) => void) | null = null;
 
 export const toast = {
   success: (title: string, message: string = '') => {
+    playAlertSound('success');
     if (toastListener) toastListener({ id: String(Date.now() + Math.random()), type: 'success', title, message });
   },
   error: (title: string, message: string = '') => {
+    playAlertSound('error');
     if (toastListener) toastListener({ id: String(Date.now() + Math.random()), type: 'error', title, message });
   },
   info: (title: string, message: string = '') => {
     if (toastListener) toastListener({ id: String(Date.now() + Math.random()), type: 'info', title, message });
   },
   warning: (title: string, message: string = '') => {
+    playAlertSound('attention');
     if (toastListener) toastListener({ id: String(Date.now() + Math.random()), type: 'warning', title, message });
   }
 };
@@ -58,6 +62,7 @@ export const ToastContainer: React.FC = () => {
   const timeoutsRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
 
   useEffect(() => {
+    unlockAudioOnFirstInteraction();
     toastListener = (newToast: ToastMessage) => {
       setToasts(prev => [...prev, newToast]);
       const duration = newToast.duration || 4500;

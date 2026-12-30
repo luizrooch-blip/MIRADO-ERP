@@ -104,12 +104,14 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({
   const todayStr = getTodayLocalIso();
   const nonCancelledOrders = activeOrders.filter((o) => !o.isCancelled && o.status !== 'cancelled');
   const inProductionCount = nonCancelledOrders.filter((o) =>
-    ['production', 'finishing'].includes(o.status)
+    ['production', 'finishing', 'packing'].includes(o.status)
   ).length;
   const deliveriesTodayCount = nonCancelledOrders.filter(
     (o) => toDateIsoPrefix(o.dueDate) === todayStr
   ).length;
-  const pendingQuotesCount = quotes.filter((q) => !q.isDeleted && q.status === 'pending').length;
+  const pendingQuotesCount = quotes.filter(
+    (q) => !q.isDeleted && (q.status === 'pending' || q.status === 'analysis')
+  ).length;
 
   const firstName = (user?.name || settings?.userName || '').split(' ')[0];
 

@@ -75,8 +75,18 @@ const MiniSparkline: React.FC<{ data: KpiChartPoint[]; color: string; id: string
   id,
 }) => {
   const values = data.map((d) => safeNumber(d.valor, 0));
-  const hasVariance = values.some((v) => v !== values[0]) && values.some((v) => v > 0);
-  const points = hasVariance ? values : [18, 28, 22, 36, 30, 44];
+  const hasRealData = values.length > 0 && values.some((v) => v > 0);
+  if (!hasRealData) {
+    return (
+      <div
+        className="w-24 h-11 shrink-0 flex items-center justify-end text-[10px] text-[var(--fg-subtle)]"
+        aria-label="Sem histórico suficiente"
+      >
+        <span className="h-[2px] w-16 rounded-full bg-[var(--border)]" />
+      </div>
+    );
+  }
+  const points = values.length === 1 ? [0, values[0]] : values;
   const min = Math.min(...points);
   const max = Math.max(...points);
   const range = max - min || 1;
@@ -370,7 +380,7 @@ export const DashboardKpis: React.FC<DashboardKpisProps> = ({
   );
 
   const pedidosEmProducao = useMemo(
-    () => nonCancelledOrders.filter((o) => ['production', 'finishing'].includes(o.status)).length,
+    () => nonCancelledOrders.filter((o) => ['production', 'finishing', 'packing'].includes(o.status)).length,
     [nonCancelledOrders]
   );
 
@@ -551,10 +561,11 @@ export const DashboardKpis: React.FC<DashboardKpisProps> = ({
         sourceText: 'Tabela `orders` com status `production` ou `finishing`.',
         calculationText: 'Contagem de pedidos ativos em linha.',
         chartData: [
-          { name: 'Recebidos', valor: Math.max(1, nonCancelledOrders.filter((o) => o.status === 'received').length) },
-          { name: 'Separação', valor: Math.max(1, nonCancelledOrders.filter((o) => o.status === 'approved').length) },
-          { name: 'Montagem', valor: Math.max(1, nonCancelledOrders.filter((o) => o.status === 'production').length) },
-          { name: 'Acabamento', valor: Math.max(1, nonCancelledOrders.filter((o) => o.status === 'finishing').length) },
+          { name: 'Recebidos', valor: nonCancelledOrders.filter((o) => o.status === 'received').length },
+          { name: 'Separação', valor: nonCancelledOrders.filter((o) => o.status === 'approved').length },
+          { name: 'Montagem', valor: nonCancelledOrders.filter((o) => o.status === 'production').length },
+          { name: 'Acabamento', valor: nonCancelledOrders.filter((o) => o.status === 'finishing').length },
+          { name: 'Embalagem', valor: nonCancelledOrders.filter((o) => o.status === 'packing').length },
         ],
         targetView: 'production',
       },
@@ -634,8 +645,8 @@ export const DashboardKpis: React.FC<DashboardKpisProps> = ({
         sourceText: 'Tabela `receivables` em aberto e pedidos ativos ainda não quitados.',
         calculationText: '∑ (amount - receivedAmount) dos títulos não liquidados.',
         chartData: [
-          { name: 'Aprovados', valor: roundCurrency(contasReceberTotal * 0.4) },
-          { name: 'Produção', valor: roundCurrency(contasReceberTotal * 0.6) },
+          { name: 'Em aberto', valor: roundCurrency(contasReceberTotal) },
+          { name: 'Títulos', valor: pedidosReceberCount },
         ],
         targetView: 'financial',
         targetParams: { tab: 'receivables' },
@@ -698,11 +709,19 @@ export const DashboardKpis: React.FC<DashboardKpisProps> = ({
         description: 'Custo de aquisição total das matérias-primas e componentes em estoque.',
         sourceText: 'Tabela `inventory` ativa.',
         calculationText: '∑ (quantity × unitValue) de cada insumo.',
-        chartData: [
-          { name: 'Pérolas', valor: valorTotalEstoque * 0.4 },
-          { name: 'Metais', valor: valorTotalEstoque * 0.35 },
-          { name: 'Outros', valor: valorTotalEstoque * 0.25 },
-        ],
+        chartData: (() => {
+          const byCat = new Map<string, number>();
+          inventory
+            .filter((i) => !i.isDeleted)
+            .forEach((i) => {
+              const cat = i.category || 'Outros';
+              byCat.set(cat, (byCat.get(cat) || 0) + safeNumber(i.quantity, 0) * safeNumber(i.unitValue, 0));
+            });
+          return Array.from(byCat.entries())
+            .map(([name, valor]) => ({ name, valor: roundCurrency(valor) }))
+            .sort((a, b) => b.valor - a.valor)
+            .slice(0, 4);
+        })(),
         targetView: 'inventory',
         targetParams:
           insumosZerados > 0
@@ -726,9 +745,7 @@ export const DashboardKpis: React.FC<DashboardKpisProps> = ({
         sourceText: 'Cálculo de `productionTimeMin` dos produtos multiplicado pela quantidade.',
         calculationText: '∑ (item.quantity × product.productionTimeMin) / 60.',
         chartData: [
-          { name: 'Semana 1', valor: totalHorasProducao * 0.25 },
-          { name: 'Semana 2', valor: totalHorasProducao * 0.35 },
-          { name: 'Semana 3', valor: totalHorasProducao * 0.4 },
+          { name: 'Total estimado (h)', valor: totalHorasProducao },
         ],
         targetView: 'production',
       },

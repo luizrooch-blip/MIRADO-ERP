@@ -3,7 +3,7 @@ import { useDb } from '../context/DbContext';
 import {
   Search, X, Package, ShoppingCart, FileText, Users,
   Hammer, TrendingUp, CreditCard, Settings, ArrowRight,
-  CornerDownLeft, Sparkles, AlertCircle, Wand2, type LucideIcon
+  CornerDownLeft, Sparkles, AlertCircle, Wand2, LifeBuoy, type LucideIcon
 } from 'lucide-react';
 import { formatDateBR } from '../utils/date';
 
@@ -110,19 +110,27 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
     },
     {
       id: 'action-reports',
-      title: 'Relatórios & Inteligência Gerencial',
-      subtitle: 'Estoque, vendas, produção, rentabilidade e exportação CSV/PDF',
+      title: 'Relatórios & Inteligência de Estoque',
+      subtitle: 'Ranking de consumo, Curva ABC, ruptura e exportação CSV/PDF',
       icon: TrendingUp,
       category: 'Navegação do Sistema',
       action: () => { onNavigate('reports'); onClose(); }
     },
     {
+      id: 'action-support',
+      title: 'Central de Atendimento & Suporte Online',
+      subtitle: 'Abrir chamados, conversar com o suporte e enviar imagens',
+      icon: LifeBuoy,
+      category: 'Ajuda & Suporte',
+      action: () => { onNavigate('support'); onClose(); }
+    },
+    {
       id: 'action-organizations',
-      title: 'Empresas & Ateliês (Multiempresa)',
-      subtitle: 'Alternar ou cadastrar empresas e unidades operacionais',
+      title: 'Dados do Ateliê & Identidade',
+      subtitle: 'Configurar informações do ateliê, cores e unidades operacionais',
       icon: Settings,
       category: 'Configurações & Conta',
-      action: () => { onNavigate('settings', { tab: 'organizations' }); onClose(); }
+      action: () => { onNavigate('settings', { tab: 'atelier' }); onClose(); }
     },
     {
       id: 'action-team-invites',

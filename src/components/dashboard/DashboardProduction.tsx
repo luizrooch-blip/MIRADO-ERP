@@ -167,14 +167,21 @@ export const DashboardProduction: React.FC<DashboardProductionProps> = ({
     }
   };
 
+  const STAGE_PROGRESS_MAP: Record<OrderStatus, number> = {
+    received: 0,
+    approved: 15,
+    production: 40,
+    finishing: 65,
+    packing: 80,
+    ready: 90,
+    completed: 100,
+    cancelled: 0,
+  };
+
   const handleNextStage = (order: Order) => {
     const next = getNextStage(order.status);
     if (!next) return;
-    const stageIndex = PRODUCTION_STAGES.findIndex((s) => s.status === next);
-    const progress = Math.min(
-      100,
-      Math.round(((stageIndex + 1) / PRODUCTION_STAGES.length) * 100)
-    );
+    const progress = STAGE_PROGRESS_MAP[next] ?? 0;
     updateOrder(order.id, { status: next, productionProgress: progress });
     const nextLabel = PRODUCTION_STAGES.find((s) => s.status === next)?.label || next;
     toast.success('Avanço de Etapa', `Pedido ${order.orderNumber} movido para "${nextLabel}".`);
@@ -183,11 +190,7 @@ export const DashboardProduction: React.FC<DashboardProductionProps> = ({
   const handlePrevStage = (order: Order) => {
     const prev = getPrevStage(order.status);
     if (!prev) return;
-    const stageIndex = PRODUCTION_STAGES.findIndex((s) => s.status === prev);
-    const progress = Math.max(
-      0,
-      Math.round(((stageIndex + 1) / PRODUCTION_STAGES.length) * 100)
-    );
+    const progress = STAGE_PROGRESS_MAP[prev] ?? 0;
     updateOrder(order.id, { status: prev, productionProgress: progress });
     const prevLabel = PRODUCTION_STAGES.find((s) => s.status === prev)?.label || prev;
     toast.info('Retorno de Etapa', `Pedido ${order.orderNumber} retornou para "${prevLabel}".`);

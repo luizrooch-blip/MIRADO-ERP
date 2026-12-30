@@ -548,6 +548,7 @@ export const OrdersView: React.FC<OrdersViewProps> = ({ initialFilter }) => {
               { id: 'finishing', label: 'Acabamento' },
               { id: 'ready', label: 'Pronto' },
               { id: 'completed', label: 'Concluído' },
+              { id: 'cancelled', label: 'Cancelados' },
             ]}
             selectedSegment={selectedStatus}
             onSegmentChange={(id) => { setSelectedStatus(id); setOrdersPage(1); }}
@@ -580,25 +581,58 @@ export const OrdersView: React.FC<OrdersViewProps> = ({ initialFilter }) => {
                                 Atrasado
                               </Badge>
                             )}
+                            {order.priority && order.priority !== 'Média' && (
+                              <Badge
+                                variant={order.priority === 'Urgente' ? 'danger' : order.priority === 'Alta' ? 'warning' : 'neutral'}
+                                size="xs"
+                              >
+                                {order.priority}
+                              </Badge>
+                            )}
+                            {order.awaitingMaterial && (
+                              <Badge variant="info" size="xs">
+                                Aguard. material
+                              </Badge>
+                            )}
                           </h3>
                           <p className="text-[11px] text-[var(--fg-muted)] mt-1">
                             Emissão: {formatDateBR(order.date)}
                           </p>
                         </div>
 
-                        <select
-                          value={order.status}
-                          onChange={(e) => handleStatusChange(order.id, e.target.value as OrderStatus)}
-                          className={compactSelectClass}
-                        >
-                          <option value="received">Recebido</option>
-                          <option value="approved">Aprovado</option>
-                          <option value="production">Em Produção</option>
-                          <option value="finishing">Em Acabamento</option>
-                          <option value="packing">Embalagem</option>
-                          <option value="ready">Pronto para Entrega</option>
-                          <option value="completed">Concluído</option>
-                        </select>
+                        <div className="flex flex-wrap items-center gap-1.5 justify-end">
+                          <select
+                            value={order.priority || 'Média'}
+                            disabled={order.isCancelled || order.status === 'cancelled'}
+                            onChange={(e) => {
+                              const nextPrio = e.target.value as 'Baixa' | 'Média' | 'Alta' | 'Urgente';
+                              updateOrder(order.id, { priority: nextPrio });
+                              toast.success('Prioridade atualizada', `Pedido ${order.orderNumber} marcado como "${nextPrio}".`);
+                            }}
+                            aria-label="Prioridade do pedido"
+                            className={compactSelectClass}
+                          >
+                            <option value="Baixa">Baixa</option>
+                            <option value="Média">Média</option>
+                            <option value="Alta">Alta</option>
+                            <option value="Urgente">Urgente</option>
+                          </select>
+                          <select
+                            value={order.status}
+                            disabled={order.isCancelled || order.status === 'cancelled'}
+                            onChange={(e) => handleStatusChange(order.id, e.target.value as OrderStatus)}
+                            className={compactSelectClass}
+                          >
+                            <option value="received">Recebido</option>
+                            <option value="approved">Aprovado</option>
+                            <option value="production">Em Produção</option>
+                            <option value="finishing">Em Acabamento</option>
+                            <option value="packing">Embalagem</option>
+                            <option value="ready">Pronto para Entrega</option>
+                            <option value="completed">Concluído</option>
+                            <option value="cancelled" disabled>Cancelado</option>
+                          </select>
+                        </div>
                       </div>
 
                       <div className="pt-3 border-t border-[var(--border-subtle)]">

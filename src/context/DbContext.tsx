@@ -399,6 +399,13 @@ export const DbProvider: React.FC<{ children: React.ReactNode }> = ({ children }
       return merged;
      });
     }
+    if (Array.isArray(data.notifications) && data.notifications.length > 0) {
+     setNotifications(prev => {
+      const merged = mergeById(prev, data.notifications);
+      safeStorage.setItem('as_notifications', JSON.stringify(merged));
+      return merged;
+     });
+    }
     if (Array.isArray(data.ateliers) && data.ateliers.length > 0) {
      setAteliers(prev => {
       const merged = mergeById(prev, data.ateliers);
@@ -1329,16 +1336,24 @@ export const DbProvider: React.FC<{ children: React.ReactNode }> = ({ children }
  const original = quotes.find(q => q.id === id);
  if (!original) return;
 
+ const todayIso = getTodayLocalIso();
  const duplicated: Quote = {
  ...original,
  id: 'quote_' + Date.now(),
+ quoteNumber: undefined,
+ studioRequestId: undefined,
+ studioRequestCode: undefined,
+ convertedOrderId: undefined,
+ convertedOrderNumber: undefined,
+ validUntil: addDaysLocal(todayIso, 10),
  status: 'pending',
- date: getTodayLocalIso(),
+ date: todayIso,
  createdAt: new Date().toISOString()
  };
  const updated = [duplicated, ...quotes];
  setQuotes(updated);
  saveToLocal('quotes', updated);
+ pushStudioSync({ quotes: updated });
  };
 
  const convertToOrder = (quoteId: string): { success: boolean; error?: string; missingMaterials?: { name: string; required: number; available: number; unit: string }[] } => {
@@ -1427,6 +1442,13 @@ export const DbProvider: React.FC<{ children: React.ReactNode }> = ({ children }
 
  // 2. Deduct materials from Inventory for this converted order
  let updatedInventory = [...inventory];
+ const todayIso = getTodayLocalIso();
+ const year = todayIso.slice(0, 4);
+ const orderNum = `PED-${year}-${Math.floor(1000 + Math.random() * 9000)}`;
+ const originQuoteCode = quote.quoteNumber || `Q-${quoteId.substring(6, 10)}`;
+ const newOrderId = 'order_' + Date.now();
+ const movNowIso = new Date().toISOString();
+
  quote.items.forEach(item => {
  const prod = products.find(p => p.id === item.productId);
  const composition = item.customComposition || prod?.composition;
@@ -1435,9 +1457,26 @@ export const DbProvider: React.FC<{ children: React.ReactNode }> = ({ children }
  updatedInventory = updatedInventory.map(m => {
  if (m.id === comp.materialId) {
  const deductedQty = roundQty(comp.quantity * item.quantity);
+ const balanceAfter = roundQty(Math.max(0, m.quantity - deductedQty));
+ const mov: InventoryMovement = {
+   id: `mov_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
+   date: movNowIso,
+   type: 'saida',
+   amount: deductedQty,
+   balanceBefore: m.quantity,
+   balanceAfter,
+   unitValue: m.unitValue || 0,
+   cost: roundCurrency(deductedQty * (m.unitValue || 0)),
+   reason: `Baixa automática na conversão do orçamento ${originQuoteCode} → ${orderNum}`,
+   sourceType: 'pedido',
+   sourceId: newOrderId,
+   sourceCode: orderNum,
+   user: user?.name || 'MIRADO'
+ };
  return {
  ...m,
- quantity: roundQty(Math.max(0, m.quantity - deductedQty))
+ quantity: balanceAfter,
+ movements: [mov, ...(m.movements || [])]
  };
  }
  return m;
@@ -1447,12 +1486,15 @@ export const DbProvider: React.FC<{ children: React.ReactNode }> = ({ children }
  });
  setInventory(updatedInventory);
  saveToLocal('inventory', updatedInventory);
- pushStudioSync({ inventory: updatedInventory });
 
- // 3. Update quote status to converted
- updateQuote(quoteId, { status: 'converted' });
+ // 3. Update quote status to converted with bidirectional link
+ updateQuote(quoteId, {
+   status: 'converted',
+   convertedOrderId: newOrderId,
+   convertedOrderNumber: orderNum,
+ });
 
- // 4. Generate new Order
+ // 4. Generate new Order (respecting quote.productionDays when set)
   const snapshot: DocumentSnapshot = quote.snapshot || {
     companyName: settings.nomeFantasia || settings.companyName || 'MIRADO',
     tagline: settings.systemTagline || 'ERP Artesanal',
@@ -1468,12 +1510,8 @@ export const DbProvider: React.FC<{ children: React.ReactNode }> = ({ children }
     laborHourlyRate: settings.laborHourlyRate || 0,
     indirectCosts: settings.indirectCosts || 0
   };
- const todayIso = getTodayLocalIso();
- const year = todayIso.slice(0, 4);
- const orderNum = `PED-${year}-${Math.floor(1000 + Math.random() * 9000)}`;
- const originQuoteCode = quote.quoteNumber || `Q-${quoteId.substring(6, 10)}`;
  const newOrder: Order = {
- id: 'order_' + Date.now(),
+ id: newOrderId,
  tenantId: quote.tenantId || currentTenantId,
  orderNumber: orderNum,
  originQuoteId: quote.id,
@@ -1493,18 +1531,18 @@ export const DbProvider: React.FC<{ children: React.ReactNode }> = ({ children }
  })),
  totalValue: quote.total,
  date: todayIso,
- dueDate: addDaysLocal(todayIso, 10),
+ dueDate: addDaysLocal(todayIso, quote.productionDays && quote.productionDays > 0 ? quote.productionDays : 10),
  status: 'received',
  productionProgress: 0,
  timeline: [
  { 
  id: 't_' + Date.now(), 
- date: new Date().toISOString().replace('T', ' ').substring(0, 16), 
+ date: movNowIso.replace('T', ' ').substring(0, 16), 
  description: `Pedido gerado a partir do orçamento ${originQuoteCode}`, 
  user: user?.name || "MIRADO" 
  }
  ],
- createdAt: new Date().toISOString()
+ createdAt: movNowIso
  };
 
  newOrder.snapshot = snapshot;
@@ -1514,12 +1552,20 @@ export const DbProvider: React.FC<{ children: React.ReactNode }> = ({ children }
   return updatedOrders;
  });
 
- // Sincroniza com endpoint persistente no backend quando autenticado
+ // Persist conversion on backend WITHOUT pushing pre-deducted inventory first (prevents double stock deduction)
  if (getAuthToken()) {
   fetch(`/api/quotes/${quoteId}/convert`, {
     method: 'POST',
     headers: getAuthHeaders(quote.tenantId || currentTenantId)
-  }).catch(() => {});
+  })
+    .then(async (res) => {
+      if (res.ok) {
+        await hydrateFromServer(quote.tenantId || currentTenantId, { force: true });
+      }
+    })
+    .catch(() => {});
+ } else {
+  pushStudioSync({ inventory: updatedInventory });
  }
 
  // 5. Register a Production task for each item in the order
@@ -1608,22 +1654,26 @@ export const DbProvider: React.FC<{ children: React.ReactNode }> = ({ children }
    );
    return { success: false, error: 'Assinatura expirada. Renove sua assinatura na aba Assinatura para continuar operando.' };
   }
- // 1. Check material requirements and inventory
+ // 1. Check material requirements against available stock (supports customComposition + reservations)
  const materialRequirements: Record<string, { required: number; name: string; unit: string; available: number }> = {};
 
  for (const item of orderData.items) {
  const prod = products.find(p => p.id === item.productId);
- if (prod && prod.composition) {
- for (const comp of prod.composition) {
- const mat = inventory.find(m => m.id === comp.materialId);
+ const composition = item.customComposition && item.customComposition.length > 0
+   ? item.customComposition
+   : prod?.composition;
+ if (composition) {
+ for (const comp of composition) {
+ const mat = inventoryWithReserved.find(m => m.id === comp.materialId) || inventory.find(m => m.id === comp.materialId);
  if (mat) {
  const needed = comp.quantity * item.quantity;
+ const avail = mat.available !== undefined ? mat.available : Math.max(0, mat.quantity - (mat.reserved || 0));
  if (!materialRequirements[comp.materialId]) {
  materialRequirements[comp.materialId] = {
  required: 0,
  name: mat.name,
  unit: mat.unit,
- available: mat.quantity
+ available: avail
  };
  }
  materialRequirements[comp.materialId].required += needed;
@@ -1720,18 +1770,39 @@ export const DbProvider: React.FC<{ children: React.ReactNode }> = ({ children }
   return updatedTasks;
  });
 
- // Deduct materials from Inventory for this order in batch
+ // Deduct materials from Inventory for this order in batch (supports customComposition + records movements)
  let updatedInventory = [...inventory];
+ const orderMovNowIso = new Date().toISOString();
  orderData.items.forEach(item => {
  const prod = products.find(p => p.id === item.productId);
- if (prod && prod.composition) {
- prod.composition.forEach(comp => {
+ const composition = item.customComposition && item.customComposition.length > 0
+   ? item.customComposition
+   : prod?.composition;
+ if (composition) {
+ composition.forEach(comp => {
  updatedInventory = updatedInventory.map(m => {
  if (m.id === comp.materialId) {
  const deductedQty = roundQty(comp.quantity * item.quantity);
+ const balanceAfter = roundQty(Math.max(0, m.quantity - deductedQty));
+ const mov: InventoryMovement = {
+   id: `mov_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
+   date: orderMovNowIso,
+   type: 'saida',
+   amount: deductedQty,
+   balanceBefore: m.quantity,
+   balanceAfter,
+   unitValue: m.unitValue || 0,
+   cost: roundCurrency(deductedQty * (m.unitValue || 0)),
+   reason: `Baixa automática para o pedido ${newOrder.orderNumber}`,
+   sourceType: 'pedido',
+   sourceId: newOrder.id,
+   sourceCode: newOrder.orderNumber,
+   user: user?.name || 'MIRADO'
+ };
  return {
  ...m,
- quantity: roundQty(Math.max(0, m.quantity - deductedQty))
+ quantity: balanceAfter,
+ movements: [mov, ...(m.movements || [])]
  };
  }
  return m;
@@ -1844,6 +1915,12 @@ export const DbProvider: React.FC<{ children: React.ReactNode }> = ({ children }
 
   if (updatedFields.status === 'completed') {
    fieldsToUpdate.archivedAt = new Date().toISOString();
+   fieldsToUpdate.deliveredAt = fieldsToUpdate.deliveredAt || new Date().toISOString();
+  }
+
+  const existingForStatus = orders.find(o => o.id === id);
+  if (existingForStatus && updatedFields.status && updatedFields.status !== existingForStatus.status) {
+   fieldsToUpdate.statusChangedAt = new Date().toISOString();
   }
 
   const updated = orders.map(o => {
@@ -1887,70 +1964,58 @@ export const DbProvider: React.FC<{ children: React.ReactNode }> = ({ children }
   if (originalOrder && fieldsToUpdate.status && fieldsToUpdate.status !== originalOrder.status) {
    const status = fieldsToUpdate.status;
 
-   // Financial Hub Integration: Auto-register Production Costs
+   // Financial Hub Integration: Auto-register Production Costs (idempotent per orderNumber; excludes raw material already expensed at purchase)
    if (status === 'production') {
-    let rawMaterialCost = 0;
-    let laborCost = 0;
-    let indirectCost = 0;
-
-    originalOrder.items.forEach(item => {
-     const prod = products.find(p => p.id === item.productId);
-     if (prod) {
-      if (prod.composition) {
-       prod.composition.forEach(comp => {
-        const mat = inventory.find(m => m.id === comp.materialId);
-        if (mat) {
-         rawMaterialCost += (mat.unitValue || 0) * comp.quantity * item.quantity;
-        }
-       });
-      }
-      laborCost += (prod.productionTimeMin || 0) * (settings.laborHourlyRate / 60) * item.quantity;
-     }
-     indirectCost += (settings.indirectCosts || 0) * item.quantity;
-    });
-
-    const todayIso = getTodayLocalIso();
-    if (rawMaterialCost > 0) {
-     addTransaction({
-      type: 'expense',
-      category: 'Custo de Matéria-Prima (Produção)',
-      contactName: originalOrder.clientName,
-      value: Number(rawMaterialCost.toFixed(2)),
-      date: todayIso,
-      paymentMethod: 'Pix',
-      notes: `Dedução de insumos para fabricação do Pedido ${originalOrder.orderNumber}`
-     });
-    }
-
-    if (laborCost > 0) {
-     addTransaction({
-      type: 'expense',
-      category: 'Custo de Mão de Obra (Produção)',
-      contactName: originalOrder.clientName,
-      value: Number(laborCost.toFixed(2)),
-      date: todayIso,
-      paymentMethod: 'Pix',
-      notes: `Mão de obra direta alocada para o Pedido ${originalOrder.orderNumber}`
-     });
-    }
-
-    if (indirectCost > 0) {
-     addTransaction({
-      type: 'expense',
-      category: 'Custos Indiretos (Produção)',
-      contactName: originalOrder.clientName,
-      value: Number(indirectCost.toFixed(2)),
-      date: todayIso,
-      paymentMethod: 'Pix',
-      notes: `Rateio de custos indiretos atribuídos ao Pedido ${originalOrder.orderNumber}`
-     });
-    }
-
-    addNotification(
-     "⚡ Custos de Produção Lançados",
-     `O Pedido ${originalOrder.orderNumber} entrou em produção. Custos calculados e lançados no financeiro: Matérias-primas R$ ${rawMaterialCost.toFixed(2)}, Mão de Obra R$ ${laborCost.toFixed(2)}, Custos Indiretos R$ ${indirectCost.toFixed(2)}.`,
-     "success"
+    const alreadyAllocated = transactions.some(
+     (t) =>
+      !t.isDeleted &&
+      (t.category === 'Custo de Mão de Obra (Produção)' || t.category === 'Custos Indiretos (Produção)') &&
+      Boolean(t.notes?.includes(`Pedido ${originalOrder.orderNumber}`))
     );
+
+    if (!alreadyAllocated) {
+     let laborCost = 0;
+     let indirectCost = 0;
+
+     originalOrder.items.forEach(item => {
+      const prod = products.find(p => p.id === item.productId);
+      if (prod) {
+       laborCost += (prod.productionTimeMin || 0) * (settings.laborHourlyRate / 60) * item.quantity;
+      }
+      indirectCost += (settings.indirectCosts || 0) * item.quantity;
+     });
+
+     const todayIso = getTodayLocalIso();
+     if (laborCost > 0) {
+      addTransaction({
+       type: 'expense',
+       category: 'Custo de Mão de Obra (Produção)',
+       contactName: originalOrder.clientName,
+       value: Number(laborCost.toFixed(2)),
+       date: todayIso,
+       paymentMethod: 'Pix',
+       notes: `Mão de obra direta alocada para o Pedido ${originalOrder.orderNumber}`
+      });
+     }
+
+     if (indirectCost > 0) {
+      addTransaction({
+       type: 'expense',
+       category: 'Custos Indiretos (Produção)',
+       contactName: originalOrder.clientName,
+       value: Number(indirectCost.toFixed(2)),
+       date: todayIso,
+       paymentMethod: 'Pix',
+       notes: `Rateio de custos indiretos atribuídos ao Pedido ${originalOrder.orderNumber}`
+      });
+     }
+
+     addNotification(
+      "⚡ Custos de Produção Lançados",
+      `O Pedido ${originalOrder.orderNumber} entrou em produção. Custos operacionais alocados: Mão de Obra R$ ${laborCost.toFixed(2)}, Custos Indiretos R$ ${indirectCost.toFixed(2)}.`,
+      "success"
+     );
+    }
    }
 
    if (status === 'completed') {
@@ -2068,18 +2133,39 @@ export const DbProvider: React.FC<{ children: React.ReactNode }> = ({ children }
      }
    ];
 
-   // 2. Automatically refund/restore consumed or reserved materials back to inventory
+   // 2. Automatically refund/restore consumed or reserved materials back to inventory (supports customComposition + records movement)
    let updatedInventory = [...inventory];
+   const cancelMovNowIso = new Date().toISOString();
    order.items.forEach(item => {
      const prod = products.find(p => p.id === item.productId);
-     if (prod && prod.composition) {
-       prod.composition.forEach(comp => {
+     const composition = item.customComposition && item.customComposition.length > 0
+       ? item.customComposition
+       : prod?.composition;
+     if (composition) {
+       composition.forEach(comp => {
          updatedInventory = updatedInventory.map(m => {
            if (m.id === comp.materialId) {
-             const refundQty = comp.quantity * item.quantity;
+             const refundQty = roundQty(comp.quantity * item.quantity);
+             const balanceAfter = roundQty(m.quantity + refundQty);
+             const mov: InventoryMovement = {
+               id: `mov_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
+               date: cancelMovNowIso,
+               type: 'entrada',
+               amount: refundQty,
+               balanceBefore: m.quantity,
+               balanceAfter,
+               unitValue: m.unitValue || 0,
+               cost: roundCurrency(refundQty * (m.unitValue || 0)),
+               reason: `Estorno por cancelamento do pedido ${order.orderNumber}`,
+               sourceType: 'estorno',
+               sourceId: order.id,
+               sourceCode: order.orderNumber,
+               user: user?.name || 'MIRADO'
+             };
              return {
                ...m,
-               quantity: Number((m.quantity + refundQty).toFixed(2))
+               quantity: balanceAfter,
+               movements: [mov, ...(m.movements || [])]
              };
            }
            return m;
@@ -2876,7 +2962,7 @@ export const DbProvider: React.FC<{ children: React.ReactNode }> = ({ children }
   products.forEach(p => productMap.set(p.id, p));
 
   quotes.forEach(q => {
-   if (!q.isDeleted && (q.status === 'pending' || q.status === 'analysis' || q.status === 'approved')) {
+   if (!q.isDeleted && !q.isArchived && (q.status === 'pending' || q.status === 'analysis' || q.status === 'approved' || q.status === 'sent')) {
     q.items.forEach(qi => {
      const prod = productMap.get(qi.productId);
      const composition = qi.customComposition || prod?.composition;
@@ -2937,7 +3023,7 @@ export const DbProvider: React.FC<{ children: React.ReactNode }> = ({ children }
 
  const markAllNotificationsAsRead = () => {
   setNotifications(prev => {
-   const updated = prev.map(n => ({ ...n, read: true }));
+   const updated = prev.map(n => belongsToTenant(n.tenantId) ? { ...n, read: true } : n);
    saveToLocal('notifications', updated);
    return updated;
   });
@@ -2945,15 +3031,18 @@ export const DbProvider: React.FC<{ children: React.ReactNode }> = ({ children }
 
  const clearNotification = (id: string) => {
   setNotifications(prev => {
-   const updated = prev.filter(n => n.id !== id);
+   const updated = prev.filter(n => !(n.id === id && belongsToTenant(n.tenantId)));
    saveToLocal('notifications', updated);
    return updated;
   });
  };
 
  const clearAllNotifications = () => {
-  setNotifications([]);
-  saveToLocal('notifications', []);
+  setNotifications(prev => {
+   const updated = prev.filter(n => !belongsToTenant(n.tenantId));
+   saveToLocal('notifications', updated);
+   return updated;
+  });
  };
 
  const scanReceipt = async (imageBase64: string): Promise<{ success: boolean; data?: ReceiptOcrData; error?: string }> => {

@@ -43,7 +43,17 @@ export async function PUT(request: Request, context: { params: Promise<{ id: str
     if (updateData.quantity !== undefined) patch.quantity = Math.max(0, Number(updateData.quantity) || 0);
     if (updateData.reserved !== undefined) patch.reserved = Math.max(0, Number(updateData.reserved) || 0);
     if (updateData.minQuantity !== undefined) patch.min_quantity = Math.max(0, Number(updateData.minQuantity) || 0);
+    if (updateData.reorderPoint !== undefined) patch.reorder_point = Math.max(0, Number(updateData.reorderPoint) || 0);
     if (updateData.unitValue !== undefined) patch.unit_value = Math.max(0, Number(updateData.unitValue) || 0);
+    if (updateData.averageCost !== undefined) patch.average_cost = Math.max(0, Number(updateData.averageCost) || 0);
+    if (updateData.quantityOrigin !== undefined) patch.quantity_origin = updateData.quantityOrigin;
+    if (updateData.conversionFactorOrigin !== undefined) patch.conversion_factor_origin = updateData.conversionFactorOrigin;
+    if (updateData.purchasePrice !== undefined) patch.purchase_price = Math.max(0, Number(updateData.purchasePrice) || 0);
+    if (updateData.freightCost !== undefined) patch.freight_cost = Math.max(0, Number(updateData.freightCost) || 0);
+    if (updateData.discountCost !== undefined) patch.discount_cost = Math.max(0, Number(updateData.discountCost) || 0);
+    if (updateData.taxCost !== undefined) patch.tax_cost = Math.max(0, Number(updateData.taxCost) || 0);
+    if (updateData.additionalExpenses !== undefined) patch.additional_expenses = Math.max(0, Number(updateData.additionalExpenses) || 0);
+    if (updateData.totalAcquisitionCost !== undefined) patch.total_acquisition_cost = Math.max(0, Number(updateData.totalAcquisitionCost) || 0);
     if (updateData.calcMethod !== undefined) patch.calc_method = updateData.calcMethod;
     if (updateData.materialType !== undefined) patch.material_type = updateData.materialType;
     if (updateData.dimensions !== undefined) patch.dimensions = updateData.dimensions;

@@ -259,7 +259,14 @@ export const ModernAuthView: React.FC<ModernAuthViewProps> = ({
       try {
         if (typeof window !== 'undefined') {
           const params = new URLSearchParams(window.location.search);
+          const rawHash = window.location.hash.startsWith('#') ? window.location.hash.slice(1) : '';
+          const hashParams = new URLSearchParams(rawHash);
           const code = params.get('code');
+          const tokenHash = params.get('token_hash');
+          const otpType = params.get('type');
+          const hashAccessToken = hashParams.get('access_token');
+          const hashRefreshToken = hashParams.get('refresh_token');
+
           if (code) {
             const { data, error } = await client.auth.exchangeCodeForSession(code);
             params.delete('code');
@@ -280,6 +287,46 @@ export const ModernAuthView: React.FC<ModernAuthViewProps> = ({
                 7500
               );
               setRecoverySessionState('missing');
+              return;
+            }
+          }
+
+          if (tokenHash && otpType) {
+            const { data, error } = await client.auth.verifyOtp({
+              token_hash: tokenHash,
+              type: otpType as 'recovery' | 'email' | 'signup' | 'invite' | 'magiclink',
+            });
+            params.delete('token_hash');
+            params.delete('type');
+            const nextQuery = params.toString();
+            window.history.replaceState(
+              {},
+              '',
+              `${window.location.pathname}${nextQuery ? `?${nextQuery}` : ''}`
+            );
+            if (!cancelled) {
+              if (!error && data?.session) {
+                setRecoverySessionState('ready');
+                return;
+              }
+              pushNotice(
+                'error',
+                'O link de recuperação expirou ou já foi utilizado. Solicite um novo link abaixo.',
+                7500
+              );
+              setRecoverySessionState('missing');
+              return;
+            }
+          }
+
+          if (hashAccessToken && hashRefreshToken) {
+            const { data, error } = await client.auth.setSession({
+              access_token: hashAccessToken,
+              refresh_token: hashRefreshToken,
+            });
+            window.history.replaceState({}, '', `${window.location.pathname}${window.location.search}`);
+            if (!cancelled && !error && data?.session) {
+              setRecoverySessionState('ready');
               return;
             }
           }

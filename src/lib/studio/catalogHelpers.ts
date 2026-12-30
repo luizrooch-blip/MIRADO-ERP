@@ -627,15 +627,16 @@ export function calculateCreationBom(
   compositionDescription: string;
   costBreakdown: StudioCostBreakdown;
 } {
-  const counts = new Map<string, { qty: number; role: StudioComponentRole }>();
+  const counts = new Map<string, { materialId: string; qty: number; role: StudioComponentRole }>();
 
   const addMat = (materialId: string | undefined, qty: number, role: StudioComponentRole) => {
     if (!materialId || qty <= 0) return;
-    const prev = counts.get(materialId);
+    const key = `${materialId}::${role}`;
+    const prev = counts.get(key);
     if (prev) {
       prev.qty += qty;
     } else {
-      counts.set(materialId, { qty, role });
+      counts.set(key, { materialId, qty, role });
     }
   };
 
@@ -647,12 +648,15 @@ export function calculateCreationBom(
     const defaultPaiId = decadeOv?.paiNossoMaterialId || slots.paiNosso?.materialId;
     const defaultAveId = decadeOv?.aveMariaMaterialId || slots.aveMaria?.materialId;
 
-    const paiSlotKey = `decade-${d}-pai`;
-    const paiMatId = slots.customBeadOverrides?.[paiSlotKey] || defaultPaiId;
-    addMat(paiMatId, 1, 'pai_nosso');
+    // Parity with rosary2dEngine.ts: there are (decadesCount - 1) Pai-Nossos between decades in the loop.
+    if (d < template.decadesCount - 1) {
+      const paiSlotKey = `decade-${d}-pai`;
+      const paiMatId = slots.customBeadOverrides?.[paiSlotKey] || defaultPaiId;
+      addMat(paiMatId, 1, 'pai_nosso');
 
-    if (template.includeSpacers && slots.separador?.materialId) {
-      addMat(slots.separador.materialId, 2, 'separador');
+      if (template.includeSpacers && slots.separador?.materialId) {
+        addMat(slots.separador.materialId, 2, 'separador');
+      }
     }
 
     for (let b = 0; b < template.avePerDecade; b++) {
@@ -697,26 +701,37 @@ export function calculateCreationBom(
 
   const bom: StudioBomItem[] = [];
   const missingMaterials: Array<{ name: string; required: number; available: number; unit: string }> = [];
+  const totalNeededByMaterial = new Map<string, number>();
   let rawMaterialsCost = 0;
   let totalWeightG = 0;
 
-  counts.forEach(({ qty, role }, materialId) => {
+  counts.forEach(({ materialId, qty }) => {
+    const item = inventoryMap.get(materialId);
+    if (!item) return;
+    const stockQtyNeeded = convertConsumptionToStockUnit(qty, item);
+    totalNeededByMaterial.set(materialId, (totalNeededByMaterial.get(materialId) || 0) + stockQtyNeeded);
+  });
+
+  const reportedMissing = new Set<string>();
+  counts.forEach(({ materialId, qty, role }) => {
     const item = inventoryMap.get(materialId);
     if (!item) return;
     const cfg = materialConfigMap?.[materialId];
     const available = availableMap.get(materialId) ?? Math.max(0, item.quantity - (item.reserved || 0));
     const stockQtyNeeded = convertConsumptionToStockUnit(qty, item);
-    const isSufficient = available >= stockQtyNeeded;
+    const totalMaterialNeeded = totalNeededByMaterial.get(materialId) ?? stockQtyNeeded;
+    const isSufficient = available >= totalMaterialNeeded;
 
     const unitCost = item.unitValue || 0;
     const lineCost = Number((stockQtyNeeded * unitCost).toFixed(2));
     rawMaterialsCost += lineCost;
     totalWeightG += (item.weightG || 0) * stockQtyNeeded;
 
-    if (!isSufficient) {
+    if (!isSufficient && !reportedMissing.has(materialId)) {
+      reportedMissing.add(materialId);
       missingMaterials.push({
         name: cfg?.displayName || item.name,
-        required: Number(stockQtyNeeded.toFixed(2)),
+        required: Number(totalMaterialNeeded.toFixed(2)),
         available: Number(available.toFixed(2)),
         unit: item.stockUnit || item.unit || 'unidade',
       });
@@ -754,8 +769,8 @@ export function calculateCreationBom(
   const indirectCosts = Number((settings?.indirectCosts ?? 5.5).toFixed(2));
   const manufacturingCost = Number((rawMaterialsCost + lossCost + laborCost).toFixed(2));
 
-  // Optional additive deltas from premium components & metal tier finish upgrade
-  const premiumMaterialAddon = Array.from(counts.keys()).reduce((acc, matId) => {
+  // Optional additive deltas from premium components & metal tier finish upgrade (deduplicated by materialId)
+  const premiumMaterialAddon = Array.from(totalNeededByMaterial.keys()).reduce((acc, matId) => {
     const addon = Number(materialConfigMap?.[matId]?.priceAddon || 0);
     return acc + (Number.isFinite(addon) && addon > 0 ? addon : 0);
   }, 0);

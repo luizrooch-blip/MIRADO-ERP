@@ -19,6 +19,7 @@ import {
   Sun,
   Moon,
   Search,
+  LifeBuoy,
 } from 'lucide-react';
 import { CommandPalette } from './CommandPalette';
 
@@ -169,6 +170,20 @@ export const Header: React.FC<HeaderProps> = ({
 
           <button
             type="button"
+            onClick={() => onViewChange('support')}
+            className={`h-9 w-9 inline-flex items-center justify-center rounded-full border transition-all cursor-pointer whitespace-nowrap shrink-0 active:scale-95 ${
+              currentView === 'support'
+                ? 'bg-[var(--primary-soft)] border-[var(--primary-soft-border)] text-[var(--primary-ink)]'
+                : 'border-[var(--border)] bg-[var(--surface)]/90 hover:bg-[var(--surface-hover)] text-[var(--fg-secondary)] hover:text-[var(--fg)]'
+            }`}
+            title="Central de Atendimento e Suporte Online"
+            aria-label="Central de Atendimento e Suporte Online"
+          >
+            <LifeBuoy size={15} className="shrink-0" />
+          </button>
+
+          <button
+            type="button"
             onClick={handleToggleTheme}
             className="h-9 w-9 inline-flex items-center justify-center rounded-full border border-[var(--border)] bg-[var(--surface)]/90 hover:bg-[var(--surface-hover)] text-[var(--fg-secondary)] hover:text-[var(--fg)] transition-all cursor-pointer whitespace-nowrap shrink-0 active:scale-95"
             title={isDark ? 'Alternar para tema claro' : 'Alternar para tema escuro'}
@@ -239,6 +254,17 @@ export const Header: React.FC<HeaderProps> = ({
                         >
                           Não Lidas
                         </button>
+                        <button
+                          type="button"
+                          onClick={() => setNotifFilter('read')}
+                          className={`px-2.5 py-1 text-[11px] font-bold rounded-lg transition-all cursor-pointer ${
+                            notifFilter === 'read'
+                              ? 'bg-[var(--primary)] text-[var(--primary-foreground)]'
+                              : 'bg-[var(--surface-subtle)] text-[var(--fg-muted)] hover:bg-[var(--surface-hover)]'
+                          }`}
+                        >
+                          Lidas
+                        </button>
                       </div>
                       <div className="flex items-center gap-1.5 text-[11px] text-[var(--fg-muted)] font-bold">
                         <button
@@ -263,7 +289,32 @@ export const Header: React.FC<HeaderProps> = ({
                       {filteredNotifications.map((n) => (
                         <div
                           key={n.id}
-                          onClick={() => !n.read && markNotificationAsRead(n.id)}
+                          onClick={() => {
+                            if (!n.read) markNotificationAsRead(n.id);
+                            if (n.link) {
+                              if (n.link.startsWith('/')) {
+                                const url = new URL(n.link, window.location.origin);
+                                const view = url.searchParams.get('view') || n.entityType;
+                                const tab = url.searchParams.get('tab') || undefined;
+                                if (view) onViewChange(view, tab ? { tab } : undefined);
+                              } else {
+                                onViewChange(n.link, n.entityId ? { selectedId: n.entityId } : undefined);
+                              }
+                              setShowNotifications(false);
+                            } else if (n.entityType) {
+                              const viewMap: Record<string, string> = {
+                                order: 'orders',
+                                quote: 'quotes',
+                                inventory: 'inventory',
+                                product: 'products',
+                                production: 'production',
+                                studio_request: 'studio-admin',
+                              };
+                              const target = viewMap[n.entityType] || n.entityType;
+                              onViewChange(target, n.entityId ? { selectedId: n.entityId } : undefined);
+                              setShowNotifications(false);
+                            }
+                          }}
                           className={`p-2.5 rounded-xl border text-xs transition-all relative cursor-pointer group ${
                             n.read
                               ? 'bg-[var(--surface-subtle)] border-[var(--border-subtle)] text-[var(--fg-muted)]'
@@ -274,9 +325,9 @@ export const Header: React.FC<HeaderProps> = ({
                             <span className="mt-0.5 leading-none shrink-0 select-none">
                               {n.type === 'success' ? (
                                 <CheckCircle2 size={16} className="text-emerald-500 inline" />
-                              ) : n.type === 'low_stock' ? (
+                              ) : n.type === 'low_stock' || n.type === 'warning' || n.type === 'due_soon' || n.type === 'quote_expiring' || n.type === 'stalled_order' || n.type === 'restock' ? (
                                 <AlertTriangle size={16} className="text-amber-500 inline" />
-                              ) : n.type === 'critical_stock' ? (
+                              ) : n.type === 'critical_stock' || n.type === 'delayed_order' || n.type === 'error' ? (
                                 <AlertCircle size={16} className="text-rose-500 inline" />
                               ) : (
                                 <Info size={16} className="text-sky-500 inline" />
@@ -363,7 +414,7 @@ export const Header: React.FC<HeaderProps> = ({
       />
 
       {isExpired && (
-        <div className="bg-amber-500 text-slate-950 px-4 py-2 text-xs font-medium flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-amber-600/30 sticky top-14 sm:top-16 z-20 shadow-xs print:hidden animate-fade-in">
+        <div className="bg-amber-500 text-slate-950 px-4 py-2 text-xs font-medium flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-amber-600/30 sticky top-14 z-20 shadow-xs print:hidden animate-fade-in">
           <div className="flex items-center gap-2">
             <AlertTriangle size={16} className="text-slate-950 shrink-0" />
             <span>

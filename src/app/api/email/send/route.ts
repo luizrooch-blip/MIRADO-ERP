@@ -1,5 +1,11 @@
 import { authenticateRequestAsync, checkRole, checkSubscriptionAccessAsync } from '../../../../lib/server/erp-backend';
-import { sendTransactionalEmail } from '../../../../lib/email/resend';
+import {
+  isResendConfigured,
+  sendTransactionalEmail,
+  translateSupabaseEmailError,
+} from '../../../../lib/email/resend';
+import { isSupabaseConfigured } from '../../../../lib/supabase/client';
+import { createSupabaseServerClient } from '../../../../lib/supabase/server';
 import {
   welcomeEmailTemplate,
   orderConfirmationEmailTemplate,
@@ -61,6 +67,30 @@ export async function POST(request: Request) {
         { success: false, error: 'Informe um template válido ou subject + html.' },
         { status: 400 }
       );
+    }
+
+    if (!isResendConfigured() && isSupabaseConfigured() && template === 'password_reset') {
+      const origin = (
+        request.headers.get('origin') ||
+        process.env.NEXT_PUBLIC_APP_URL ||
+        'http://localhost:3000'
+      ).replace(/\/$/, '');
+      const supabase = createSupabaseServerClient();
+      const targetEmail = Array.isArray(to) ? String(to[0] || '').trim() : String(to).trim();
+      const { error: supaErr } = await supabase.auth.resetPasswordForEmail(targetEmail, {
+        redirectTo: `${origin}/reset-password`,
+      });
+      if (supaErr) {
+        return Response.json(
+          {
+            success: false,
+            provider: 'supabase',
+            error: translateSupabaseEmailError(supaErr.message),
+          },
+          { status: 429 }
+        );
+      }
+      return Response.json({ success: true, provider: 'supabase' }, { status: 200 });
     }
 
     const result = await sendTransactionalEmail({
