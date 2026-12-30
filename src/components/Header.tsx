@@ -19,7 +19,6 @@ import {
   Sun,
   Moon,
   Search,
-  LifeBuoy,
 } from 'lucide-react';
 import { CommandPalette } from './CommandPalette';
 
@@ -87,6 +86,7 @@ export const Header: React.FC<HeaderProps> = ({
   };
 
   const unreadCount = notifications.filter((n) => !n.read).length;
+  const readCount = notifications.length - unreadCount;
   const filteredNotifications = notifications.filter((n) => {
     if (notifFilter === 'unread') return !n.read;
     if (notifFilter === 'read') return n.read;
@@ -170,20 +170,6 @@ export const Header: React.FC<HeaderProps> = ({
 
           <button
             type="button"
-            onClick={() => onViewChange('support')}
-            className={`h-9 w-9 inline-flex items-center justify-center rounded-full border transition-all cursor-pointer whitespace-nowrap shrink-0 active:scale-95 ${
-              currentView === 'support'
-                ? 'bg-[var(--primary-soft)] border-[var(--primary-soft-border)] text-[var(--primary-ink)]'
-                : 'border-[var(--border)] bg-[var(--surface)]/90 hover:bg-[var(--surface-hover)] text-[var(--fg-secondary)] hover:text-[var(--fg)]'
-            }`}
-            title="Central de Atendimento e Suporte Online"
-            aria-label="Central de Atendimento e Suporte Online"
-          >
-            <LifeBuoy size={15} className="shrink-0" />
-          </button>
-
-          <button
-            type="button"
             onClick={handleToggleTheme}
             className="h-9 w-9 inline-flex items-center justify-center rounded-full border border-[var(--border)] bg-[var(--surface)]/90 hover:bg-[var(--surface-hover)] text-[var(--fg-secondary)] hover:text-[var(--fg)] transition-all cursor-pointer whitespace-nowrap shrink-0 active:scale-95"
             title={isDark ? 'Alternar para tema claro' : 'Alternar para tema escuro'}
@@ -235,52 +221,54 @@ export const Header: React.FC<HeaderProps> = ({
                         <button
                           type="button"
                           onClick={() => setNotifFilter('all')}
-                          className={`px-2.5 py-1 text-[11px] font-bold rounded-lg transition-all cursor-pointer ${
+                          className={`px-2 py-1 text-[11px] font-bold rounded-lg transition-all cursor-pointer whitespace-nowrap ${
                             notifFilter === 'all'
                               ? 'bg-[var(--primary)] text-[var(--primary-foreground)]'
                               : 'bg-[var(--surface-subtle)] text-[var(--fg-muted)] hover:bg-[var(--surface-hover)]'
                           }`}
                         >
-                          Todas
+                          Todas ({notifications.length})
                         </button>
                         <button
                           type="button"
                           onClick={() => setNotifFilter('unread')}
-                          className={`px-2.5 py-1 text-[11px] font-bold rounded-lg transition-all cursor-pointer ${
+                          className={`px-2 py-1 text-[11px] font-bold rounded-lg transition-all cursor-pointer whitespace-nowrap ${
                             notifFilter === 'unread'
                               ? 'bg-[var(--primary)] text-[var(--primary-foreground)]'
                               : 'bg-[var(--surface-subtle)] text-[var(--fg-muted)] hover:bg-[var(--surface-hover)]'
                           }`}
                         >
-                          Não Lidas
+                          Não lidas ({unreadCount})
                         </button>
                         <button
                           type="button"
                           onClick={() => setNotifFilter('read')}
-                          className={`px-2.5 py-1 text-[11px] font-bold rounded-lg transition-all cursor-pointer ${
+                          className={`px-2 py-1 text-[11px] font-bold rounded-lg transition-all cursor-pointer whitespace-nowrap ${
                             notifFilter === 'read'
                               ? 'bg-[var(--primary)] text-[var(--primary-foreground)]'
                               : 'bg-[var(--surface-subtle)] text-[var(--fg-muted)] hover:bg-[var(--surface-hover)]'
                           }`}
                         >
-                          Lidas
+                          Lidas ({readCount})
                         </button>
                       </div>
-                      <div className="flex items-center gap-1.5 text-[11px] text-[var(--fg-muted)] font-bold">
+                      <div className="flex items-center gap-1.5 text-[11px] text-[var(--fg-muted)] font-bold shrink-0">
                         <button
                           type="button"
+                          disabled={unreadCount === 0}
                           onClick={() => markAllNotificationsAsRead()}
-                          className="hover:text-[var(--primary)] transition-colors cursor-pointer"
+                          className="hover:text-[var(--primary)] transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed whitespace-nowrap"
                         >
-                          Marcar lidas
+                          Ler todas
                         </button>
                         <span aria-hidden="true">·</span>
                         <button
                           type="button"
+                          disabled={notifications.length === 0}
                           onClick={() => clearAllNotifications()}
-                          className="hover:text-rose-500 transition-colors cursor-pointer"
+                          className="hover:text-rose-500 transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed whitespace-nowrap"
                         >
-                          Limpar tudo
+                          Limpar
                         </button>
                       </div>
                     </div>

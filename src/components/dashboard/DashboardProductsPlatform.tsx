@@ -148,7 +148,7 @@ export const DashboardProductsPlatform: React.FC<DashboardProductsPlatformProps>
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 sm:gap-6">
-      <Card padding="md" hoverable flashlight className="space-y-3.5 flex flex-col justify-between">
+      <Card padding="md" hoverable flashlight className="space-y-4 flex flex-col justify-between">
         <div>
           <div className="flex items-center justify-between border-b border-[var(--border-subtle)] pb-2.5">
             <div>
@@ -240,7 +240,7 @@ export const DashboardProductsPlatform: React.FC<DashboardProductsPlatformProps>
         </div>
       </Card>
 
-      <Card padding="md" hoverable flashlight className="space-y-3.5 flex flex-col justify-between">
+      <Card padding="md" hoverable flashlight className="space-y-4 flex flex-col justify-between">
         <div>
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-subtle)] pb-2.5">
             <div>

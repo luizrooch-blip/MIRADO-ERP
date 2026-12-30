@@ -22,6 +22,9 @@ export interface CostBreakdownResult {
   indirectCostsTotal: number;
   totalBaseCost: number;
   targetMarginPercent: number;
+  markupDivisor: number;
+  markupMultiplier: number;
+  markupPercent: number;
   paymentVariations: Array<{
     methodId: string;
     methodLabel: string;
@@ -32,6 +35,8 @@ export interface CostBreakdownResult {
     totalCostWithTax: number;
     netProfit: number;
     marginPercent: number;
+    markupDivisor: number;
+    markupMultiplier: number;
   }>;
 }
 
@@ -100,23 +105,22 @@ export function calculateProductCostBreakdown(
     // Check if custom variation was saved
     const savedVar = product.paymentVariations?.find(v => v.methodId === m.id);
     const feePercent = savedVar ? savedVar.feePercent : m.defaultFee;
-    const feeFrac = feePercent / 100;
+    const feeFrac = Math.max(0, Math.min(0.99, feePercent / 100));
 
-    // Calculate suggested price safely distinguishing margin on revenue vs markup on cost
-    let suggestedPrice = 0;
-    if (feeFrac + targetMarginFrac < 0.85) {
-      // Margin on selling price: Price = Cost / (1 - (Fee + Margin))
-      suggestedPrice = totalBaseCost / (1 - (feeFrac + targetMarginFrac));
-    } else {
-      // High target treated safely as Markup on cost: Price = (Cost * (1 + Markup)) / (1 - Fee)
-      const markupMultiplier = 1 + targetMarginFrac;
-      suggestedPrice = (totalBaseCost * markupMultiplier) / Math.max(0.2, (1 - feeFrac));
-    }
+    // SEBRAE Official Markup Divisor / Gross-Up formula:
+    // Price = TotalCost / (1 - (Fee% + TargetMargin%))
+    // Continuous floor at 0.01 (100x cap) prevents both division by zero and price drops at high margins.
+    const rawDivisor = 1 - (feeFrac + targetMarginFrac);
+    const markupDivisor = Number(Math.max(0.01, rawDivisor).toFixed(4));
+    let suggestedPrice = totalBaseCost / Math.max(0.01, rawDivisor);
 
-    if (isNaN(suggestedPrice) || suggestedPrice <= 0) {
-      suggestedPrice = totalBaseCost * 1.5;
+    if (isNaN(suggestedPrice) || suggestedPrice < 0) {
+      suggestedPrice = 0;
     }
     suggestedPrice = Number(suggestedPrice.toFixed(2));
+    const markupMultiplier = totalBaseCost > 0
+      ? Number((suggestedPrice / totalBaseCost).toFixed(2))
+      : 0;
 
     // Applied price for this payment method
     let appliedPrice = savedVar ? savedVar.price : 0;
@@ -124,14 +128,16 @@ export function calculateProductCostBreakdown(
       if (m.id === 'pix' && basePrice > 0) {
         appliedPrice = basePrice;
       } else if (basePrice > 0) {
-        // Protect margin against intermediary gateway fee: Price = basePrice / (1 - feeFrac)
-        appliedPrice = Number((basePrice / Math.max(0.2, (1 - feeFrac))).toFixed(2));
+        // Protect exact Pix net revenue against intermediary gateway fee without double-charging Pix fee
+        const pixFeeFrac = Math.max(0, Math.min(0.99, (settings?.taxPercent ?? 0) / 100));
+        const pixNetRevenue = basePrice * (1 - pixFeeFrac);
+        appliedPrice = Number((pixNetRevenue / Math.max(0.01, 1 - feeFrac)).toFixed(2));
       } else {
         appliedPrice = suggestedPrice;
       }
     }
 
-    // Intermediary fee is assessed on the gross selling price charged to customer
+    // Intermediary fee is ALWAYS assessed on the gross selling price charged to customer
     const taxCost = Number((appliedPrice * feeFrac).toFixed(2));
     const totalCostWithTax = Number((totalBaseCost + taxCost).toFixed(2));
     const netProfit = Number((appliedPrice - totalCostWithTax).toFixed(2));
@@ -146,9 +152,17 @@ export function calculateProductCostBreakdown(
       taxCost,
       totalCostWithTax,
       netProfit,
-      marginPercent
+      marginPercent,
+      markupDivisor,
+      markupMultiplier,
     };
   });
+
+  const basePixFeeFrac = Math.max(0, Math.min(0.99, (settings?.taxPercent ?? 0) / 100));
+  const baseDivisor = Math.max(0.01, 1 - (basePixFeeFrac + targetMarginFrac));
+  const baseSuggested = totalBaseCost / baseDivisor;
+  const markupMultiplier = totalBaseCost > 0 ? Number((baseSuggested / totalBaseCost).toFixed(2)) : 0;
+  const markupPercent = totalBaseCost > 0 ? Number((((baseSuggested - totalBaseCost) / totalBaseCost) * 100).toFixed(1)) : 0;
 
   return {
     materialsCost,
@@ -165,6 +179,9 @@ export function calculateProductCostBreakdown(
     indirectCostsTotal,
     totalBaseCost,
     targetMarginPercent,
+    markupDivisor: Number(baseDivisor.toFixed(4)),
+    markupMultiplier,
+    markupPercent,
     paymentVariations
   };
 }

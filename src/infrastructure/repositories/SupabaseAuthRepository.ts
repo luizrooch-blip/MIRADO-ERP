@@ -254,6 +254,8 @@ export class SupabaseAuthRepository implements IAuthRepository {
           companyName: data.companyName || `${data.name} Ateliê`,
           phone: data.phone,
           planId: data.planId || 'basic',
+          billingCycle: data.billingCycle || 'semiannual',
+          startCheckout: Boolean(data.startCheckout),
         }),
       });
       const json = await apiRes.json().catch(() => ({}));
@@ -285,6 +287,11 @@ export class SupabaseAuthRepository implements IAuthRepository {
         user,
         session: mapSupabaseSession(signInData.session),
         activeTenantId: user.tenantId,
+        checkoutUrl: json?.checkoutUrl || null,
+        checkoutProvider: json?.checkoutProvider,
+        stripeClaimed: Boolean(json?.stripeClaimed),
+        trialStarted: Boolean(json?.trialStarted),
+        trialAlreadyUsed: Boolean(json?.trialAlreadyUsed),
       };
     } catch (err) {
       return {

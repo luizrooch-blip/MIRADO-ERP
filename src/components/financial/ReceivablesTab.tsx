@@ -17,7 +17,7 @@ import { toast } from '../Toast';
 import { Pagination } from '../Pagination';
 import { Button, Badge, EmptyState, StatCard, ConfirmDialog, Card } from '../ui';
 import { MotionReveal } from '../ui/MotionPrimitives';
-import { getTodayLocalIso, formatDateBR, isDateOverdue } from '../../utils/date';
+import { addDaysLocal, getTodayLocalIso, formatDateBR, isDateOverdue, toDateIsoPrefix } from '../../utils/date';
 
 interface ReceivablesTabProps {
   onOpenCheckout?: (rec: AccountReceivable) => void;
@@ -30,10 +30,10 @@ const selectClass =
   'w-full px-3.5 py-2.5 border border-[var(--input-border)] rounded-xl text-xs bg-[var(--input-bg)] text-[var(--fg)] focus:outline-hidden focus:ring-2 focus:ring-[var(--focus-ring)] focus:border-[var(--primary)] transition-colors';
 
 export const ReceivablesTab: React.FC<ReceivablesTabProps> = () => {
-  const { receivables, addReceivable, deleteReceivable, settleReceivable, clients } = useDb();
+  const { receivables, addReceivable, updateReceivable, deleteReceivable, settleReceivable, clients, financialAccounts, financialSettings } = useDb();
 
   const [screen, setScreen] = useState<'list' | 'add' | 'settle'>('list');
-  const [filterStatus, setFilterStatus] = useState<'all' | 'pending' | 'overdue' | 'received'>('all');
+  const [filterStatus, setFilterStatus] = useState<'all' | 'pending' | 'due_soon' | 'overdue' | 'partially_received' | 'received'>('all');
   const [searchTerm, setSearchTerm] = useState('');
   const [settleItem, setSettleItem] = useState<AccountReceivable | null>(null);
 
@@ -43,6 +43,7 @@ export const ReceivablesTab: React.FC<ReceivablesTabProps> = () => {
   const [clientId, setClientId] = useState('');
   const [category, setCategory] = useState('Venda de Terço');
   const [amount, setAmount] = useState('');
+  const [downPayment, setDownPayment] = useState('0');
   const [issueDate, setIssueDate] = useState(() => getTodayLocalIso());
   const [dueDate, setDueDate] = useState('');
   const [totalInstallments, setTotalInstallments] = useState(1);
@@ -53,6 +54,7 @@ export const ReceivablesTab: React.FC<ReceivablesTabProps> = () => {
   const [settleAmount, setSettleAmount] = useState('');
   const [settleDate, setSettleDate] = useState(() => getTodayLocalIso());
   const [settleMethod, setSettleMethod] = useState<'pix' | 'credit_card' | 'debit_card' | 'bank_slip' | 'cash'>('pix');
+  const [settleAccountId, setSettleAccountId] = useState('');
   const [settleNotes, setSettleNotes] = useState('');
   const [isSettling, setIsSettling] = useState(false);
   const [deleteConfirmReceivable, setDeleteConfirmReceivable] = useState<{
@@ -61,15 +63,22 @@ export const ReceivablesTab: React.FC<ReceivablesTabProps> = () => {
   } | null>(null);
 
   const nowStr = getTodayLocalIso();
+  const dueSoonLimit = addDaysLocal(nowStr, Math.max(1, financialSettings?.dueSoonWarningDays || 5));
+
+  const getDisplayStatus = (r: AccountReceivable) => {
+    if (r.status === 'received') return { key: 'received', label: 'Recebido', variant: 'success' as const };
+    if (r.status === 'cancelled') return { key: 'cancelled', label: 'Cancelado', variant: 'neutral' as const };
+    if (isDateOverdue(r.dueDate, nowStr)) return { key: 'overdue', label: 'Em Atraso', variant: 'danger' as const };
+    if (r.status === 'partially_received' || (r.receivedAmount || 0) > 0) return { key: 'partially_received', label: 'Parcial', variant: 'info' as const };
+    const dueIso = toDateIsoPrefix(r.dueDate);
+    if (dueIso && dueIso <= dueSoonLimit) return { key: 'due_soon', label: 'Próximo', variant: 'warning' as const };
+    return { key: 'pending', label: 'Pendente', variant: 'neutral' as const };
+  };
 
   const filteredReceivables = receivables.filter((r) => {
     if (r.isDeleted) return false;
-    const isOverdue = r.status !== 'received' && isDateOverdue(r.dueDate, nowStr);
-    if (filterStatus !== 'all') {
-      if (filterStatus === 'overdue' && !isOverdue) return false;
-      if (filterStatus === 'pending' && (r.status === 'received' || isOverdue)) return false;
-      if (filterStatus === 'received' && r.status !== 'received') return false;
-    }
+    const st = getDisplayStatus(r);
+    if (filterStatus !== 'all' && st.key !== filterStatus) return false;
 
     if (searchTerm) {
       const q = searchTerm.toLowerCase();
@@ -147,6 +156,9 @@ export const ReceivablesTab: React.FC<ReceivablesTabProps> = () => {
         clientId: clientId || undefined,
         category,
         amount: numAmount,
+        downPayment: Math.max(0, parseFloat(downPayment) || 0),
+        grossAmount: numAmount,
+        netAmount: numAmount,
         receivedAmount: 0,
         installmentNumber: 1,
         status: 'pending',
@@ -169,6 +181,7 @@ export const ReceivablesTab: React.FC<ReceivablesTabProps> = () => {
     setSettleAmount((r.amount - (r.receivedAmount || 0)).toFixed(2));
     setSettleDate(nowStr);
     setSettleMethod('pix');
+    setSettleAccountId(r.accountId || financialAccounts.find((a) => a.isDefault)?.id || financialAccounts[0]?.id || '');
     setSettleNotes('');
     setScreen('settle');
   };
@@ -184,8 +197,11 @@ export const ReceivablesTab: React.FC<ReceivablesTabProps> = () => {
 
     setIsSettling(true);
     try {
+      if (settleAccountId && settleAccountId !== settleItem.accountId) {
+        await updateReceivable(settleItem.id, { accountId: settleAccountId });
+      }
       await settleReceivable(settleItem.id, numAmount, settleDate, settleMethod, settleNotes.trim());
-      toast.success('Recebimento confirmado! Entrada registrada no caixa.');
+      toast.success('Recebimento confirmado! Entrada creditada na carteira.');
       setSettleItem(null);
       setScreen('list');
     } catch {
@@ -324,6 +340,20 @@ export const ReceivablesTab: React.FC<ReceivablesTabProps> = () => {
 
               <div>
                 <label className="block text-xs font-bold text-[var(--fg-secondary)] mb-1.5">
+                  Entrada (R$, opcional)
+                </label>
+                <input
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  value={downPayment}
+                  onChange={(e) => setDownPayment(e.target.value)}
+                  className={`${inputClass} font-mono tabular-nums`}
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-[var(--fg-secondary)] mb-1.5">
                   Número de Parcelas
                 </label>
                 <input
@@ -455,6 +485,22 @@ export const ReceivablesTab: React.FC<ReceivablesTabProps> = () => {
 
             <div>
               <label className="block text-xs font-bold text-[var(--fg-secondary)] mb-1.5">
+                Carteira / Conta de Destino
+              </label>
+              <select
+                value={settleAccountId}
+                onChange={(e) => setSettleAccountId(e.target.value)}
+                className={selectClass}
+              >
+                <option value="">Sem carteira vinculada</option>
+                {financialAccounts.map((a) => (
+                  <option key={a.id} value={a.id}>{a.name}</option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-[var(--fg-secondary)] mb-1.5">
                 Forma de Pagamento Utilizada *
               </label>
               <select
@@ -577,11 +623,39 @@ export const ReceivablesTab: React.FC<ReceivablesTabProps> = () => {
               }}
               className={`shrink-0 whitespace-nowrap min-h-[32px] px-3 py-1 text-xs font-bold rounded-lg transition-all cursor-pointer ${
                 filterStatus === 'pending'
+                  ? 'bg-[var(--surface)] text-[var(--fg)] shadow-xs border border-[var(--border)]'
+                  : 'text-[var(--fg-muted)] hover:text-[var(--fg)]'
+              }`}
+            >
+              Pendente
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setFilterStatus('due_soon');
+                setReceivablesPage(1);
+              }}
+              className={`shrink-0 whitespace-nowrap min-h-[32px] px-3 py-1 text-xs font-bold rounded-lg transition-all cursor-pointer ${
+                filterStatus === 'due_soon'
                   ? 'bg-[var(--surface)] text-amber-600 dark:text-amber-400 shadow-xs border border-[var(--border)]'
                   : 'text-[var(--fg-muted)] hover:text-[var(--fg)]'
               }`}
             >
-              A Receber
+              Próximo
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setFilterStatus('partially_received');
+                setReceivablesPage(1);
+              }}
+              className={`shrink-0 whitespace-nowrap min-h-[32px] px-3 py-1 text-xs font-bold rounded-lg transition-all cursor-pointer ${
+                filterStatus === 'partially_received'
+                  ? 'bg-[var(--surface)] text-sky-600 dark:text-sky-400 shadow-xs border border-[var(--border)]'
+                  : 'text-[var(--fg-muted)] hover:text-[var(--fg)]'
+              }`}
+            >
+              Parcial
             </button>
             <button
               type="button"
@@ -711,9 +785,10 @@ export const ReceivablesTab: React.FC<ReceivablesTabProps> = () => {
                       R$ {r.amount.toFixed(2)}
                     </td>
                     <td className="py-3.5 px-4 text-center">
-                      <Badge variant={r.status === 'received' ? 'success' : isOverdue ? 'danger' : 'warning'} size="xs">
-                        {r.status === 'received' ? 'Recebido' : isOverdue ? 'Em Atraso' : 'A Vencer'}
-                      </Badge>
+                      {(() => {
+                        const st = getDisplayStatus(r);
+                        return <Badge variant={st.variant} size="xs">{st.label}</Badge>;
+                      })()}
                     </td>
                     <td className="py-3.5 px-4 text-right">
                       <div className="flex items-center justify-end gap-2">

@@ -28,8 +28,18 @@ import {
   AccountReceivable,
   ReceivableStatus,
   OnlinePaymentCharge,
-  OnlinePaymentConfig
+  OnlinePaymentConfig,
+  FinancialAccount,
+  FinancialCategory,
+  OwnerDraw,
+  FinancialLossRecord,
+  FinancialSettings
 } from '../types/erp';
+import {
+  getDefaultFinancialCategories,
+  getDefaultFinancialSettings,
+  isRealMonetaryFlow,
+} from '../utils/controllership';
 import { roundCurrency, roundQty, safeNumber, calculateWeightedAverageCost } from '../utils/finance';
 import { addDaysLocal, addMonthsClamped, getTodayLocalIso } from '../utils/date';
 import { toast } from '../components/Toast';
@@ -150,6 +160,28 @@ import { safeStorage } from '../utils/storage';
  refundCharge: (chargeId: string, reason?: string) => Promise<boolean>;
  updatePaymentConfig: (config: Partial<OnlinePaymentConfig>) => Promise<void>;
  exportFinancialReport: (type: 'transactions' | 'payables' | 'receivables' | 'cashflow') => Promise<{ success: boolean; filename?: string; error?: string }>;
+
+ // Controladoria & Carteira Empresarial
+ financialAccounts: FinancialAccount[];
+ financialCategories: FinancialCategory[];
+ ownerDraws: OwnerDraw[];
+ financialLosses: FinancialLossRecord[];
+ financialSettings: FinancialSettings;
+ addFinancialAccount: (account: Omit<FinancialAccount, 'id' | 'createdAt'>) => Promise<FinancialAccount>;
+ updateFinancialAccount: (id: string, fields: Partial<FinancialAccount>) => Promise<void>;
+ deleteFinancialAccount: (id: string) => Promise<void>;
+ addFinancialCategory: (cat: Omit<FinancialCategory, 'id' | 'createdAt'>) => Promise<FinancialCategory>;
+ updateFinancialCategory: (id: string, fields: Partial<FinancialCategory>) => Promise<void>;
+ deleteFinancialCategory: (id: string) => Promise<void>;
+ addOwnerDraw: (draw: Omit<OwnerDraw, 'id' | 'createdAt'>) => Promise<OwnerDraw>;
+ updateOwnerDraw: (id: string, fields: Partial<OwnerDraw>) => Promise<void>;
+ deleteOwnerDraw: (id: string) => Promise<void>;
+ addFinancialLoss: (loss: Omit<FinancialLossRecord, 'id' | 'createdAt'>) => Promise<FinancialLossRecord>;
+ deleteFinancialLoss: (id: string) => Promise<void>;
+ updateFinancialSettings: (fields: Partial<FinancialSettings>) => Promise<void>;
+ transferBetweenAccounts: (params: { fromAccountId: string; toAccountId: string; amount: number; date: string; notes?: string }) => Promise<{ success: boolean; error?: string }>;
+ reverseTransaction: (id: string, reason: string) => { success: boolean; error?: string };
+ reconcileTransaction: (id: string, reconciled: boolean) => void;
 }
 
 const DbContext = createContext<DbContextType | undefined>(undefined);
@@ -286,6 +318,11 @@ export const DbProvider: React.FC<{ children: React.ReactNode }> = ({ children }
    autoReconcile: true,
    sandbox: false
  });
+ const [financialAccounts, setFinancialAccounts] = useState<FinancialAccount[]>([]);
+ const [financialCategories, setFinancialCategories] = useState<FinancialCategory[]>(() => getDefaultFinancialCategories());
+ const [ownerDraws, setOwnerDraws] = useState<OwnerDraw[]>([]);
+ const [financialLosses, setFinancialLosses] = useState<FinancialLossRecord[]>([]);
+ const [financialSettings, setFinancialSettings] = useState<FinancialSettings>(() => getDefaultFinancialSettings());
 
   const hydrateInFlightRef = React.useRef<Promise<void> | null>(null);
   const lastHydratedAtRef = React.useRef<number>(0);
@@ -399,9 +436,33 @@ export const DbProvider: React.FC<{ children: React.ReactNode }> = ({ children }
       return merged;
      });
     }
-    if (Array.isArray(data.notifications) && data.notifications.length > 0) {
+    if (Array.isArray(data.notifications)) {
+     const dismissedRaw = safeStorage.getItem('as_notifications_dismissed');
+     let dismissedSet = new Set<string>();
+     try {
+      const parsedDismissed = dismissedRaw ? JSON.parse(dismissedRaw) : [];
+      if (Array.isArray(parsedDismissed)) dismissedSet = new Set(parsedDismissed);
+     } catch {}
      setNotifications(prev => {
-      const merged = mergeById(prev, data.notifications);
+      const localById = new Map<string, SystemNotification>();
+      prev.forEach(item => localById.set(item.id, item));
+      const mergedMap = new Map<string, SystemNotification>();
+      // Keep non-dismissed server notifications, respecting newer local read state when synced
+      data.notifications.forEach((srv: SystemNotification) => {
+       if (!srv || !srv.id || dismissedSet.has(srv.id)) return;
+       const local = localById.get(srv.id);
+       mergedMap.set(srv.id, local ? { ...srv, read: Boolean(srv.read || local.read) } : srv);
+      });
+      // Keep purely local unsynced notifications created in this session (not dismissed)
+      prev.forEach(local => {
+       if (!local || !local.id || dismissedSet.has(local.id)) return;
+       if (!mergedMap.has(local.id) && local.id.startsWith('notif_')) {
+        mergedMap.set(local.id, local);
+       }
+      });
+      const merged = Array.from(mergedMap.values())
+       .sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')))
+       .slice(0, 100);
       safeStorage.setItem('as_notifications', JSON.stringify(merged));
       return merged;
      });
@@ -495,6 +556,16 @@ export const DbProvider: React.FC<{ children: React.ReactNode }> = ({ children }
  setPayables(loadData('payables', []));
  setReceivables(loadData('receivables', []));
  setPaymentCharges(loadData('payment_charges', []));
+ setFinancialAccounts(loadData('financial_accounts', []));
+ setFinancialCategories(loadData('financial_categories', getDefaultFinancialCategories()));
+ setOwnerDraws(loadData('owner_draws', []));
+ setFinancialLosses(loadData('financial_losses', []));
+ const storedFinSettings = safeStorage.getItem('as_financial_settings');
+ if (storedFinSettings) {
+   try {
+     setFinancialSettings({ ...getDefaultFinancialSettings(), ...JSON.parse(storedFinSettings) });
+   } catch {}
+ }
  const storedPayConfig = safeStorage.getItem('as_payment_config');
  if (storedPayConfig) {
    try { setPaymentConfig(JSON.parse(storedPayConfig)); } catch {}
@@ -1206,15 +1277,38 @@ export const DbProvider: React.FC<{ children: React.ReactNode }> = ({ children }
   notes: `Estoque+: ${safeAmount} ${target.unit} de ${target.name}. Obs: ${notes}`
   });
   } else if (safeAmount < 0) {
-     addTransaction({
-       type: 'expense',
-       category: 'Perda/Ajuste de Estoque',
-       contactName: contactName || 'MIRADO',
-       value: 0,
-       date: getTodayLocalIso(),
-       paymentMethod: 'Outros',
-       notes: `Estoque-: ${Math.abs(safeAmount)} ${target.unit} de ${target.name}. Obs: ${notes}`
-     });
+     const lossQty = Math.abs(safeAmount);
+     const lossCost = roundCurrency(lossQty * (target.averageCost || target.unitValue || 0));
+     const reasonLower = `${category} ${notes}`.toLowerCase();
+     const isLoss =
+       reasonLower.includes('perda') ||
+       reasonLower.includes('desperd') ||
+       reasonLower.includes('danific') ||
+       reasonLower.includes('erro') ||
+       reasonLower.includes('retrabal') ||
+       reasonLower.includes('quebra');
+     if (isLoss && lossCost > 0) {
+       const newLoss: FinancialLossRecord = {
+         id: 'loss_' + Date.now(),
+         tenantId: currentTenantId,
+         date: getTodayLocalIso(),
+         lossType: reasonLower.includes('retrabal') ? 'rework' : reasonLower.includes('danific') ? 'damaged' : 'waste',
+         sourceModule: 'inventory',
+         sourceId: movRecord.id,
+         inventoryItemId: target.id,
+         inventoryItemName: target.name,
+         quantity: lossQty,
+         unitCost: target.averageCost || target.unitValue || 0,
+         totalCost: lossCost,
+         reason: notes || `Saída por perda no estoque (${target.name})`,
+         createdAt: new Date().toISOString(),
+       };
+       setFinancialLosses(prev => {
+         const next = [newLoss, ...prev];
+         saveToLocal('financial_losses', next);
+         return next;
+       });
+     }
    }
  };
 
@@ -2537,11 +2631,20 @@ export const DbProvider: React.FC<{ children: React.ReactNode }> = ({ children }
    addTransaction({
      type: 'expense',
      category: target.category || 'Contas a Pagar',
+     categoryGroup: target.categoryGroup,
+     costBehavior: target.costBehavior,
+     accountId: target.accountId || financialSettings.defaultAccountId,
      contactName: target.supplierName,
      value: val,
      date: settledDate,
      paymentMethod: paymentMethod || 'Pix',
-     notes: `Baixa de título #${target.description} - ${notes || 'Liquidação'}`.trim()
+     notes: `Baixa de título #${target.description} - ${notes || 'Liquidação'}`.trim(),
+     payableId: target.id,
+     reconciled: true,
+     reconciledToId: target.id,
+     reconciledToType: 'payable',
+     reconciledToNumber: target.description,
+     purchaseId: target.purchaseId,
    });
 
    addNotification("💸 Título Liquidado", `Baixa registrada no valor de R$ ${val.toFixed(2)}.`, "success");
@@ -2694,11 +2797,19 @@ export const DbProvider: React.FC<{ children: React.ReactNode }> = ({ children }
    addTransaction({
      type: 'income',
      category: target.category || 'Contas a Receber',
+     accountId: target.accountId || financialSettings.defaultAccountId,
      contactName: target.clientName,
      value: val,
      date: settledDate,
      paymentMethod: paymentMethod || 'Pix',
-     notes: `Recebimento #${target.description} - ${notes || 'Liquidação'}`.trim()
+     notes: `Recebimento #${target.description} - ${notes || 'Liquidação'}`.trim(),
+     receivableId: target.id,
+     orderId: target.orderId,
+     orderNumber: target.orderNumber,
+     reconciled: true,
+     reconciledToId: target.id,
+     reconciledToType: 'receivable',
+     reconciledToNumber: target.description,
    });
 
    addNotification("✅ Recebimento Confirmado", `Recebimento de R$ ${val.toFixed(2)} registrado.`, "success");
@@ -2987,38 +3098,102 @@ export const DbProvider: React.FC<{ children: React.ReactNode }> = ({ children }
   });
  }, [inventory, quotes, products]);
 
- // Notification Actions
+ // Notification Actions (with dedupe, cap, tenant isolation & server persistence)
+ const recordDismissedNotificationIds = (ids: string[]) => {
+  if (ids.length === 0) return;
+  try {
+   const raw = safeStorage.getItem('as_notifications_dismissed');
+   const existing: string[] = raw ? JSON.parse(raw) : [];
+   const next = Array.from(new Set([...ids, ...(Array.isArray(existing) ? existing : [])])).slice(0, 300);
+   safeStorage.setItem('as_notifications_dismissed', JSON.stringify(next));
+  } catch {}
+ };
+
  const addNotification = (title: string, message: string, type: SystemNotification['type']) => {
-  const newNotif: SystemNotification = {
-   id: 'notif_' + Date.now() + '_' + Math.floor(Math.random() * 1000),
-   tenantId: currentTenantId,
-   title,
-   message,
-   type,
-   date: new Date().toISOString(),
-   read: false
-  };
+  const nowMs = Date.now();
+  const nowIso = new Date(nowMs).toISOString();
+  const normTitle = String(title || '').trim();
+  const normMessage = String(message || '').trim();
+  const dedupeWindowMs = 30 * 60 * 1000; // 30 minutes
+  const MAX_NOTIFICATIONS_PER_TENANT = 50;
+
   setNotifications(prev => {
-   const updated = [newNotif, ...prev];
+   // Avoid duplicates with the exact same title+message within the last 30 min for this tenant
+   const duplicateIdx = prev.findIndex(n => {
+    if (!belongsToTenant(n.tenantId)) return false;
+    if (String(n.title || '').trim() !== normTitle) return false;
+    if (String(n.message || '').trim() !== normMessage) return false;
+    const t = new Date(n.date || 0).getTime();
+    return Number.isFinite(t) && (nowMs - t) < dedupeWindowMs;
+   });
+   if (duplicateIdx !== -1) {
+    return prev;
+   }
+
+   const newNotif: SystemNotification = {
+    id: 'notif_' + nowMs + '_' + Math.floor(Math.random() * 1000),
+    tenantId: currentTenantId,
+    title: normTitle,
+    message: normMessage,
+    type,
+    date: nowIso,
+    read: false
+   };
+
+   const otherTenants = prev.filter(n => !belongsToTenant(n.tenantId));
+   const tenantItems = [newNotif, ...prev.filter(n => belongsToTenant(n.tenantId))];
+   // Cap per tenant: drop oldest read notifications first
+   let capped = tenantItems;
+   if (tenantItems.length > MAX_NOTIFICATIONS_PER_TENANT) {
+    const unread = tenantItems.filter(n => !n.read);
+    const read = tenantItems.filter(n => n.read);
+    const keepReadCount = Math.max(0, MAX_NOTIFICATIONS_PER_TENANT - unread.length);
+    capped = [...unread, ...read.slice(0, keepReadCount)]
+     .sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')))
+     .slice(0, MAX_NOTIFICATIONS_PER_TENANT);
+   }
+
+   const updated = [...capped, ...otherTenants];
    saveToLocal('notifications', updated);
    return updated;
   });
  };
 
  const toggleNotificationRead = (id: string) => {
+  let nextReadState = true;
   setNotifications(prev => {
-   const updated = prev.map(n => n.id === id ? { ...n, read: !n.read } : n);
+   const updated = prev.map(n => {
+    if (n.id === id && belongsToTenant(n.tenantId)) {
+     nextReadState = !n.read;
+     return { ...n, read: nextReadState };
+    }
+    return n;
+   });
    saveToLocal('notifications', updated);
    return updated;
   });
+  if (getAuthToken() && !id.startsWith('notif_')) {
+   fetch(`/api/notifications/${encodeURIComponent(id)}/read`, {
+    method: 'PUT',
+    headers: getAuthHeaders(),
+    body: JSON.stringify({ read: nextReadState })
+   }).catch(() => {});
+  }
  };
 
  const markNotificationAsRead = (id: string) => {
   setNotifications(prev => {
-   const updated = prev.map(n => n.id === id ? { ...n, read: true } : n);
+   const updated = prev.map(n => (n.id === id && belongsToTenant(n.tenantId)) ? { ...n, read: true } : n);
    saveToLocal('notifications', updated);
    return updated;
   });
+  if (getAuthToken() && !id.startsWith('notif_')) {
+   fetch(`/api/notifications/${encodeURIComponent(id)}/read`, {
+    method: 'PUT',
+    headers: getAuthHeaders(),
+    body: JSON.stringify({ read: true })
+   }).catch(() => {});
+  }
  };
 
  const markAllNotificationsAsRead = () => {
@@ -3027,22 +3202,43 @@ export const DbProvider: React.FC<{ children: React.ReactNode }> = ({ children }
    saveToLocal('notifications', updated);
    return updated;
   });
+  if (getAuthToken()) {
+   fetch('/api/notifications/read-all', {
+    method: 'POST',
+    headers: getAuthHeaders()
+   }).catch(() => {});
+  }
  };
 
  const clearNotification = (id: string) => {
+  recordDismissedNotificationIds([id]);
   setNotifications(prev => {
    const updated = prev.filter(n => !(n.id === id && belongsToTenant(n.tenantId)));
    saveToLocal('notifications', updated);
    return updated;
   });
+  if (getAuthToken() && !id.startsWith('notif_')) {
+   fetch(`/api/notifications/${encodeURIComponent(id)}/read`, {
+    method: 'DELETE',
+    headers: getAuthHeaders()
+   }).catch(() => {});
+  }
  };
 
  const clearAllNotifications = () => {
+  const toDismiss = notifications.filter(n => belongsToTenant(n.tenantId)).map(n => n.id);
+  recordDismissedNotificationIds(toDismiss);
   setNotifications(prev => {
    const updated = prev.filter(n => !belongsToTenant(n.tenantId));
    saveToLocal('notifications', updated);
    return updated;
   });
+  if (getAuthToken()) {
+   fetch('/api/notifications', {
+    method: 'DELETE',
+    headers: getAuthHeaders()
+   }).catch(() => {});
+  }
  };
 
  const scanReceipt = async (imageBase64: string): Promise<{ success: boolean; data?: ReceiptOcrData; error?: string }> => {
@@ -3419,6 +3615,16 @@ export const DbProvider: React.FC<{ children: React.ReactNode }> = ({ children }
     setPayables(loadLatest('payables'));
     setReceivables(loadLatest('receivables'));
     setPaymentCharges(loadLatest('payment_charges'));
+    setFinancialAccounts(loadLatest('financial_accounts'));
+    setFinancialCategories(loadLatest('financial_categories', getDefaultFinancialCategories()));
+    setOwnerDraws(loadLatest('owner_draws'));
+    setFinancialLosses(loadLatest('financial_losses'));
+    const storedFinCfg = safeStorage.getItem('as_financial_settings');
+    if (storedFinCfg) {
+      try {
+        setFinancialSettings({ ...getDefaultFinancialSettings(), ...JSON.parse(storedFinCfg) });
+      } catch {}
+    }
     setAgendaActivities(loadLatest('agenda_activities'));
     setAuditLogs(loadLatest('audit_logs'));
     setUsers(loadLatest('users'));
@@ -3533,6 +3739,393 @@ export const DbProvider: React.FC<{ children: React.ReactNode }> = ({ children }
   return ateliers.filter(a => belongsToTenant(a.organizationId));
  }, [ateliers, currentTenantId]);
 
+ // ----------------------------------------------------
+ // CONTROLADORIA, CARTEIRAS, PRÓ-LABORE, PERDAS & ESTORNO
+ // ----------------------------------------------------
+ const syncControllershipApi = async (resource: 'accounts' | 'categories' | 'draws' | 'losses' | 'settings', data: any) => {
+  if (!getAuthToken()) return;
+  try {
+    await fetch('/api/financial/controllership', {
+      method: 'POST',
+      headers: getAuthHeaders(),
+      body: JSON.stringify({ resource, data }),
+    });
+  } catch {}
+ };
+
+ const deleteControllershipApi = async (resource: 'accounts' | 'categories' | 'draws' | 'losses', id: string) => {
+  if (!getAuthToken()) return;
+  try {
+    await fetch(`/api/financial/controllership?resource=${resource}&id=${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+      headers: getAuthHeaders(),
+    });
+  } catch {}
+ };
+
+ const addFinancialAccount = async (account: Omit<FinancialAccount, 'id' | 'createdAt'>): Promise<FinancialAccount> => {
+  const newAcc: FinancialAccount = {
+    ...account,
+    id: 'acc_' + Date.now() + '_' + Math.floor(Math.random() * 1000),
+    tenantId: account.tenantId || currentTenantId,
+    initialBalance: roundCurrency(safeNumber(account.initialBalance, 0)),
+    createdAt: new Date().toISOString(),
+  };
+  setFinancialAccounts(prev => {
+    const base = newAcc.isDefault ? prev.map(a => ({ ...a, isDefault: false })) : prev;
+    const next = [...base, newAcc];
+    saveToLocal('financial_accounts', next);
+    return next;
+  });
+  await syncControllershipApi('accounts', newAcc);
+  addAuditLog({ user: user?.name || 'Administrador', action: `Cadastrou carteira/conta "${newAcc.name}"`, module: 'financial' });
+  return newAcc;
+ };
+
+ const updateFinancialAccount = async (id: string, fields: Partial<FinancialAccount>) => {
+  let updatedItem: FinancialAccount | undefined;
+  setFinancialAccounts(prev => {
+    const next = prev.map(a => {
+      if (a.id === id) {
+        updatedItem = { ...a, ...fields, updatedAt: new Date().toISOString() };
+        return updatedItem;
+      }
+      return fields.isDefault ? { ...a, isDefault: false } : a;
+    });
+    saveToLocal('financial_accounts', next);
+    return next;
+  });
+  if (updatedItem) await syncControllershipApi('accounts', updatedItem);
+ };
+
+ const deleteFinancialAccount = async (id: string) => {
+  setFinancialAccounts(prev => {
+    const next = prev.map(a => a.id === id ? { ...a, isDeleted: true, isActive: false } : a);
+    saveToLocal('financial_accounts', next);
+    return next;
+  });
+  await deleteControllershipApi('accounts', id);
+ };
+
+ const addFinancialCategory = async (cat: Omit<FinancialCategory, 'id' | 'createdAt'>): Promise<FinancialCategory> => {
+  const newCat: FinancialCategory = {
+    ...cat,
+    id: 'cat_' + Date.now() + '_' + Math.floor(Math.random() * 1000),
+    tenantId: cat.tenantId || currentTenantId,
+    isActive: true,
+    createdAt: new Date().toISOString(),
+  };
+  setFinancialCategories(prev => {
+    const next = [...prev, newCat];
+    saveToLocal('financial_categories', next);
+    return next;
+  });
+  await syncControllershipApi('categories', newCat);
+  return newCat;
+ };
+
+ const updateFinancialCategory = async (id: string, fields: Partial<FinancialCategory>) => {
+  let updatedItem: FinancialCategory | undefined;
+  setFinancialCategories(prev => {
+    const next = prev.map(c => {
+      if (c.id === id) {
+        updatedItem = { ...c, ...fields };
+        return updatedItem;
+      }
+      return c;
+    });
+    saveToLocal('financial_categories', next);
+    return next;
+  });
+  if (updatedItem) await syncControllershipApi('categories', updatedItem);
+ };
+
+ const deleteFinancialCategory = async (id: string) => {
+  setFinancialCategories(prev => {
+    const next = prev.map(c => c.id === id ? { ...c, isActive: false } : c);
+    saveToLocal('financial_categories', next);
+    return next;
+  });
+  await deleteControllershipApi('categories', id);
+ };
+
+ const addOwnerDraw = async (draw: Omit<OwnerDraw, 'id' | 'createdAt'>): Promise<OwnerDraw> => {
+  const drawId = 'draw_' + Date.now() + '_' + Math.floor(Math.random() * 1000);
+  const totalOut = roundCurrency(safeNumber(draw.amount, 0) + safeNumber(draw.chargesAmount, 0));
+  let linkedTxId: string | undefined;
+
+  if (draw.status === 'paid' && totalOut > 0) {
+    linkedTxId = 'trans_draw_' + drawId;
+    const labelMap = {
+      pro_labore: 'Pró-labore',
+      profit_distribution: 'Distribuição de lucros',
+      extraordinary_withdrawal: 'Retirada extraordinária',
+    };
+    const newTx: FinancialTransaction = {
+      id: linkedTxId,
+      tenantId: draw.tenantId || currentTenantId,
+      type: 'expense',
+      movementKind: draw.kind,
+      category: labelMap[draw.kind],
+      categoryGroup: draw.kind,
+      costBehavior: draw.kind === 'pro_labore' ? 'fixed' : 'variable',
+      contactName: 'Proprietário / Sócios',
+      value: totalOut,
+      date: draw.date || getTodayLocalIso(),
+      paymentMethod: draw.paymentMethod || 'pix',
+      accountId: draw.accountId || financialSettings.defaultAccountId,
+      notes: draw.notes || `${labelMap[draw.kind]} (${draw.month})`,
+      ownerDrawId: drawId,
+      reconciled: true,
+      reconciledToType: 'owner_draw',
+      reconciledToId: drawId,
+      createdAt: new Date().toISOString(),
+    };
+    setTransactions(prev => {
+      const next = [newTx, ...prev];
+      saveToLocal('transactions', next);
+      return next;
+    });
+  }
+
+  const newDraw: OwnerDraw = {
+    ...draw,
+    id: drawId,
+    tenantId: draw.tenantId || currentTenantId,
+    amount: roundCurrency(safeNumber(draw.amount, 0)),
+    chargesAmount: roundCurrency(safeNumber(draw.chargesAmount, 0)),
+    transactionId: linkedTxId,
+    createdAt: new Date().toISOString(),
+  };
+  setOwnerDraws(prev => {
+    const next = [newDraw, ...prev];
+    saveToLocal('owner_draws', next);
+    return next;
+  });
+  await syncControllershipApi('draws', newDraw);
+  addAuditLog({ user: user?.name || 'Administrador', action: `Registrou retirada (${newDraw.kind}) de R$ ${totalOut.toFixed(2)}`, module: 'financial' });
+  return newDraw;
+ };
+
+ const updateOwnerDraw = async (id: string, fields: Partial<OwnerDraw>) => {
+  let updatedItem: OwnerDraw | undefined;
+  setOwnerDraws(prev => {
+    const next = prev.map(d => {
+      if (d.id === id) {
+        updatedItem = { ...d, ...fields };
+        return updatedItem;
+      }
+      return d;
+    });
+    saveToLocal('owner_draws', next);
+    return next;
+  });
+  if (updatedItem) await syncControllershipApi('draws', updatedItem);
+ };
+
+ const deleteOwnerDraw = async (id: string) => {
+  const target = ownerDraws.find(d => d.id === id);
+  setOwnerDraws(prev => {
+    const next = prev.map(d => d.id === id ? { ...d, isDeleted: true } : d);
+    saveToLocal('owner_draws', next);
+    return next;
+  });
+  if (target?.transactionId) {
+    setTransactions(prev => {
+      const next = prev.map(t => t.id === target.transactionId ? { ...t, status: 'reversed' as const, reversalReason: 'Retirada cancelada' } : t);
+      saveToLocal('transactions', next);
+      return next;
+    });
+  }
+  await deleteControllershipApi('draws', id);
+ };
+
+ const addFinancialLoss = async (loss: Omit<FinancialLossRecord, 'id' | 'createdAt'>): Promise<FinancialLossRecord> => {
+  const newLoss: FinancialLossRecord = {
+    ...loss,
+    id: 'loss_' + Date.now() + '_' + Math.floor(Math.random() * 1000),
+    tenantId: loss.tenantId || currentTenantId,
+    quantity: roundQty(safeNumber(loss.quantity, 0)),
+    unitCost: roundCurrency(safeNumber(loss.unitCost, 0)),
+    totalCost: roundCurrency(safeNumber(loss.totalCost, safeNumber(loss.quantity, 0) * safeNumber(loss.unitCost, 0))),
+    createdAt: new Date().toISOString(),
+  };
+  setFinancialLosses(prev => {
+    const next = [newLoss, ...prev];
+    saveToLocal('financial_losses', next);
+    return next;
+  });
+  await syncControllershipApi('losses', newLoss);
+  addAuditLog({ user: user?.name || 'Administrador', action: `Registrou perda (${newLoss.lossType}) de R$ ${newLoss.totalCost.toFixed(2)}: ${newLoss.reason}`, module: 'financial' });
+  return newLoss;
+ };
+
+ const deleteFinancialLoss = async (id: string) => {
+  setFinancialLosses(prev => {
+    const next = prev.map(l => l.id === id ? { ...l, isDeleted: true } : l);
+    saveToLocal('financial_losses', next);
+    return next;
+  });
+  await deleteControllershipApi('losses', id);
+ };
+
+ const updateFinancialSettings = async (fields: Partial<FinancialSettings>) => {
+  const next = { ...financialSettings, ...fields };
+  setFinancialSettings(next);
+  safeStorage.setItem('as_financial_settings', JSON.stringify(next));
+  await syncControllershipApi('settings', next);
+ };
+
+ const transferBetweenAccounts = async (params: {
+  fromAccountId: string;
+  toAccountId: string;
+  amount: number;
+  date: string;
+  notes?: string;
+ }): Promise<{ success: boolean; error?: string }> => {
+  const val = roundCurrency(safeNumber(params.amount, 0));
+  if (val <= 0) return { success: false, error: 'Informe um valor maior que zero.' };
+  if (!params.fromAccountId || !params.toAccountId || params.fromAccountId === params.toAccountId) {
+    return { success: false, error: 'Selecione duas contas diferentes para transferir.' };
+  }
+  const fromAcc = financialAccounts.find(a => a.id === params.fromAccountId);
+  const toAcc = financialAccounts.find(a => a.id === params.toAccountId);
+  const groupId = 'trf_' + Date.now();
+  const nowIso = new Date().toISOString();
+  const txDate = params.date || getTodayLocalIso();
+  const noteSuffix = params.notes ? ` — ${params.notes}` : '';
+
+  const outTx: FinancialTransaction = {
+    id: `${groupId}_out`,
+    tenantId: currentTenantId,
+    type: 'expense',
+    movementKind: 'transfer',
+    isTransfer: true,
+    transferGroupId: groupId,
+    accountId: params.fromAccountId,
+    destinationAccountId: params.toAccountId,
+    category: 'Transferência entre Contas',
+    categoryGroup: 'transfer',
+    contactName: toAcc?.name || 'Outra conta',
+    value: val,
+    date: txDate,
+    paymentMethod: 'bank_transfer',
+    notes: `Transferência para ${toAcc?.name || 'conta destino'}${noteSuffix}`,
+    reconciled: true,
+    reconciledToType: 'transfer',
+    reconciledToId: groupId,
+    createdAt: nowIso,
+  };
+  const inTx: FinancialTransaction = {
+    id: `${groupId}_in`,
+    tenantId: currentTenantId,
+    type: 'income',
+    movementKind: 'transfer',
+    isTransfer: true,
+    transferGroupId: groupId,
+    accountId: params.toAccountId,
+    destinationAccountId: params.fromAccountId,
+    category: 'Transferência entre Contas',
+    categoryGroup: 'transfer',
+    contactName: fromAcc?.name || 'Outra conta',
+    value: val,
+    date: txDate,
+    paymentMethod: 'bank_transfer',
+    notes: `Transferência recebida de ${fromAcc?.name || 'conta origem'}${noteSuffix}`,
+    reconciled: true,
+    reconciledToType: 'transfer',
+    reconciledToId: groupId,
+    createdAt: nowIso,
+  };
+
+  setTransactions(prev => {
+    const next = [inTx, outTx, ...prev];
+    saveToLocal('transactions', next);
+    return next;
+  });
+  addAuditLog({
+    user: user?.name || 'Administrador',
+    action: `Transferência interna R$ ${val.toFixed(2)}: ${fromAcc?.name || '?'} → ${toAcc?.name || '?'}`,
+    module: 'financial',
+  });
+  return { success: true };
+ };
+
+ const reverseTransaction = (id: string, reason: string): { success: boolean; error?: string } => {
+  const target = transactions.find(t => t.id === id);
+  if (!target) return { success: false, error: 'Lançamento não encontrado.' };
+  if (target.status === 'reversed' || target.isReversal) {
+    return { success: false, error: 'Este lançamento já foi estornado.' };
+  }
+  const cleanReason = reason.trim() || 'Estorno manual com rastreabilidade';
+  const groupId = target.transferGroupId;
+  const nowIso = new Date().toISOString();
+
+  setTransactions(prev => {
+    const updated = prev.map(t => {
+      if (t.id === id || (groupId && t.transferGroupId === groupId)) {
+        return { ...t, status: 'reversed' as const, reversalReason: cleanReason };
+      }
+      return t;
+    });
+    const reversalEntry: FinancialTransaction = {
+      id: 'rev_' + Date.now(),
+      tenantId: target.tenantId || currentTenantId,
+      type: target.type === 'income' ? 'expense' : 'income',
+      movementKind: 'reversal',
+      isReversal: true,
+      isTransfer: target.isTransfer,
+      reversedTransactionId: target.id,
+      reversalReason: cleanReason,
+      accountId: target.accountId,
+      category: `Estorno: ${target.category}`,
+      categoryGroup: target.categoryGroup,
+      contactName: target.contactName,
+      value: target.value,
+      date: getTodayLocalIso(),
+      paymentMethod: target.paymentMethod,
+      notes: `Estorno do lançamento ${target.id} (${target.category}). Motivo: ${cleanReason}`,
+      status: 'posted',
+      createdAt: nowIso,
+    };
+    const next = [reversalEntry, ...updated];
+    saveToLocal('transactions', next);
+    return next;
+  });
+
+  addAuditLog({
+    user: user?.name || 'Administrador',
+    action: `Estornou lançamento "${target.category}" (R$ ${Number(target.value).toFixed(2)}). Motivo: ${cleanReason}`,
+    module: 'financial',
+  });
+  return { success: true };
+ };
+
+ const reconcileTransaction = (id: string, reconciled: boolean) => {
+  setTransactions(prev => {
+    const next = prev.map(t => t.id === id ? { ...t, reconciled } : t);
+    saveToLocal('transactions', next);
+    return next;
+  });
+ };
+
+ const scopedFinancialAccounts = React.useMemo(() => {
+  return financialAccounts.filter(a => !a.isDeleted && belongsToTenant(a.tenantId));
+ }, [financialAccounts, currentTenantId]);
+
+ const scopedFinancialCategories = React.useMemo(() => {
+  const list = financialCategories.filter(c => c.isActive !== false && belongsToTenant(c.tenantId));
+  return list.length > 0 ? list : getDefaultFinancialCategories(currentTenantId);
+ }, [financialCategories, currentTenantId]);
+
+ const scopedOwnerDraws = React.useMemo(() => {
+  return ownerDraws.filter(d => !d.isDeleted && belongsToTenant(d.tenantId));
+ }, [ownerDraws, currentTenantId]);
+
+ const scopedFinancialLosses = React.useMemo(() => {
+  return financialLosses.filter(l => !l.isDeleted && belongsToTenant(l.tenantId));
+ }, [financialLosses, currentTenantId]);
+
  const contextValue = React.useMemo<DbContextType>(() => ({
   tenants: tenants || [],
   currentTenant: currentTenant || initialTenants[0],
@@ -3624,7 +4217,27 @@ export const DbProvider: React.FC<{ children: React.ReactNode }> = ({ children }
   simulateWebhookPayment,
   refundCharge,
   updatePaymentConfig,
-  exportFinancialReport
+  exportFinancialReport,
+  financialAccounts: scopedFinancialAccounts,
+  financialCategories: scopedFinancialCategories,
+  ownerDraws: scopedOwnerDraws,
+  financialLosses: scopedFinancialLosses,
+  financialSettings,
+  addFinancialAccount,
+  updateFinancialAccount,
+  deleteFinancialAccount,
+  addFinancialCategory,
+  updateFinancialCategory,
+  deleteFinancialCategory,
+  addOwnerDraw,
+  updateOwnerDraw,
+  deleteOwnerDraw,
+  addFinancialLoss,
+  deleteFinancialLoss,
+  updateFinancialSettings,
+  transferBetweenAccounts,
+  reverseTransaction,
+  reconcileTransaction
  }), [
   tenants,
   currentTenant,
@@ -3710,7 +4323,27 @@ export const DbProvider: React.FC<{ children: React.ReactNode }> = ({ children }
   simulateWebhookPayment,
   refundCharge,
   updatePaymentConfig,
-  exportFinancialReport
+  exportFinancialReport,
+  scopedFinancialAccounts,
+  scopedFinancialCategories,
+  scopedOwnerDraws,
+  scopedFinancialLosses,
+  financialSettings,
+  addFinancialAccount,
+  updateFinancialAccount,
+  deleteFinancialAccount,
+  addFinancialCategory,
+  updateFinancialCategory,
+  deleteFinancialCategory,
+  addOwnerDraw,
+  updateOwnerDraw,
+  deleteOwnerDraw,
+  addFinancialLoss,
+  deleteFinancialLoss,
+  updateFinancialSettings,
+  transferBetweenAccounts,
+  reverseTransaction,
+  reconcileTransaction
  ]);
 
  return (

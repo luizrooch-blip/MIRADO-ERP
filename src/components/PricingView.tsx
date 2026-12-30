@@ -4,6 +4,8 @@ import { useSubscription } from '../hooks/useSubscription';
 import { Product, ProductPaymentVariation } from '../types/erp';
 import type { StudioCostSnapshot, StudioRequest } from '../types/studio';
 import { calculateProductCostBreakdown } from '../utils/pricing';
+import { calculateOfficialProductPrice } from '../utils/costing';
+import { roundCurrency } from '../utils/finance';
 import { getChartPalette } from '../utils/theme';
 import { safeStorage } from '../utils/storage';
 import { createSupabaseBrowserClient } from '../lib/supabase/client';
@@ -25,6 +27,8 @@ import {
   Check,
   ArrowLeft,
   Sparkles,
+  ChevronDown,
+  ChevronUp,
 } from 'lucide-react';
 import { toast } from './Toast';
 import {
@@ -35,7 +39,6 @@ import {
   VaultHeader,
   VaultKpiSparkCard,
   VaultKpiGaugeCard,
-  VaultSplineChartCard,
   MotionReveal,
 } from './ui';
 
@@ -116,8 +119,14 @@ export const PricingView: React.FC<PricingViewProps> = ({
   // Auto-adjust prices per payment method to protect margin
   const [autoPassOnFees, setAutoPassOnFees] = useState<boolean>(true);
 
-  // Analytical preview tab
-  const [insightTab, setInsightTab] = useState<'channels' | 'costs'>('channels');
+  // Collapsible global atelier settings (keeps main page clean & focused)
+  const [showGlobalSettings, setShowGlobalSettings] = useState(false);
+
+  // SEBRAE productive hour-rate calculator (optional helper inside settings)
+  const [showHourCalc, setShowHourCalc] = useState(false);
+  const [hourCalcProLabore, setHourCalcProLabore] = useState<number>(2500);
+  const [hourCalcDaysMonth, setHourCalcDaysMonth] = useState<number>(22);
+  const [hourCalcHoursDay, setHourCalcHoursDay] = useState<number>(5);
 
   // Insumo selector temporary state
   const [tempMatId, setTempMatId] = useState('');
@@ -302,19 +311,25 @@ export const PricingView: React.FC<PricingViewProps> = ({
   useEffect(() => {
     if (settings && !activeStudioReq) {
       if (settings.laborHourlyRate) setLaborHourlyRate(settings.laborHourlyRate);
-      if (settings.minMarginPercent) setMinMargin(settings.minMarginPercent);
-      if (settings.idealMarginPercent) setIdealMargin(settings.idealMarginPercent);
-      if (settings.defaultMarginPercent) setTargetMarginPercent(settings.defaultMarginPercent);
+      if (settings.minMarginPercent !== undefined) setMinMargin(Math.max(0, Math.min(100, Number(settings.minMarginPercent) || 0)));
+      if (settings.idealMarginPercent !== undefined) setIdealMargin(Math.max(0, Math.min(100, Number(settings.idealMarginPercent) || 0)));
+      if (settings.defaultMarginPercent !== undefined) setTargetMarginPercent(Math.max(0, Math.min(100, Number(settings.defaultMarginPercent) || 0)));
       if (settings.taxPercent !== undefined) setCustomFeePix(settings.taxPercent);
     }
   }, [settings, activeStudioReq]);
 
   const handleSaveGlobalSettings = () => {
+    const safeMin = Math.max(0, Math.min(100, Number(minMargin) || 0));
+    const safeIdeal = Math.max(safeMin, Math.min(100, Number(idealMargin) || 0));
+    const safeTarget = Math.max(0, Math.min(100, Number(targetMarginPercent) || 0));
+    setMinMargin(safeMin);
+    setIdealMargin(safeIdeal);
+    setTargetMarginPercent(safeTarget);
     updateSettings({
       laborHourlyRate,
-      minMarginPercent: minMargin,
-      idealMarginPercent: idealMargin,
-      defaultMarginPercent: targetMarginPercent,
+      minMarginPercent: safeMin,
+      idealMarginPercent: safeIdeal,
+      defaultMarginPercent: safeTarget,
       taxPercent: customFeePix,
       indirectCosts: costEmbalagem + costEnergia + costFerramentas + costOperacional,
     });
@@ -372,15 +387,31 @@ export const PricingView: React.FC<PricingViewProps> = ({
     return calculateProductCostBreakdown(draftProduct, inventory, settings);
   }, [draftProduct, inventory, settings]);
 
-  const suggestedBasePrice = useMemo(() => {
-    const marginFrac = targetMarginPercent / 100;
-    if (marginFrac >= 0.99) return breakdown.totalBaseCost * 10;
-    return breakdown.totalBaseCost / (1 - marginFrac);
-  }, [breakdown.totalBaseCost, targetMarginPercent]);
+  // Official SEBRAE Markup Divisor / Gross-Up formula including Pix/base tax:
+  // Price = TotalBaseCost ÷ (1 − (PixFee% + TargetMargin%))
+  const officialBasePricing = useMemo(() => {
+    const manufacturingCost = breakdown.materialsCost + breakdown.lossCost + breakdown.laborCost;
+    const allocatedFixedCosts = breakdown.indirectCostsTotal;
+    return calculateOfficialProductPrice({
+      manufacturingCost,
+      allocatedFixedCosts,
+      variableTaxesPercent: Math.max(0, customFeePix),
+      targetMarginPercent: Math.max(0, Math.min(100, targetMarginPercent)),
+    });
+  }, [
+    breakdown.materialsCost,
+    breakdown.lossCost,
+    breakdown.laborCost,
+    breakdown.indirectCostsTotal,
+    customFeePix,
+    targetMarginPercent,
+  ]);
+
+  const suggestedBasePrice = officialBasePricing.suggestedPrice;
 
   const basePriceFinal = useMemo(() => {
     const overrideVal = parseFloat(overridePriceStr);
-    return !isNaN(overrideVal) && overrideVal > 0 ? overrideVal : suggestedBasePrice;
+    return !isNaN(overrideVal) && overrideVal > 0 ? roundCurrency(overrideVal) : suggestedBasePrice;
   }, [overridePriceStr, suggestedBasePrice]);
 
   const paymentMethodDetails = useMemo(() => {
@@ -415,21 +446,26 @@ export const PricingView: React.FC<PricingViewProps> = ({
       },
     ];
 
-    return methods.map((m) => {
-      const feeFrac = m.fee / 100;
-      const taxCost = breakdown.totalBaseCost * feeFrac;
-      const totalCostWithTax = breakdown.totalBaseCost + taxCost;
+    const pixFeeFrac = Math.max(0, Math.min(0.99, customFeePix / 100));
+    const pixNetRevenue = basePriceFinal * (1 - pixFeeFrac);
 
+    return methods.map((m) => {
+      const feeFrac = Math.max(0, Math.min(0.99, m.fee / 100));
       let methodPrice = basePriceFinal;
       const customVal = parseFloat(m.customPriceStr);
+      const passedOnPrice = roundCurrency(pixNetRevenue / Math.max(0.01, 1 - feeFrac));
 
       if (!isNaN(customVal) && customVal > 0) {
-        methodPrice = customVal;
+        methodPrice = roundCurrency(customVal);
       } else if (autoPassOnFees && m.id !== 'pix') {
-        methodPrice = basePriceFinal / (1 - Math.min(0.8, feeFrac));
+        // Gross-up preserving exact Pix net revenue (R$) without double-charging Pix tax
+        methodPrice = passedOnPrice;
       }
 
-      const netProfit = methodPrice - totalCostWithTax;
+      // CORRECT SEBRAE RULE: intermediary/tax fee is ALWAYS assessed on the SELLING PRICE, never on cost!
+      const taxCost = roundCurrency(methodPrice * feeFrac);
+      const totalCostWithTax = roundCurrency(breakdown.totalBaseCost + taxCost);
+      const netProfit = roundCurrency(methodPrice - totalCostWithTax);
       const marginPercent = methodPrice > 0 ? (netProfit / methodPrice) * 100 : 0;
 
       return {
@@ -439,9 +475,7 @@ export const PricingView: React.FC<PricingViewProps> = ({
         feePercent: m.fee,
         taxCost,
         totalCostWithTax,
-        suggestedPrice: autoPassOnFees
-          ? basePriceFinal / (1 - Math.min(0.8, feeFrac))
-          : basePriceFinal,
+        suggestedPrice: autoPassOnFees && m.id !== 'pix' ? passedOnPrice : basePriceFinal,
         methodPrice,
         netProfit,
         marginPercent,
@@ -462,21 +496,9 @@ export const PricingView: React.FC<PricingViewProps> = ({
   ]);
 
   const pixDetail = paymentMethodDetails[0];
-  const avgChannelFee =
-    (customFeePix + customFeeCard1x + customFeeCard12x + customFeeMarketplace) / 4;
   const effectiveMarginPct = pixDetail
     ? Math.max(0, Math.min(100, pixDetail.marginPercent))
     : targetMarginPercent;
-
-  const splineChannelData = useMemo(
-    () =>
-      paymentMethodDetails.map((m) => ({
-        label: m.shortLabel,
-        primary: Number(m.methodPrice.toFixed(2)),
-        secondary: Number(Math.max(0, m.netProfit).toFixed(2)),
-      })),
-    [paymentMethodDetails]
-  );
 
   // Load existing product parameters for editing or cloning
   const handleProductLoad = (prodId: string) => {
@@ -751,8 +773,8 @@ export const PricingView: React.FC<PricingViewProps> = ({
 
       {/* 1. HEADER */}
       <VaultHeader
-        title="Motor de Precificação"
-        subtitle="Estruture insumos (BOM), mão de obra, custos indiretos e preços protegidos por canal de venda."
+        title="Precificação"
+        subtitle="Veja em reais quanto custa produzir, por quanto vender e quanto sobra limpo."
         utilities={
           <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
             <select
@@ -794,29 +816,14 @@ export const PricingView: React.FC<PricingViewProps> = ({
         }
       />
 
-      {/* 2. 4-CARD KPI STRIP */}
+      {/* 2. 4-CARD SUMMARY IN REAL CURRENCY (R$) */}
       <MotionReveal blur>
         <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-          <VaultKpiSparkCard
-            id="pricing-base"
-            variant="obsidian"
-            icon={<DollarSign size={17} />}
-            label="Preço Base (Pix)"
-            value={`R$ ${basePriceFinal.toLocaleString('pt-BR', {
-              minimumFractionDigits: 2,
-              maximumFractionDigits: 2,
-            })}`}
-            deltaText={`Sugerido: R$ ${suggestedBasePrice.toFixed(2)}`}
-            trend={pixDetail && pixDetail.netProfit >= 0 ? 'up' : 'down'}
-            accentHex={chartColors.primary}
-            sparkData={paymentMethodDetails.map((m) => m.methodPrice)}
-          />
-
           <VaultKpiSparkCard
             id="pricing-cost"
             variant="light"
             icon={<Layers size={17} />}
-            label="Custo Total Real (Base)"
+            label="Custo Total"
             value={`R$ ${breakdown.totalBaseCost.toLocaleString('pt-BR', {
               minimumFractionDigits: 2,
               maximumFractionDigits: 2,
@@ -832,193 +839,66 @@ export const PricingView: React.FC<PricingViewProps> = ({
             ]}
           />
 
+          <VaultKpiSparkCard
+            id="pricing-base"
+            variant="obsidian"
+            icon={<DollarSign size={17} />}
+            label="Preço de Venda (Pix)"
+            value={`R$ ${basePriceFinal.toLocaleString('pt-BR', {
+              minimumFractionDigits: 2,
+              maximumFractionDigits: 2,
+            })}`}
+            deltaText={
+              overridePriceStr && parseFloat(overridePriceStr) > 0
+                ? `Sugerido: R$ ${suggestedBasePrice.toFixed(2)}`
+                : 'Calculado pela margem alvo'
+            }
+            trend={pixDetail && pixDetail.netProfit >= 0 ? 'up' : 'down'}
+            accentHex={chartColors.primary}
+            sparkData={paymentMethodDetails.map((m) => m.methodPrice)}
+          />
+
+          <VaultKpiSparkCard
+            id="pricing-profit"
+            variant="light"
+            icon={<ShieldCheck size={17} />}
+            label="Lucro Líquido (Pix)"
+            value={`R$ ${(pixDetail?.netProfit ?? 0).toLocaleString('pt-BR', {
+              minimumFractionDigits: 2,
+              maximumFractionDigits: 2,
+            })}`}
+            deltaText={
+              pixDetail && pixDetail.taxCost > 0
+                ? `Já descontando R$ ${pixDetail.taxCost.toFixed(2)} de taxa`
+                : 'Valor limpo que sobra pra você'
+            }
+            trend={(pixDetail?.netProfit ?? 0) >= 0 ? 'up' : 'down'}
+            accentHex="#059669"
+            sparkData={paymentMethodDetails.map((m) => Math.max(0, m.netProfit))}
+          />
+
           <VaultKpiGaugeCard
             id="pricing-margin"
             icon={<Percent size={17} />}
-            label="Margem Líquida (Pix)"
-            value={`${(pixDetail?.marginPercent ?? targetMarginPercent).toFixed(1)}%`}
+            label="Margem Real (Pix)"
+            value={`${(pixDetail?.marginPercent ?? Math.min(85, targetMarginPercent)).toFixed(1)}%`}
             deltaText={
-              (pixDetail?.marginPercent ?? 0) >= idealMargin
-                ? `Acima da meta ideal (${idealMargin}%)`
-                : (pixDetail?.marginPercent ?? 0) >= minMargin
-                ? `Acima do mínimo (${minMargin}%)`
-                : `Abaixo do mínimo (${minMargin}%)`
+              (pixDetail?.marginPercent ?? 0) >= Math.min(85, idealMargin)
+                ? `Meta ideal atingida (${Math.min(85, idealMargin)}%)`
+                : (pixDetail?.marginPercent ?? 0) >= Math.min(85, minMargin)
+                ? `Acima do mínimo (${Math.min(85, minMargin)}%)`
+                : `Abaixo do mínimo (${Math.min(85, minMargin)}%)`
             }
-            trend={(pixDetail?.marginPercent ?? 0) >= minMargin ? 'up' : 'down'}
-            gaugePercent={effectiveMarginPct}
-            gaugeTopLabel={`${targetMarginPercent}%`}
+            trend={(pixDetail?.marginPercent ?? 0) >= Math.min(85, minMargin) ? 'up' : 'down'}
+            gaugePercent={Math.max(0, Math.min(100, effectiveMarginPct))}
+            gaugeTopLabel={`${Math.min(85, targetMarginPercent)}%`}
             gaugeBottomLabel="Alvo"
-            tone={(pixDetail?.marginPercent ?? 0) >= minMargin ? 'emerald' : 'rose'}
-          />
-
-          <VaultKpiGaugeCard
-            id="pricing-fees"
-            icon={<CreditCard size={17} />}
-            label="Carga Média de Taxas"
-            value={`${avgChannelFee.toFixed(1)}%`}
-            deltaText={`Perda técnica configurada: ${lossPercent}%`}
-            trend="neutral"
-            gaugePercent={Math.min(100, Math.round(avgChannelFee * 2.5))}
-            gaugeTopLabel={`${lossPercent}%`}
-            gaugeBottomLabel="Perda"
-            tone="amber"
+            tone={(pixDetail?.marginPercent ?? 0) >= Math.min(85, minMargin) ? 'emerald' : 'rose'}
           />
         </div>
       </MotionReveal>
 
-      {/* 3. MIDDLE ANALYTICAL & CHANNEL TABLE SPLIT ROW */}
-      <MotionReveal inView delay={0.04}>
-        <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-stretch">
-          <div className="xl:col-span-6">
-            <VaultSplineChartCard
-              title="Preço Aplicado vs Lucro Líquido por Canal"
-              subtitle="Comparativo automático considerando taxas de cada meio de pagamento"
-              primaryLabel="Preço Final (R$)"
-              secondaryLabel="Lucro Líquido (R$)"
-              primaryColor={chartColors.primary}
-              secondaryColor={chartColors.accent}
-              data={splineChannelData}
-              valueFormatter={(v) => `R$ ${v.toFixed(0)}`}
-            />
-          </div>
-
-          <Card padding="md" className="xl:col-span-6 flex flex-col justify-between">
-            <div className="space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <h3 className="text-sm sm:text-base font-bold text-[var(--fg)] tracking-tight">
-                    Composição & Variação por Canal
-                  </h3>
-                  <p className="text-xs text-[var(--fg-muted)]">
-                    Auditoria instantânea da margem e dos pilares do custo real
-                  </p>
-                </div>
-
-                <div className="flex items-center gap-1 p-1 rounded-xl bg-[var(--surface-subtle)] border border-[var(--border)]">
-                  <button
-                    type="button"
-                    onClick={() => setInsightTab('channels')}
-                    className={`px-2.5 py-1 rounded-lg text-xs font-semibold cursor-pointer transition-colors ${
-                      insightTab === 'channels'
-                        ? 'bg-[var(--primary)] text-[var(--primary-foreground)] shadow-xs'
-                        : 'text-[var(--fg-muted)] hover:text-[var(--fg)]'
-                    }`}
-                  >
-                    Canais
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setInsightTab('costs')}
-                    className={`px-2.5 py-1 rounded-lg text-xs font-semibold cursor-pointer transition-colors ${
-                      insightTab === 'costs'
-                        ? 'bg-[var(--primary)] text-[var(--primary-foreground)] shadow-xs'
-                        : 'text-[var(--fg-muted)] hover:text-[var(--fg)]'
-                    }`}
-                  >
-                    Pilares do Custo
-                  </button>
-                </div>
-              </div>
-
-              {insightTab === 'channels' ? (
-                <div className="border border-[var(--border)] rounded-xl overflow-hidden divide-y divide-[var(--border-subtle)]">
-                  <div className="hidden sm:grid grid-cols-12 px-3 py-2 bg-[var(--table-header)] text-[11px] font-semibold uppercase tracking-wider text-[var(--fg-muted)]">
-                    <span className="col-span-4">Canal</span>
-                    <span className="col-span-2 text-center">Taxa</span>
-                    <span className="col-span-3 text-right">Preço</span>
-                    <span className="col-span-3 text-right">Lucro / Margem</span>
-                  </div>
-                  {paymentMethodDetails.map((m) => (
-                    <React.Fragment key={m.methodId}>
-                      <div className="sm:hidden flex items-center justify-between gap-2 px-3 py-2.5 text-xs">
-                        <div className="min-w-0">
-                          <p className="font-semibold text-[var(--fg)] truncate">{m.shortLabel}</p>
-                          <p className="text-[10.5px] font-mono text-[var(--fg-muted)]">Taxa: {m.feePercent}%</p>
-                        </div>
-                        <div className="text-right shrink-0">
-                          <p className="font-mono tabular-nums font-bold text-[var(--fg)]">
-                            R$ {m.methodPrice.toFixed(2)}
-                          </p>
-                          <p
-                            className={`text-[10.5px] font-mono tabular-nums font-semibold ${
-                              m.netProfit >= 0
-                                ? 'text-emerald-600 dark:text-emerald-400'
-                                : 'text-rose-600 dark:text-rose-400'
-                            }`}
-                          >
-                            Margem {m.marginPercent.toFixed(1)}%
-                          </p>
-                        </div>
-                      </div>
-
-                      <div className="hidden sm:grid grid-cols-12 items-center px-3 py-2.5 text-xs hover:bg-[var(--table-hover)]">
-                        <span className="col-span-4 font-semibold text-[var(--fg)] truncate pr-2">
-                          {m.shortLabel}
-                        </span>
-                        <span className="col-span-2 text-center font-mono tabular-nums text-[var(--fg-muted)]">
-                          {m.feePercent}%
-                        </span>
-                        <span className="col-span-3 text-right font-mono tabular-nums font-bold text-[var(--fg)]">
-                          R$ {m.methodPrice.toFixed(2)}
-                        </span>
-                        <span
-                          className={`col-span-3 text-right font-mono tabular-nums font-semibold ${
-                            m.netProfit >= 0
-                              ? 'text-emerald-600 dark:text-emerald-400'
-                              : 'text-rose-600 dark:text-rose-400'
-                          }`}
-                        >
-                          {m.marginPercent.toFixed(1)}%
-                        </span>
-                      </div>
-                    </React.Fragment>
-                  ))}
-                </div>
-              ) : (
-                <div className="border border-[var(--border)] rounded-xl overflow-hidden divide-y divide-[var(--border-subtle)] text-xs">
-                  {[
-                    {
-                      label: 'Insumos Diretos (BOM)',
-                      val: breakdown.materialsCost,
-                      note: `${selectedInsumos.length} itens`,
-                    },
-                    {
-                      label: 'Perda Técnica Estimada',
-                      val: breakdown.lossCost,
-                      note: `${breakdown.lossPercent}%`,
-                    },
-                    {
-                      label: 'Mão de Obra Direta',
-                      val: breakdown.laborCost,
-                      note: `${laborTimeInput}${laborTimeUnit} × R$ ${breakdown.laborHourlyRate.toFixed(0)}/h`,
-                    },
-                    {
-                      label: 'Custos Indiretos',
-                      val: breakdown.indirectCostsTotal,
-                      note: 'Emb. + Energia + Op.',
-                    },
-                  ].map((row) => (
-                    <div
-                      key={row.label}
-                      className="flex items-center justify-between px-3.5 py-2.5 hover:bg-[var(--table-hover)]"
-                    >
-                      <div>
-                        <p className="font-semibold text-[var(--fg)]">{row.label}</p>
-                        <p className="text-[10.5px] text-[var(--fg-subtle)] font-mono">{row.note}</p>
-                      </div>
-                      <span className="font-mono tabular-nums font-bold text-[var(--fg)]">
-                        R$ {row.val.toFixed(2)}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-          </Card>
-        </div>
-      </MotionReveal>
-
-      {/* 4. MAIN SIMULATION WORKSPACE */}
+      {/* 3. MAIN SIMULATION WORKSPACE */}
       <MotionReveal inView delay={0.05}>
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
           {/* LEFT COLUMN */}
@@ -1336,57 +1216,205 @@ export const PricingView: React.FC<PricingViewProps> = ({
                 <div className="border-b border-[var(--border-subtle)] pb-3 flex items-center justify-between">
                   <div>
                     <h4 className="font-bold text-base text-[var(--fg)] tracking-tight">
-                      Calculadora & Variação de Preço
+                      Quanto Cobrar e Quanto Sobra
                     </h4>
                     <p className="text-xs text-[var(--fg-muted)]">
-                      Ajuste margens e proteja o lucro em cada canal
+                      Escolha sua margem e veja o lucro direto em reais
                     </p>
                   </div>
                   <Calculator size={18} className="text-[var(--accent)]" />
                 </div>
 
-                {/* Target Margin Slider */}
-                <div className="space-y-3 bg-[var(--surface-subtle)] p-4 rounded-xl border border-[var(--border)]">
-                  <div className="flex justify-between items-center">
-                    <span className="text-xs font-semibold text-[var(--fg-secondary)] flex items-center">
-                      Margem de Lucro Desejada
-                      <HelpHint
-                        title="Margem de Lucro (% sobre o Preço de Venda)"
-                        description="Percentual do preço final que sobra livre como lucro da empresa depois de pagar todos os custos da peça."
-                        howToCalculate="Fórmula oficial: Custo Total Base ÷ (1 − Margem%). Ex.: custo R$ 50 com 50% de margem → R$ 100."
-                        impact="Quanto maior a margem, maior o preço sugerido e o lucro retido para reinvestir no ateliê."
-                      />
-                    </span>
-                    <span className="text-2xl font-bold text-[var(--fg)] font-mono tabular-nums">
-                      {targetMarginPercent}%
-                    </span>
-                  </div>
+                {/* Target Margin Slider — Clean 0–85% range */}
+                {(() => {
+                  const SLIDER_MAX = 85;
+                  const safeMin = Math.max(0, Math.min(SLIDER_MAX, Number(minMargin) || 0));
+                  const safeIdeal = Math.max(safeMin, Math.min(SLIDER_MAX, Number(idealMargin) || 0));
+                  const rawTarget = Math.max(0, Number(targetMarginPercent) || 0);
+                  const safeTarget = Math.min(SLIDER_MAX, rawTarget);
+                  const hasInvalidMarginParam = rawTarget > SLIDER_MAX;
 
-                  <div className="py-1">
-                    <input
-                      type="range"
-                      min="0"
-                      max="100"
-                      value={targetMarginPercent}
-                      onChange={(e) => {
-                        const val = Number(e.target.value);
-                        setTargetMarginPercent(val);
-                        setOverridePriceStr('');
-                      }}
-                      className="w-full h-2.5 sm:h-2 rounded-lg appearance-none cursor-pointer accent-[var(--primary)] focus:outline-none"
-                      style={{
-                        background: `linear-gradient(to right, var(--primary) 0%, var(--primary) ${targetMarginPercent}%, var(--border-strong) ${targetMarginPercent}%, var(--border-strong) 100%)`,
-                      }}
-                    />
-                  </div>
+                  const ratio = Math.max(0, Math.min(1, safeTarget / SLIDER_MAX));
+                  const isBelowMin = safeTarget < safeMin;
+                  const isIdeal = safeTarget >= safeIdeal;
+                  const equivalentMarginFromRaw =
+                    rawTarget > 95 ? Number(((rawTarget / (100 + rawTarget)) * 100).toFixed(1)) : null;
 
-                  <div className="flex justify-between text-[10.5px] font-semibold font-mono tabular-nums text-[var(--fg-muted)]">
-                    <span>0%</span>
-                    <span className="text-rose-600 dark:text-rose-400">Mín: {minMargin}%</span>
-                    <span className="text-emerald-700 dark:text-emerald-400">Ideal: {idealMargin}%</span>
-                    <span>100%</span>
-                  </div>
-                </div>
+                  // Semantic design-system tokens for instant visual feedback
+                  const accentColor = isBelowMin ? '#E11D48' : isIdeal ? '#059669' : '#D97706';
+                  const ringColor = isBelowMin
+                    ? 'rgba(225, 29, 72, 0.22)'
+                    : isIdeal
+                      ? 'rgba(5, 150, 105, 0.22)'
+                      : 'rgba(217, 119, 6, 0.22)';
+                  const restTrack = 'rgba(148, 163, 184, 0.26)';
+                  const fillStop = `calc(10px + (100% - 20px) * ${ratio.toFixed(4)})`;
+                  const trackGradient = `linear-gradient(to right, ${accentColor} 0%, ${accentColor} ${fillStop}, ${restTrack} ${fillStop}, ${restTrack} 100%)`;
+
+                  const presets = Array.from(
+                    new Map(
+                      [
+                        { label: '30%', value: 30 },
+                        { label: '40%', value: 40 },
+                        { label: '50%', value: 50 },
+                        { label: '60%', value: 60 },
+                        { label: 'Mín', value: safeMin },
+                        { label: 'Ideal', value: safeIdeal },
+                      ]
+                        .filter((p) => p.value >= 0 && p.value <= SLIDER_MAX)
+                        .map((p) => [p.value, p])
+                    ).values()
+                  ).sort((a, b) => a.value - b.value);
+
+                  const applyMarginValue = (nextVal: number) => {
+                    const clamped = Math.max(0, Math.min(SLIDER_MAX, Number.isFinite(nextVal) ? nextVal : 0));
+                    setTargetMarginPercent(clamped);
+                    setOverridePriceStr('');
+                  };
+
+                  return (
+                    <div className="space-y-3.5 bg-[var(--surface-subtle)] p-4 sm:p-5 rounded-2xl border border-[var(--border)]">
+                      {/* Header row: title + status pill + editable numeric input */}
+                      <div className="flex flex-wrap items-center justify-between gap-3">
+                        <div className="space-y-1.5 min-w-0">
+                          <span className="text-xs font-semibold text-[var(--fg-secondary)] flex items-center">
+                            Margem de Lucro
+                            <HelpHint
+                              title="Quanto do preço vira lucro"
+                              description="É a fatia do preço final que sobra limpa para você depois de pagar custos e taxas."
+                              howToCalculate="Ex.: se o custo é R$ 50 e a margem é 50%, o preço fica R$ 100 (R$ 50 paga o custo e R$ 50 é lucro)."
+                            />
+                          </span>
+                          <span
+                            className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold border transition-colors ${
+                              isBelowMin
+                                ? 'bg-rose-500/10 text-rose-700 dark:text-rose-300 border-rose-500/25'
+                                : isIdeal
+                                  ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/25'
+                                  : 'bg-amber-500/10 text-amber-800 dark:text-amber-300 border-amber-500/25'
+                            }`}
+                          >
+                            <span
+                              className="w-1.5 h-1.5 rounded-full shrink-0"
+                              style={{ backgroundColor: accentColor }}
+                              aria-hidden="true"
+                            />
+                            {isBelowMin
+                              ? 'Abaixo da margem mínima'
+                              : isIdeal
+                                ? 'Margem ideal atingida'
+                                : 'Faixa aceitável'}
+                          </span>
+                        </div>
+
+                        <label className="relative inline-flex items-center shrink-0">
+                          <span className="sr-only">Valor numérico da margem desejada (%)</span>
+                          <input
+                            type="number"
+                            min={0}
+                            max={SLIDER_MAX}
+                            step={0.5}
+                            value={safeTarget}
+                            onChange={(e) => {
+                              const raw = e.target.value;
+                              if (raw === '') {
+                                applyMarginValue(0);
+                                return;
+                              }
+                              applyMarginValue(parseFloat(raw));
+                            }}
+                            className="w-[92px] sm:w-[100px] h-11 pl-3 pr-7 rounded-xl border border-[var(--input-border)] bg-[var(--input-bg)] text-right text-lg sm:text-xl font-bold font-mono tabular-nums focus:outline-none focus:ring-2 transition-shadow"
+                            style={{
+                              color: accentColor,
+                              ['--tw-ring-color' as string]: ringColor,
+                            }}
+                          />
+                          <span
+                            className="pointer-events-none absolute right-2.5 text-sm font-bold font-mono"
+                            style={{ color: accentColor }}
+                          >
+                            %
+                          </span>
+                        </label>
+                      </div>
+
+                      {hasInvalidMarginParam && equivalentMarginFromRaw !== null && (
+                        <div className="rounded-xl border border-amber-500/35 bg-amber-500/10 p-2.5 text-[11px] text-amber-900 dark:text-amber-200 flex flex-wrap items-center justify-between gap-2">
+                          <span>
+                            Valor salvo ({rawTarget}%) está acima da faixa de venda (0–85%).
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => applyMarginValue(equivalentMarginFromRaw)}
+                            className="shrink-0 px-2.5 py-1 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-semibold cursor-pointer transition-colors"
+                          >
+                            Ajustar p/ {equivalentMarginFromRaw}%
+                          </button>
+                        </div>
+                      )}
+
+                      {/* Native 60fps range input */}
+                      <div className="space-y-1.5">
+                        <input
+                          type="range"
+                          min={0}
+                          max={SLIDER_MAX}
+                          step={0.5}
+                          value={safeTarget}
+                          onChange={(e) => applyMarginValue(Number(e.target.value))}
+                          aria-label="Margem de Lucro Desejada"
+                          className="mirado-range-slider"
+                          style={
+                            {
+                              ['--slider-accent']: accentColor,
+                              ['--slider-ring']: ringColor,
+                              ['--slider-track-rest']: restTrack,
+                              ['--slider-track-bg']: trackGradient,
+                            } as React.CSSProperties
+                          }
+                        />
+
+                        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-[11px] text-[var(--fg-muted)] font-medium">
+                          <span className="font-mono tabular-nums">0%</span>
+                          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                            <span className="inline-flex items-center gap-1.5 font-mono tabular-nums">
+                              <span className="w-2 h-2 rounded-full bg-rose-500" aria-hidden="true" />
+                              <span className="text-[var(--fg-secondary)]">Mín: {safeMin}%</span>
+                            </span>
+                            <span className="inline-flex items-center gap-1.5 font-mono tabular-nums">
+                              <span className="w-2 h-2 rounded-full bg-emerald-500" aria-hidden="true" />
+                              <span className="text-[var(--fg-secondary)]">Ideal: {safeIdeal}%</span>
+                            </span>
+                          </div>
+                          <span className="font-mono tabular-nums">{SLIDER_MAX}%</span>
+                        </div>
+                      </div>
+
+                      {/* Quick preset pills */}
+                      <div className="flex flex-wrap items-center gap-1.5 pt-1.5 border-t border-[var(--border-subtle)]">
+                        {presets.map((preset) => {
+                          const isActive = Math.abs(safeTarget - preset.value) < 0.01;
+                          return (
+                            <button
+                              key={`${preset.label}-${preset.value}`}
+                              type="button"
+                              onClick={() => applyMarginValue(preset.value)}
+                              className={`px-2.5 py-1 min-h-[28px] rounded-lg text-[11px] font-semibold font-mono tabular-nums border transition-colors cursor-pointer ${
+                                isActive
+                                  ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)] shadow-xs'
+                                  : 'bg-[var(--surface)] text-[var(--fg-secondary)] border-[var(--border)] hover:bg-[var(--surface-hover)] hover:text-[var(--fg)]'
+                              }`}
+                            >
+                              {preset.label === 'Mín' || preset.label === 'Ideal'
+                                ? `${preset.label} (${preset.value}%)`
+                                : preset.label}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  );
+                })()}
 
                 {/* Base Suggested Price & Base Override (Featured Brand Surface) */}
                 <div className="bg-[var(--primary-soft)] border border-[var(--primary-soft-border)] text-[var(--fg)] p-4 rounded-xl text-center space-y-2.5">
@@ -1418,14 +1446,90 @@ export const PricingView: React.FC<PricingViewProps> = ({
                       />
                     </div>
                   </div>
+
+                  {/* Clean Real-Money Visual Breakdown (Custos · Taxa · Lucro) */}
+                  {pixDetail && pixDetail.methodPrice > 0 && (() => {
+                    const price = pixDetail.methodPrice;
+                    const costShare = Math.min(100, Math.max(0, (breakdown.totalBaseCost / price) * 100));
+                    const taxShare = Math.min(100 - costShare, Math.max(0, (pixDetail.taxCost / price) * 100));
+                    const profitShare = Math.max(0, 100 - costShare - taxShare);
+                    return (
+                      <div className="pt-3 border-t border-[var(--primary-soft-border)] text-left space-y-2.5">
+                        {/* Proportional composition bar */}
+                        <div className="h-2.5 w-full rounded-full overflow-hidden flex bg-[var(--border)]">
+                          <div
+                            className="h-full bg-slate-500 dark:bg-slate-400 transition-all duration-200"
+                            style={{ width: `${costShare}%` }}
+                            title={`Custos: ${costShare.toFixed(1)}%`}
+                          />
+                          {pixDetail.taxCost > 0 && (
+                            <div
+                              className="h-full bg-amber-500 transition-all duration-200"
+                              style={{ width: `${taxShare}%` }}
+                              title={`Taxa: ${taxShare.toFixed(1)}%`}
+                            />
+                          )}
+                          <div
+                            className={`h-full transition-all duration-200 ${
+                              pixDetail.netProfit >= 0 ? 'bg-emerald-500' : 'bg-rose-500'
+                            }`}
+                            style={{ width: `${profitShare}%` }}
+                            title={`Lucro: ${profitShare.toFixed(1)}%`}
+                          />
+                        </div>
+
+                        <div className="space-y-1.5 text-xs">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="inline-flex items-center gap-1.5 text-[var(--fg-secondary)]">
+                              <span className="w-2 h-2 rounded-full bg-slate-500 dark:bg-slate-400" />
+                              Custos (materiais + trabalho + extras)
+                            </span>
+                            <span className="font-mono tabular-nums font-semibold text-[var(--fg)]">
+                              − R$ {breakdown.totalBaseCost.toFixed(2)}
+                            </span>
+                          </div>
+                          {pixDetail.taxCost > 0 && (
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="inline-flex items-center gap-1.5 text-[var(--fg-secondary)]">
+                                <span className="w-2 h-2 rounded-full bg-amber-500" />
+                                Taxa / imposto ({pixDetail.feePercent}%)
+                              </span>
+                              <span className="font-mono tabular-nums font-semibold text-[var(--fg)]">
+                                − R$ {pixDetail.taxCost.toFixed(2)}
+                              </span>
+                            </div>
+                          )}
+                          <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-[var(--primary-soft-border)]">
+                            <span className="inline-flex items-center gap-1.5 font-bold text-[var(--fg)]">
+                              <span
+                                className={`w-2 h-2 rounded-full ${
+                                  pixDetail.netProfit >= 0 ? 'bg-emerald-500' : 'bg-rose-500'
+                                }`}
+                              />
+                              Sobra limpo pra você
+                            </span>
+                            <span
+                              className={`font-mono tabular-nums font-bold ${
+                                pixDetail.netProfit >= 0
+                                  ? 'text-emerald-700 dark:text-emerald-400'
+                                  : 'text-rose-600 dark:text-rose-400'
+                              }`}
+                            >
+                              R$ {pixDetail.netProfit.toFixed(2)} ({pixDetail.marginPercent.toFixed(1)}%)
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })()}
                 </div>
 
                 {/* Auto-Repasse toggle */}
                 <div className="flex items-center justify-between bg-[var(--surface-subtle)] p-3 rounded-xl border border-[var(--border)] text-xs">
                   <div className="pr-2">
-                    <p className="font-semibold text-[var(--fg)]">Repasse Automático de Taxas</p>
+                    <p className="font-semibold text-[var(--fg)]">Repassar taxa nos outros canais</p>
                     <p className="text-[11px] text-[var(--fg-muted)]">
-                      Ajusta cada canal para preservar a margem líquida
+                      Ajusta Cartão e Marketplace para manter o mesmo lucro do Pix
                     </p>
                   </div>
                   <button
@@ -1459,8 +1563,8 @@ export const PricingView: React.FC<PricingViewProps> = ({
                       >
                         <div className="min-w-0">
                           <p className="font-semibold text-[var(--fg)] truncate">{m.methodLabel}</p>
-                          <p className="text-[10.5px] text-[var(--fg-subtle)] font-mono">
-                            Taxa: {m.feePercent}%
+                          <p className="text-[10.5px] text-[var(--fg-subtle)] font-mono tabular-nums">
+                            Taxa: {m.feePercent}% (R$ {m.taxCost.toFixed(2)})
                           </p>
                         </div>
                         <div className="text-right shrink-0">
@@ -1517,20 +1621,32 @@ export const PricingView: React.FC<PricingViewProps> = ({
         </div>
       </MotionReveal>
 
-      {/* 5. GLOBAL ATELIER CONFIGURATION PANEL */}
+      {/* 4. COLLAPSIBLE GLOBAL ATELIER CONFIGURATION PANEL */}
       <MotionReveal inView delay={0.05}>
-        <Card padding="lg" className="space-y-5">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-subtle)] pb-3">
-            <h4 className="font-bold text-base text-[var(--fg)] flex items-center gap-2 tracking-tight">
-              <Settings size={17} className="text-[var(--fg-muted)]" />
-              <span>Parâmetros Globais do Ateliê e Taxas de Venda</span>
-            </h4>
-            <span className="text-xs text-[var(--fg-muted)]">
-              Valores padrão usados em novas simulações e receitas
+        <Card padding="md" className="space-y-4">
+          <button
+            type="button"
+            onClick={() => setShowGlobalSettings((prev) => !prev)}
+            className="w-full flex flex-wrap items-center justify-between gap-3 text-left cursor-pointer"
+          >
+            <div className="min-w-0">
+              <h4 className="font-bold text-sm sm:text-base text-[var(--fg)] flex items-center gap-2 tracking-tight">
+                <Settings size={16} className="text-[var(--fg-muted)] shrink-0" />
+                <span>Parâmetros do Ateliê e Taxas</span>
+              </h4>
+              <p className="text-xs text-[var(--fg-muted)] font-mono tabular-nums mt-0.5">
+                Hora: R$ {laborHourlyRate.toFixed(0)}/h · Extras: R$ {(costEmbalagem + costEnergia + costFerramentas + costOperacional).toFixed(2)} · Perda: {lossPercent}% · Mín: {minMargin}% · Ideal: {idealMargin}%
+              </p>
+            </div>
+            <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-[var(--border)] bg-[var(--surface-subtle)] text-xs font-semibold text-[var(--fg-secondary)] shrink-0">
+              {showGlobalSettings ? 'Ocultar' : 'Ajustar'}
+              {showGlobalSettings ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
             </span>
-          </div>
+          </button>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 text-xs">
+          {showGlobalSettings && (
+            <div className="space-y-4 pt-3 border-t border-[var(--border-subtle)]">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 text-xs">
             {/* Mão de Obra */}
             <div className="bg-[var(--surface-subtle)] p-4 border border-[var(--border)] rounded-xl space-y-3">
               <h5 className="font-bold text-[var(--fg-secondary)] flex items-center gap-1.5 text-xs">
@@ -1547,6 +1663,69 @@ export const PricingView: React.FC<PricingViewProps> = ({
                   className={`${inputCls} font-mono tabular-nums font-bold`}
                 />
               </div>
+              <button
+                type="button"
+                onClick={() => setShowHourCalc((prev) => !prev)}
+                className="text-[11px] font-semibold text-[var(--primary)] hover:underline cursor-pointer"
+              >
+                {showHourCalc ? 'Ocultar calculadora SEBRAE' : 'Calcular minha hora (SEBRAE)'}
+              </button>
+              {showHourCalc && (() => {
+                const monthlyHours = Math.max(1, (Number(hourCalcDaysMonth) || 1) * (Number(hourCalcHoursDay) || 1));
+                const calculatedRate = Number(((Math.max(0, Number(hourCalcProLabore) || 0)) / monthlyHours).toFixed(2));
+                return (
+                  <div className="pt-2.5 border-t border-[var(--border-subtle)] space-y-2">
+                    <div>
+                      <label className="block text-[10px] text-[var(--fg-muted)] mb-0.5">
+                        Pró-labore mensal (R$)
+                      </label>
+                      <input
+                        type="number"
+                        min={0}
+                        value={hourCalcProLabore}
+                        onChange={(e) => setHourCalcProLabore(Number(e.target.value))}
+                        className={`${inputCls} font-mono tabular-nums`}
+                      />
+                    </div>
+                    <div className="grid grid-cols-2 gap-2">
+                      <div>
+                        <label className="block text-[10px] text-[var(--fg-muted)] mb-0.5">
+                          Dias úteis/mês
+                        </label>
+                        <input
+                          type="number"
+                          min={1}
+                          max={31}
+                          value={hourCalcDaysMonth}
+                          onChange={(e) => setHourCalcDaysMonth(Number(e.target.value))}
+                          className={`${inputCls} font-mono tabular-nums`}
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[10px] text-[var(--fg-muted)] mb-0.5">
+                          Horas prod./dia
+                        </label>
+                        <input
+                          type="number"
+                          min={1}
+                          max={16}
+                          step={0.5}
+                          value={hourCalcHoursDay}
+                          onChange={(e) => setHourCalcHoursDay(Number(e.target.value))}
+                          className={`${inputCls} font-mono tabular-nums`}
+                        />
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setLaborHourlyRate(calculatedRate)}
+                      className="w-full py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] text-[11px] font-semibold font-mono tabular-nums cursor-pointer hover:opacity-90 transition-opacity"
+                    >
+                      Aplicar R$ {calculatedRate.toFixed(2)}/h ({monthlyHours}h)
+                    </button>
+                  </div>
+                );
+              })()}
             </div>
 
             {/* Custos Indiretos */}
@@ -1634,8 +1813,10 @@ export const PricingView: React.FC<PricingViewProps> = ({
                     </label>
                     <input
                       type="number"
+                      min={0}
+                      max={100}
                       value={minMargin}
-                      onChange={(e) => setMinMargin(Number(e.target.value))}
+                      onChange={(e) => setMinMargin(Math.max(0, Math.min(100, Number(e.target.value) || 0)))}
                       className={`${inputCls} font-mono tabular-nums font-bold text-center`}
                     />
                   </div>
@@ -1645,8 +1826,10 @@ export const PricingView: React.FC<PricingViewProps> = ({
                     </label>
                     <input
                       type="number"
+                      min={0}
+                      max={100}
                       value={idealMargin}
-                      onChange={(e) => setIdealMargin(Number(e.target.value))}
+                      onChange={(e) => setIdealMargin(Math.max(0, Math.min(100, Number(e.target.value) || 0)))}
                       className={`${inputCls} font-mono tabular-nums font-bold text-center`}
                     />
                   </div>
@@ -1736,6 +1919,8 @@ export const PricingView: React.FC<PricingViewProps> = ({
               Salvar Parâmetros Globais do Ateliê
             </Button>
           </div>
+            </div>
+          )}
         </Card>
       </MotionReveal>
     </div>

@@ -14,6 +14,7 @@ import {
 import { CheckCircle, Clock } from 'lucide-react';
 import { FinancialTransaction, Order, Quote } from '../../types/erp';
 import { roundCurrency, safeNumber, safeDiv } from '../../utils/finance';
+import { isRealMonetaryFlow } from '../../utils/controllership';
 import { getTodayLocalIso, toDateIsoPrefix, addDaysLocal } from '../../utils/date';
 import { getChartPalette } from '../../utils/theme';
 import { useDb } from '../../context/DbContext';
@@ -58,7 +59,7 @@ export const DashboardFinanceSales: React.FC<DashboardFinanceSalesProps> = ({
   };
 
   const filteredTransactions = useMemo(() => {
-    return transactions.filter((t) => !t.isDeleted && isDateInFinanceFilter(t.date));
+    return transactions.filter((t) => isRealMonetaryFlow(t) && isDateInFinanceFilter(t.date));
   }, [transactions, financeFilter, todayStr, oneWeekAgoStr]);
 
   const financeStats = useMemo(() => {

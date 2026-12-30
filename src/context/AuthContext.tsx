@@ -47,7 +47,15 @@ interface AuthContextType {
   // Auth Operations
   login: (credentials: AuthCredentials) => Promise<{ success: boolean; error?: string }>;
   loginWithGoogle: (intent?: 'login' | 'register') => Promise<{ success: boolean; error?: string }>;
-  register: (data: RegisterData) => Promise<{ success: boolean; error?: string }>;
+  register: (data: RegisterData) => Promise<{
+    success: boolean;
+    error?: string;
+    checkoutUrl?: string | null;
+    checkoutProvider?: 'stripe' | 'sandbox';
+    stripeClaimed?: boolean;
+    trialStarted?: boolean;
+    trialAlreadyUsed?: boolean;
+  }>;
   logout: () => Promise<void>;
   recoverPassword: (email: string) => Promise<{ success: boolean; message: string }>;
   resetPassword: (token: string, newPass: string) => Promise<{ success: boolean; message: string }>;
@@ -388,7 +396,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         setUser(res.user);
         setSession(res.session);
         await loadUserData(res.user, res.session);
-        return { success: true };
+        return {
+          success: true,
+          checkoutUrl: res.checkoutUrl,
+          checkoutProvider: res.checkoutProvider,
+          stripeClaimed: res.stripeClaimed,
+          trialStarted: res.trialStarted,
+          trialAlreadyUsed: res.trialAlreadyUsed,
+        };
       }
       return { success: false, error: res.error || 'Erro ao realizar login' };
     } finally {
@@ -404,7 +419,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         setUser(res.user);
         setSession(res.session);
         await loadUserData(res.user, res.session);
-        return { success: true };
+        return {
+          success: true,
+          checkoutUrl: res.checkoutUrl,
+          checkoutProvider: res.checkoutProvider,
+          stripeClaimed: res.stripeClaimed,
+          trialStarted: res.trialStarted,
+          trialAlreadyUsed: res.trialAlreadyUsed,
+        };
       }
       return { success: false, error: res.error || 'Erro no login com Google' };
     } finally {
@@ -420,7 +442,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         setUser(res.user);
         setSession(res.session);
         await loadUserData(res.user, res.session);
-        return { success: true };
+        return {
+          success: true,
+          checkoutUrl: res.checkoutUrl,
+          checkoutProvider: res.checkoutProvider,
+          stripeClaimed: res.stripeClaimed,
+          trialStarted: res.trialStarted,
+          trialAlreadyUsed: res.trialAlreadyUsed,
+        };
       }
       return { success: false, error: res.error || 'Erro ao criar conta' };
     } finally {

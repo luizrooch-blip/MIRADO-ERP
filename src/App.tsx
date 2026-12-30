@@ -87,10 +87,6 @@ const ReportsView = dynamic(
   () => import('./components/ReportsView').then((m) => m.ReportsView),
   { ssr: false, loading: ViewFallback }
 );
-const SupportView = dynamic(
-  () => import('./components/SupportView').then((m) => m.SupportView),
-  { ssr: false, loading: ViewFallback }
-);
 
 const VALID_CYCLES = new Set<BillingCycle>(['monthly', 'quarterly', 'semiannual', 'annual']);
 const VALID_VIEWS = new Set<string>([
@@ -107,7 +103,6 @@ const VALID_VIEWS = new Set<string>([
   'settings',
   'studio-admin',
   'reports',
-  'support',
 ]);
 const NAV_STORAGE_KEY = 'mirado_nav_state_v1';
 const SCROLL_STORAGE_KEY = 'mirado_view_scroll_v1';
@@ -673,7 +668,7 @@ export const AppContent: React.FC<AppRouteProps> = ({
       case 'production':
         return <ProductionView />;
       case 'financial':
-        return <FinancialView initialFilter={viewParams.financial} />;
+        return <FinancialView initialFilter={viewParams.financial} onNavigate={handleNavigate} />;
       case 'settings':
         return (
           <SettingsView
@@ -692,8 +687,6 @@ export const AppContent: React.FC<AppRouteProps> = ({
         );
       case 'reports':
         return <ReportsView />;
-      case 'support':
-        return <SupportView />;
       default:
         return <DashboardView onViewChange={handleNavigate} onQuickAction={handleQuickAction} />;
     }
@@ -707,9 +700,7 @@ export const AppContent: React.FC<AppRouteProps> = ({
           canonicalStatus={canonicalStatus}
           canManageSubscription={canManageSubscription}
           onGoToSubscription={() => handleNavigate('subscription')}
-          onGoToPlans={() => {
-            if (typeof window !== 'undefined') window.location.assign('/planos');
-          }}
+          onGoToPlans={() => handleNavigate('subscription')}
         />
       );
     }
@@ -748,9 +739,7 @@ export const AppContent: React.FC<AppRouteProps> = ({
           canonicalStatus={canonicalStatus}
           daysRemaining={daysRemaining}
           trialStage={trialStage}
-          onOpenPlans={() => {
-            if (typeof window !== 'undefined') window.location.assign('/planos');
-          }}
+          onOpenPlans={() => handleNavigate('subscription')}
           onOpenSubscription={() => handleNavigate('subscription')}
         />
       }

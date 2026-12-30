@@ -277,6 +277,169 @@ async function ensureStripeCustomer(
   }
 }
 
+function inferBillingCycleFromStripeSub(sub: Stripe.Subscription): BillingCycle {
+  const metaCycle = sub.metadata?.billingCycle;
+  if (
+    metaCycle === 'monthly' ||
+    metaCycle === 'quarterly' ||
+    metaCycle === 'semiannual' ||
+    metaCycle === 'annual'
+  ) {
+    return metaCycle;
+  }
+  const price = sub.items?.data?.[0]?.price;
+  const interval = price?.recurring?.interval;
+  const count = price?.recurring?.interval_count || 1;
+  if (interval === 'year') return 'annual';
+  if (interval === 'month' && count >= 6) return 'semiannual';
+  if (interval === 'month' && count >= 3) return 'quarterly';
+  return 'monthly';
+}
+
+export interface ClaimedStripeSubscription {
+  claimed: boolean;
+  customerId?: string;
+  subscriptionId?: string;
+  priceId?: string | null;
+  billingCycle?: BillingCycle;
+  priceBrl?: number;
+  status?: 'active' | 'trialing' | 'past_due';
+  canonicalStatus?: 'ACTIVE' | 'TRIAL' | 'PAST_DUE';
+  currentPeriodStart?: string;
+  currentPeriodEnd?: string;
+  trialEndsAt?: string | null;
+}
+
+/**
+ * Checks whether the given e-mail already has an active/trialing Stripe subscription
+ * (e.g. purchased via Stripe Payment Link or prior Checkout before signup) that is NOT
+ * bound to another existing workspace, and links it safely to the newly created account.
+ */
+export async function findAndClaimStripeSubscriptionByEmail(params: {
+  tenantId: string;
+  ownerUserId?: string;
+  email: string;
+}): Promise<ClaimedStripeSubscription> {
+  const stripe = getStripeClient();
+  if (!stripe || !isStripeConfigured() || !params.email) {
+    return { claimed: false };
+  }
+
+  try {
+    const cleanEmail = params.email.trim().toLowerCase();
+    const customers = await stripe.customers.list({ email: cleanEmail, limit: 10 });
+    if (!customers.data.length) return { claimed: false };
+
+    const supabaseAdmin = createSupabaseAdminClient();
+
+    for (const customer of customers.data) {
+      if ((customer as unknown as { deleted?: boolean }).deleted) continue;
+
+      // Guard: never hijack a customer bound to a different active tenant in Supabase
+      if (supabaseAdmin) {
+        const { data: boundSub } = await supabaseAdmin
+          .from('subscriptions')
+          .select('tenant_id')
+          .eq('stripe_customer_id', customer.id)
+          .neq('tenant_id', params.tenantId)
+          .limit(1)
+          .maybeSingle();
+        if (boundSub?.tenant_id) continue;
+      }
+
+      const subs = await stripe.subscriptions.list({
+        customer: customer.id,
+        status: 'all',
+        limit: 10,
+      });
+
+      const eligible = subs.data.find(
+        (s) => s.status === 'active' || s.status === 'trialing' || s.status === 'past_due'
+      );
+      if (!eligible) continue;
+
+      // Check subscription id isn't already bound to another tenant
+      if (supabaseAdmin) {
+        const { data: boundBySubId } = await supabaseAdmin
+          .from('subscriptions')
+          .select('tenant_id')
+          .eq('stripe_subscription_id', eligible.id)
+          .neq('tenant_id', params.tenantId)
+          .limit(1)
+          .maybeSingle();
+        if (boundBySubId?.tenant_id) continue;
+      }
+
+      const cycle = inferBillingCycleFromStripeSub(eligible);
+      const pricing = BillingService.getCyclePrice(cycle);
+      const priceObj = eligible.items?.data?.[0]?.price;
+      const unitAmount = priceObj?.unit_amount;
+      const priceBrl = typeof unitAmount === 'number' && unitAmount > 0 ? unitAmount / 100 : pricing.total;
+
+      const itemPeriodStart = (eligible as any).current_period_start ?? eligible.items?.data?.[0]?.current_period_start;
+      const itemPeriodEnd = (eligible as any).current_period_end ?? eligible.items?.data?.[0]?.current_period_end;
+      const currentPeriodStart = itemPeriodStart
+        ? new Date(itemPeriodStart * 1000).toISOString()
+        : new Date().toISOString();
+      const currentPeriodEnd = itemPeriodEnd
+        ? new Date(itemPeriodEnd * 1000).toISOString()
+        : new Date(Date.now() + pricing.durationDays * 86_400_000).toISOString();
+      const trialEndsAt = eligible.trial_end ? new Date(eligible.trial_end * 1000).toISOString() : null;
+
+      const mapped = mapStripeSubscriptionStatus(eligible.status);
+      const status: 'active' | 'trialing' | 'past_due' =
+        mapped.legacy === 'trialing'
+          ? 'trialing'
+          : mapped.legacy === 'past_due'
+            ? 'past_due'
+            : 'active';
+      const canonicalStatus: 'ACTIVE' | 'TRIAL' | 'PAST_DUE' =
+        status === 'trialing' ? 'TRIAL' : status === 'past_due' ? 'PAST_DUE' : 'ACTIVE';
+
+      // Bind metadata on Stripe Customer & Subscription to this newly registered tenant
+      try {
+        await stripe.customers.update(customer.id, {
+          metadata: {
+            ...(customer.metadata || {}),
+            tenantId: params.tenantId,
+            ...(params.ownerUserId ? { ownerUserId: params.ownerUserId } : {}),
+            linkedEmail: cleanEmail,
+          },
+        });
+        await stripe.subscriptions.update(eligible.id, {
+          metadata: {
+            ...(eligible.metadata || {}),
+            tenantId: params.tenantId,
+            ...(params.ownerUserId ? { ownerUserId: params.ownerUserId } : {}),
+            billingCycle: cycle,
+          },
+        });
+      } catch (metaErr) {
+        console.warn('[stripe] Não foi possível atualizar metadata no vínculo:', metaErr);
+      }
+
+      return {
+        claimed: true,
+        customerId: customer.id,
+        subscriptionId: eligible.id,
+        priceId: priceObj?.id || null,
+        billingCycle: cycle,
+        priceBrl,
+        status,
+        canonicalStatus,
+        currentPeriodStart,
+        currentPeriodEnd,
+        trialEndsAt,
+      };
+    }
+
+    return { claimed: false };
+  } catch (err) {
+    console.warn('[stripe] Erro ao buscar assinatura prévia por e-mail:', err);
+    return { claimed: false };
+  }
+}
+
 /**
  * Correlates a newly registered account/workspace with a Stripe Customer immediately
  * at signup (non-blocking: trial remains active even if Stripe is unreachable).

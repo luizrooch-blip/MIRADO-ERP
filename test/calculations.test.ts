@@ -66,6 +66,19 @@ import {
   generateNextInventoryCode,
   buildMergedInventoryCategories,
 } from '../src/utils/sku.ts';
+import {
+  resolvePeriodRange,
+  computeWalletSummary,
+  computeManagerialDre,
+  computeProLaboreAnalysis,
+  computeCashFlowSeries,
+  evaluateFinancialAlerts,
+  computeFinancialOverview,
+  getDefaultFinancialCategories,
+  getDefaultFinancialSettings,
+} from '../src/utils/controllership.ts';
+import { calculateOfficialProductPrice } from '../src/utils/costing.ts';
+import { calculateProductCostBreakdown } from '../src/utils/pricing.ts';
 
 let passed = 0;
 let failed = 0;
@@ -615,6 +628,271 @@ assert(
   smartAlerts.some((a) => a.category === 'quote_expiring') &&
   smartAlerts.some((a) => a.category === 'paused_production'),
   'Smart alert engine detects critical stock, due soon, stalled order, expiring quote, and paused production'
+);
+
+console.log(`\n--- 14. FINANCIAL CONTROLLERSHIP ENGINE (WALLET, DRE, ANTI-DUPLICATION, CASHFLOW) ---`);
+
+const finCats = getDefaultFinancialCategories('t1');
+const finSettings = {
+  ...getDefaultFinancialSettings(),
+  plannedMonthlyProLabore: 2000,
+  proLaboreChargesPercent: 10,
+  workingCapitalReserve: 500,
+};
+
+const periodDec = resolvePeriodRange('current_month', undefined, undefined, '2026-12-15');
+assert(
+  periodDec.startDate === '2026-12-01' &&
+    periodDec.endDate === '2026-12-31' &&
+    periodDec.prevStartDate === '2026-11-01' &&
+    periodDec.prevEndDate === '2026-11-30',
+  'resolvePeriodRange current_month resolves Dec and previous Nov accurately'
+);
+
+const periodQ = resolvePeriodRange('quarter', undefined, undefined, '2026-12-15');
+assert(
+  periodQ.startDate === '2026-10-01' &&
+    periodQ.endDate === '2026-12-31' &&
+    periodQ.prevStartDate === '2026-07-01' &&
+    periodQ.prevEndDate === '2026-09-30',
+  'resolvePeriodRange quarter resolves Q4 and previous Q3 accurately'
+);
+
+const walletTest = computeWalletSummary({
+  accounts: [
+    { id: 'acc_1', name: 'Caixa', type: 'cash', initialBalance: 1000, initialBalanceDate: '2026-12-01', isActive: true, createdAt: '' },
+    { id: 'acc_2', name: 'Banco', type: 'checking', initialBalance: 500, initialBalanceDate: '2026-12-01', isActive: true, createdAt: '' },
+  ],
+  transactions: [
+    { id: 't_in', type: 'income', category: 'Venda de Terço', contactName: 'Maria', value: 400, date: '2026-12-05', paymentMethod: 'pix', accountId: 'acc_2', createdAt: '' },
+    // Paired internal transfer of R$ 300 from Caixa -> Banco
+    { id: 'trf_out', type: 'expense', isTransfer: true, transferGroupId: 'g1', category: 'Transferência entre Contas', contactName: 'Banco', value: 300, date: '2026-12-06', paymentMethod: 'bank_transfer', accountId: 'acc_1', destinationAccountId: 'acc_2', createdAt: '' },
+    { id: 'trf_in', type: 'income', isTransfer: true, transferGroupId: 'g1', category: 'Transferência entre Contas', contactName: 'Caixa', value: 300, date: '2026-12-06', paymentMethod: 'bank_transfer', accountId: 'acc_2', destinationAccountId: 'acc_1', createdAt: '' },
+    // Reversed transaction must be ignored
+    { id: 't_rev', type: 'expense', status: 'reversed', category: 'Aluguel', contactName: 'X', value: 999, date: '2026-12-07', paymentMethod: 'pix', accountId: 'acc_2', createdAt: '' },
+  ],
+  payables: [
+    { id: 'p_ov', description: 'Fornecedor', supplierName: 'A', category: 'Energia elétrica', issueDate: '2026-11-01', dueDate: '2026-12-10', amount: 200, paidAmount: 0, installmentNumber: 1, totalInstallments: 1, status: 'pending', createdAt: '' },
+  ],
+  receivables: [
+    { id: 'r_open', description: 'Pedido 1', clientName: 'João', category: 'Venda de Produtos', issueDate: '2026-12-10', dueDate: '2026-12-28', amount: 1000, receivedAmount: 0, installmentNumber: 1, totalInstallments: 1, status: 'pending', createdAt: '' },
+  ],
+  financialSettings: finSettings,
+  ownerDraws: [],
+  todayIso: '2026-12-15',
+});
+
+const caixaBal = walletTest.accounts.find((a) => a.accountId === 'acc_1')?.currentBalance;
+const bancoBal = walletTest.accounts.find((a) => a.accountId === 'acc_2')?.currentBalance;
+assert(caixaBal === 700 && bancoBal === 1200, `Internal transfer moves Caixa 1000->700 and Banco 500->1200 (got ${caixaBal}, ${bancoBal})`);
+assert(walletTest.recordedBalance === 1900 && walletTest.availableBalance === 1900, `Consolidated available cash ignores pending R$1000 receivable and reversed tx (got ${walletTest.availableBalance})`);
+assert(walletTest.totalInflows === 400 && walletTest.totalOutflows === 0, `Internal transfers excluded from inflow/outflow totals (got ${walletTest.totalInflows}/${walletTest.totalOutflows})`);
+assert(walletTest.projectedBalance === 2700, `Projected balance = 1900 + 1000 - 200 = 2700 (got ${walletTest.projectedBalance})`);
+
+const dreTest = computeManagerialDre({
+  orders: [
+    {
+      id: 'ord_d1',
+      orderNumber: 'PED-2026-0001',
+      originQuoteId: 'q_d1',
+      clientId: 'c1',
+      clientName: 'Paróquia',
+      items: [{ productId: 'prod_d1', productName: 'Terço', quantity: 2, price: 250, total: 500 }],
+      totalValue: 450,
+      date: '2026-12-05',
+      dueDate: '2026-12-20',
+      status: 'production',
+      productionProgress: 50,
+      timeline: [],
+      createdAt: '',
+    },
+  ],
+  quotes: [
+    { id: 'q_d1', clientId: 'c1', clientName: 'Paróquia', items: [], subtotal: 500, discount: 50, shipping: 0, total: 450, status: 'converted', date: '2026-12-04', createdAt: '' },
+  ],
+  products: [
+    { id: 'prod_d1', name: 'Terço', category: 'Terços', sku: 'TR-1', description: '', image: '', productionTimeMin: 30, finalWeightG: 20, sellingPrice: 250, composition: [{ materialId: 'mat_d1', quantity: 10, cost: 50 }], status: 'active', createdAt: '' },
+  ],
+  inventory: [
+    { id: 'mat_d1', name: 'Pérola', code: 'CP-1', category: 'Contas', description: '', supplier: '', unit: 'un', weightG: 1, quantity: 50, minQuantity: 10, unitValue: 5, calcMethod: 'fixed', notes: '', status: 'active', createdAt: '' },
+  ],
+  receivables: [],
+  transactions: [
+    // Stock purchase must NOT be double-deducted when BOM cost already covers period orders
+    { id: 'tx_buy', type: 'expense', category: 'Compra de Materiais', contactName: 'Forn', value: 300, date: '2026-12-02', paymentMethod: 'pix', createdAt: '' },
+    // Operating expense
+    { id: 'tx_ind', type: 'expense', category: 'Energia elétrica', contactName: 'Cemig', value: 50, date: '2026-12-08', paymentMethod: 'pix', createdAt: '' },
+    // Profit distribution must NOT reduce operating result
+    { id: 'tx_pd', type: 'expense', movementKind: 'profit_distribution', category: 'Distribuição de lucros', categoryGroup: 'profit_distribution', contactName: 'Sócio', value: 200, date: '2026-12-10', paymentMethod: 'pix', createdAt: '' },
+    // Financial fee
+    { id: 'tx_fin', type: 'expense', category: 'Taxas de cartão', contactName: 'Stone', value: 20, date: '2026-12-09', paymentMethod: 'pix', createdAt: '' },
+  ],
+  categories: finCats,
+  lossRecords: [],
+  ownerDraws: [],
+  startDate: '2026-12-01',
+  endDate: '2026-12-31',
+});
+
+assert(dreTest.lines.length === 10, 'DRE returns exact 10 hierarchical lines');
+assert(dreTest.grossBilling === 500 && dreTest.discountsAndCancels === 50 && dreTest.netRevenue === 450, `DRE net revenue 500-50=450 (got ${dreTest.netRevenue})`);
+assert(dreTest.directCosts === 100, `DRE avoids double-deducting R$300 stock purchase over R$100 BOM (got ${dreTest.directCosts})`);
+assert(dreTest.grossProfit === 350, `DRE gross profit = 450 - 100 = 350 (got ${dreTest.grossProfit})`);
+assert(dreTest.operatingResult === 300, `DRE operating result excludes R$200 profit distribution (got ${dreTest.operatingResult})`);
+assert(dreTest.netResult === 280, `DRE net result = 300 - 20 = 280 (got ${dreTest.netResult})`);
+assert(dreTest.nonOperatingDraws.profitDistribution === 200, 'DRE tracks profit distribution separately below net result');
+
+const proLabTest = computeProLaboreAnalysis({
+  draws: [{ id: 'd1', kind: 'pro_labore', month: '2026-12', amount: 500, chargesAmount: 50, date: '2026-12-05', status: 'paid', createdAt: '' }],
+  financialSettings: finSettings,
+  walletSummary: walletTest,
+  payables: [
+    { id: 'p_ov', description: 'Fornecedor', supplierName: 'A', category: 'Energia elétrica', issueDate: '2026-11-01', dueDate: '2026-12-10', amount: 200, paidAmount: 0, installmentNumber: 1, totalInstallments: 1, status: 'pending', createdAt: '' },
+  ],
+  month: '2026-12',
+  todayIso: '2026-12-15',
+});
+assert(proLabTest.pendingProLabore === 1500, `Pending pro-labore = 2000 - 500 = 1500 (got ${proLabTest.pendingProLabore})`);
+assert(proLabTest.maxSafeWithdrawal === 1200, `Safe withdrawal = 1900 - 200 - 500 = 1200 (got ${proLabTest.maxSafeWithdrawal})`);
+assert(proLabTest.isProLaboreSafe === false, 'Flags pro-labore unsafe when pending (1500) > safe ceiling (1200)');
+
+const cfSeries = computeCashFlowSeries({
+  granularity: 'monthly',
+  accounts: [{ id: 'a1', name: 'Caixa', type: 'cash', initialBalance: 100, initialBalanceDate: '2026-12-01', isActive: true, createdAt: '' }],
+  transactions: [],
+  payables: [{ id: 'p1', description: 'Aluguel', supplierName: 'Imob', category: 'Aluguel', issueDate: '2026-12-01', dueDate: '2026-12-20', amount: 500, paidAmount: 0, installmentNumber: 1, totalInstallments: 1, status: 'pending', createdAt: '' }],
+  receivables: [],
+  todayIso: '2026-12-15',
+});
+assert(cfSeries.some((b) => b.isNegativeProjected), 'Cash flow flags projected negative balance period');
+
+const overviewForAlerts = computeFinancialOverview({
+  period: periodDec,
+  accounts: [{ id: 'a1', name: 'Caixa', type: 'cash', initialBalance: 100, initialBalanceDate: '2026-12-01', isActive: true, createdAt: '' }],
+  categories: finCats,
+  transactions: [],
+  payables: [{ id: 'p1', description: 'Atrasada', supplierName: 'F', category: 'Aluguel', issueDate: '2026-11-01', dueDate: '2026-12-01', amount: 500, paidAmount: 0, installmentNumber: 1, totalInstallments: 1, status: 'pending', createdAt: '' }],
+  receivables: [],
+  orders: [],
+  quotes: [],
+  products: [],
+  inventory: [],
+  lossRecords: [],
+  ownerDraws: [],
+  settings: { companyName: '', logo: '', slogan: '', razaoSocial: '', nomeFantasia: '', cnpj: '', inscricaoEstadual: '', address: '', phone: '', whatsapp: '', email: '', website: '', socialMedia: '', favicon: '', userPhoto: '', userName: '', userRole: '', userEmail: '', userPhone: '', userLanguage: 'pt-BR', userTimezone: 'GMT-3', laborHourlyRate: 30, indirectCosts: 0, defaultMarginPercent: 50, minMarginPercent: 30, idealMarginPercent: 50, taxPercent: 0, commissionPercent: 0, defaultDiscountPercent: 0, theme: 'light', primaryColor: '#2D5BE3', cardStyle: 'modern', borderRadius: '16px', shadowStyle: 'soft', density: 'normal', typography: 'Inter', dashboardLayout: 'grid', docLogo: '', docHeader: '', docFooter: '', docFinalMessage: '', docSignature: '', docNotes: '', backupFrequency: 'weekly', currencyFormat: 'BRL', dateFormat: 'DD/MM/YYYY', autoNumberingPattern: 'PED-YYYY-XXXX', notificationsEnabled: true },
+  financialSettings: finSettings,
+  todayIso: '2026-12-15',
+});
+const finAlerts = evaluateFinancialAlerts({
+  overview: overviewForAlerts,
+  payables: [{ id: 'p1', description: 'Atrasada', supplierName: 'F', category: 'Aluguel', issueDate: '2026-11-01', dueDate: '2026-12-01', amount: 500, paidAmount: 0, installmentNumber: 1, totalInstallments: 1, status: 'pending', createdAt: '' }],
+  receivables: [],
+  transactions: [],
+  categories: finCats,
+  financialSettings: finSettings,
+  cashFlowMonthly: cfSeries,
+  todayIso: '2026-12-15',
+});
+assert(
+  finAlerts.some((a) => a.id === 'fin_overdue_payables') &&
+    finAlerts.some((a) => a.id === 'fin_insufficient_cash') &&
+    finAlerts.some((a) => a.id === 'fin_prolabore_unsafe'),
+  'Financial alert engine flags overdue payable, insufficient cash projection, and unsafe pro-labore'
+);
+
+console.log('\n--- 15. SEBRAE PRICING AUDIT & GROSS-UP VALIDATION ---');
+
+// 15.1 Classic SEBRAE textbook case: Cost=30, Fees=20%, TargetMargin=30% -> Divisor=0.50, Price=60, Tax=12, Profit=18
+const sebraeCase = calculateOfficialProductPrice({
+  manufacturingCost: 30,
+  allocatedFixedCosts: 0,
+  variableTaxesPercent: 20,
+  targetMarginPercent: 30,
+});
+assert(sebraeCase.isValid === true, 'SEBRAE textbook case is valid');
+assert(sebraeCase.markupDivisor === 0.5, `SEBRAE markup divisor = 0.5 (got ${sebraeCase.markupDivisor})`);
+assert(sebraeCase.suggestedPrice === 60, `SEBRAE suggested price = 60.00 (got ${sebraeCase.suggestedPrice})`);
+assert(sebraeCase.variableTaxesAmount === 12, `SEBRAE fee on selling price = 12.00 (got ${sebraeCase.variableTaxesAmount})`);
+assert(sebraeCase.estimatedNetProfit === 18, `SEBRAE net profit = 18.00 (30% of 60) (got ${sebraeCase.estimatedNetProfit})`);
+assert(sebraeCase.markupMultiplier === 2, `SEBRAE markup multiplier = 2.00x (got ${sebraeCase.markupMultiplier})`);
+assert(sebraeCase.markupPercent === 100, `SEBRAE markup % = 100% (got ${sebraeCase.markupPercent})`);
+
+// 15.2 Marketplace gross-up case: Cost=50, Deductions=(16+3+6+10)=35%, Margin=15% -> Price=100, Tax=35, Profit=15
+const mktGrossUp = calculateOfficialProductPrice({
+  manufacturingCost: 50,
+  allocatedFixedCosts: 0,
+  variableTaxesPercent: 35,
+  targetMarginPercent: 15,
+});
+assert(mktGrossUp.suggestedPrice === 100, `Marketplace gross-up price = 100.00 (got ${mktGrossUp.suggestedPrice})`);
+assert(mktGrossUp.variableTaxesAmount === 35, `Marketplace gross-up fees = 35.00 (got ${mktGrossUp.variableTaxesAmount})`);
+assert(mktGrossUp.estimatedNetProfit === 15, `Marketplace gross-up profit = 15.00 (got ${mktGrossUp.estimatedNetProfit})`);
+
+// 15.3 Monotonicity test across 68% -> 70% -> 95% -> 99% -> 100% (fixes old 85% drop bug!)
+const baseTestProd: any = {
+  composition: [],
+  lossPercent: 0,
+  productionTimeMin: 60,
+  laborHourlyRate: 50,
+  costEmbalagem: 0,
+  costEnergia: 0,
+  costFerramentas: 0,
+  costOperacional: 0,
+  paymentVariations: [{ methodId: 'marketplace', price: 0, feePercent: 16 }],
+};
+const bd68 = calculateProductCostBreakdown({ ...baseTestProd, targetMarginPercent: 68 }, []);
+const bd70 = calculateProductCostBreakdown({ ...baseTestProd, targetMarginPercent: 70 }, []);
+const bd95 = calculateProductCostBreakdown({ ...baseTestProd, targetMarginPercent: 95 }, []);
+const bd99 = calculateProductCostBreakdown({ ...baseTestProd, targetMarginPercent: 99 }, []);
+const mkt68 = bd68.paymentVariations.find((v) => v.methodId === 'marketplace')!;
+const mkt70 = bd70.paymentVariations.find((v) => v.methodId === 'marketplace')!;
+const mkt95 = bd95.paymentVariations.find((v) => v.methodId === 'marketplace')!;
+const mkt99 = bd99.paymentVariations.find((v) => v.methodId === 'marketplace')!;
+assert(
+  mkt70.suggestedPrice > mkt68.suggestedPrice &&
+    mkt95.suggestedPrice >= mkt70.suggestedPrice &&
+    mkt99.suggestedPrice >= mkt95.suggestedPrice,
+  `Pricing is monotonic across high margins (68%=${mkt68.suggestedPrice}, 70%=${mkt70.suggestedPrice}, 95%=${mkt95.suggestedPrice}, 99%=${mkt99.suggestedPrice})`
+);
+
+// 15.4 Tax strictly charged on selling price (appliedPrice), NOT cost
+const bdFeeCheck = calculateProductCostBreakdown(
+  {
+    ...baseTestProd,
+    sellingPrice: 100,
+    targetMarginPercent: 50,
+    paymentVariations: [{ methodId: 'marketplace', price: 125, feePercent: 20 }],
+  },
+  []
+);
+const mktFeeCheck = bdFeeCheck.paymentVariations.find((v) => v.methodId === 'marketplace')!;
+assert(mktFeeCheck.taxCost === 25, `Fee calculated on selling price R$125 * 20% = 25.00 (got ${mktFeeCheck.taxCost})`);
+assert(mktFeeCheck.netProfit === 50, `Net profit after R$50 cost + R$25 fee = 50.00 (got ${mktFeeCheck.netProfit})`);
+
+// 15.5 Pix fee NOT double-charged when passing on to Marketplace
+const bdNoDouble = calculateProductCostBreakdown(
+  {
+    ...baseTestProd,
+    sellingPrice: 106.38, // Net revenue = 106.38 * 0.94 = 99.9972 -> ~100.00
+    targetMarginPercent: 50,
+  },
+  [],
+  { taxPercent: 6 } as any
+);
+const mktNoDouble = bdNoDouble.paymentVariations.find((v) => v.methodId === 'marketplace')!;
+assert(
+  Math.abs(mktNoDouble.appliedPrice - 119.04) <= 0.05,
+  `Marketplace pass-on preserves Pix net revenue without double-charging 6% Pix fee (got ${mktNoDouble.appliedPrice})`
+);
+
+// 15.6 Margin ceiling >= 99.9% never returns NaN/Infinity or drops below 95% price
+const ceil95 = calculateOfficialProductPrice({ manufacturingCost: 50, variableTaxesPercent: 0, targetMarginPercent: 95 });
+const ceil100 = calculateOfficialProductPrice({ manufacturingCost: 50, variableTaxesPercent: 0, targetMarginPercent: 100 });
+assert(
+  !ceil100.isValid &&
+    Number.isFinite(ceil100.suggestedPrice) &&
+    ceil100.suggestedPrice >= ceil95.suggestedPrice,
+  `100% margin triggers warning and stays finite >= 95% price (95%=${ceil95.suggestedPrice}, 100%=${ceil100.suggestedPrice})`
 );
 
 console.log(`\n========================================`);

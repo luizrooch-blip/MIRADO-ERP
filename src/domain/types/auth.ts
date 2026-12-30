@@ -185,6 +185,8 @@ export interface RegisterData {
   phone?: string;
   role?: UserRole;
   planId?: PlanId;
+  billingCycle?: BillingCycle;
+  startCheckout?: boolean;
   acceptTerms: boolean;
 }
 
@@ -196,4 +198,9 @@ export interface AuthResponse {
   activeTenantId?: string;
   error?: string;
   requiresEmailConfirmation?: boolean;
+  checkoutUrl?: string | null;
+  checkoutProvider?: 'stripe' | 'sandbox';
+  stripeClaimed?: boolean;
+  trialStarted?: boolean;
+  trialAlreadyUsed?: boolean;
 }

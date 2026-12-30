@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { useDb } from '../../context/DbContext';
-import { AccountPayable } from '../../types/erp';
+import { AccountPayable, FinancialRecurrence } from '../../types/erp';
 import {
   Plus,
   Search,
@@ -17,7 +17,7 @@ import { toast } from '../Toast';
 import { Pagination } from '../Pagination';
 import { Button, Badge, EmptyState, StatCard, ConfirmDialog, Card } from '../ui';
 import { MotionReveal } from '../ui/MotionPrimitives';
-import { getTodayLocalIso, formatDateBR, isDateOverdue } from '../../utils/date';
+import { addDaysLocal, getTodayLocalIso, formatDateBR, isDateOverdue, toDateIsoPrefix } from '../../utils/date';
 
 const inputClass =
   'w-full px-3.5 py-2.5 border border-[var(--input-border)] rounded-xl text-xs bg-[var(--input-bg)] text-[var(--fg)] placeholder:text-[var(--fg-subtle)] focus:outline-hidden focus:ring-2 focus:ring-[var(--focus-ring)] focus:border-[var(--primary)] transition-colors';
@@ -26,10 +26,10 @@ const selectClass =
   'w-full px-3.5 py-2.5 border border-[var(--input-border)] rounded-xl text-xs bg-[var(--input-bg)] text-[var(--fg)] focus:outline-hidden focus:ring-2 focus:ring-[var(--focus-ring)] focus:border-[var(--primary)] transition-colors';
 
 export const PayablesTab: React.FC = () => {
-  const { payables, addPayable, deletePayable, settlePayable } = useDb();
+  const { payables, addPayable, updatePayable, deletePayable, settlePayable, financialAccounts, financialCategories, financialSettings } = useDb();
 
   const [screen, setScreen] = useState<'list' | 'add' | 'settle'>('list');
-  const [filterStatus, setFilterStatus] = useState<'all' | 'pending' | 'overdue' | 'paid'>('all');
+  const [filterStatus, setFilterStatus] = useState<'all' | 'pending' | 'due_soon' | 'overdue' | 'partially_paid' | 'paid'>('all');
   const [searchTerm, setSearchTerm] = useState('');
   const [settleItem, setSettleItem] = useState<AccountPayable | null>(null);
 
@@ -41,8 +41,10 @@ export const PayablesTab: React.FC = () => {
   const [issueDate, setIssueDate] = useState(() => getTodayLocalIso());
   const [dueDate, setDueDate] = useState('');
   const [totalInstallments, setTotalInstallments] = useState(1);
+  const [recurrence, setRecurrence] = useState<FinancialRecurrence>('none');
   const [barcode, setBarcode] = useState('');
   const [pixKey, setPixKey] = useState('');
+  const [attachmentName, setAttachmentName] = useState('');
   const [notes, setNotes] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -50,20 +52,28 @@ export const PayablesTab: React.FC = () => {
   const [settleAmount, setSettleAmount] = useState('');
   const [settleDate, setSettleDate] = useState(() => getTodayLocalIso());
   const [settleMethod, setSettleMethod] = useState<'pix' | 'bank_transfer' | 'bank_slip' | 'cash' | 'credit_card'>('pix');
+  const [settleAccountId, setSettleAccountId] = useState('');
   const [settleNotes, setSettleNotes] = useState('');
   const [isSettling, setIsSettling] = useState(false);
   const [deleteConfirmPayable, setDeleteConfirmPayable] = useState<{ id: string; description: string } | null>(null);
 
   const nowStr = getTodayLocalIso();
+  const dueSoonLimit = addDaysLocal(nowStr, Math.max(1, financialSettings?.dueSoonWarningDays || 5));
+
+  const getDisplayStatus = (p: AccountPayable) => {
+    if (p.status === 'paid') return { key: 'paid', label: 'Pago', variant: 'success' as const };
+    if (p.status === 'cancelled') return { key: 'cancelled', label: 'Cancelado', variant: 'neutral' as const };
+    if (isDateOverdue(p.dueDate, nowStr)) return { key: 'overdue', label: 'Vencido', variant: 'danger' as const };
+    if (p.status === 'partially_paid' || (p.paidAmount || 0) > 0) return { key: 'partially_paid', label: 'Parcial', variant: 'info' as const };
+    const dueIso = toDateIsoPrefix(p.dueDate);
+    if (dueIso && dueIso <= dueSoonLimit) return { key: 'due_soon', label: 'Próximo', variant: 'warning' as const };
+    return { key: 'pending', label: 'Pendente', variant: 'neutral' as const };
+  };
 
   const filteredPayables = payables.filter((p) => {
     if (p.isDeleted) return false;
-    const isOverdue = p.status !== 'paid' && isDateOverdue(p.dueDate, nowStr);
-    if (filterStatus !== 'all') {
-      if (filterStatus === 'overdue' && !isOverdue) return false;
-      if (filterStatus === 'pending' && (p.status === 'paid' || isOverdue)) return false;
-      if (filterStatus === 'paid' && p.status !== 'paid') return false;
-    }
+    const st = getDisplayStatus(p);
+    if (filterStatus !== 'all' && st.key !== filterStatus) return false;
 
     if (searchTerm) {
       const q = searchTerm.toLowerCase();
@@ -128,10 +138,15 @@ export const PayablesTab: React.FC = () => {
 
     setIsSubmitting(true);
     try {
+      const matchedCat = financialCategories.find((c) => c.name === category);
       await addPayable({
         description: description.trim(),
         supplierName: supplierName.trim(),
         category,
+        categoryGroup: matchedCat?.group,
+        costBehavior: matchedCat?.behavior,
+        recurrence,
+        attachmentName: attachmentName.trim() || undefined,
         amount: numAmount,
         paidAmount: 0,
         installmentNumber: 1,
@@ -157,6 +172,7 @@ export const PayablesTab: React.FC = () => {
     setSettleAmount((p.amount - (p.paidAmount || 0)).toFixed(2));
     setSettleDate(nowStr);
     setSettleMethod('pix');
+    setSettleAccountId(p.accountId || financialAccounts.find((a) => a.isDefault)?.id || financialAccounts[0]?.id || '');
     setSettleNotes('');
     setScreen('settle');
   };
@@ -172,8 +188,11 @@ export const PayablesTab: React.FC = () => {
 
     setIsSettling(true);
     try {
+      if (settleAccountId && settleAccountId !== settleItem.accountId) {
+        await updatePayable(settleItem.id, { accountId: settleAccountId });
+      }
       await settlePayable(settleItem.id, numAmount, settleDate, settleMethod, settleNotes.trim());
-      toast.success('Baixa efetuada com sucesso! Lançamento registrado no caixa.');
+      toast.success('Baixa efetuada com sucesso! Lançamento registrado na carteira.');
       setSettleItem(null);
       setScreen('list');
     } catch {
@@ -302,6 +321,36 @@ export const PayablesTab: React.FC = () => {
                   value={totalInstallments}
                   onChange={(e) => setTotalInstallments(parseInt(e.target.value, 10) || 1)}
                   className={`${inputClass} font-mono tabular-nums`}
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-[var(--fg-secondary)] mb-1.5">
+                  Recorrência
+                </label>
+                <select
+                  value={recurrence}
+                  onChange={(e) => setRecurrence(e.target.value as FinancialRecurrence)}
+                  className={selectClass}
+                >
+                  <option value="none">Única (sem recorrência)</option>
+                  <option value="weekly">Semanal</option>
+                  <option value="monthly">Mensal</option>
+                  <option value="quarterly">Trimestral</option>
+                  <option value="yearly">Anual</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-[var(--fg-secondary)] mb-1.5">
+                  Comprovante / Anexo (ref.)
+                </label>
+                <input
+                  type="text"
+                  placeholder="Ex: NF-00412.pdf"
+                  value={attachmentName}
+                  onChange={(e) => setAttachmentName(e.target.value)}
+                  className={inputClass}
                 />
               </div>
 
@@ -447,6 +496,22 @@ export const PayablesTab: React.FC = () => {
 
             <div>
               <label className="block text-xs font-bold text-[var(--fg-secondary)] mb-1.5">
+                Carteira / Conta de Saída
+              </label>
+              <select
+                value={settleAccountId}
+                onChange={(e) => setSettleAccountId(e.target.value)}
+                className={selectClass}
+              >
+                <option value="">Sem carteira vinculada</option>
+                {financialAccounts.map((a) => (
+                  <option key={a.id} value={a.id}>{a.name}</option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-[var(--fg-secondary)] mb-1.5">
                 Forma de Pagamento *
               </label>
               <select
@@ -569,11 +634,39 @@ export const PayablesTab: React.FC = () => {
               }}
               className={`shrink-0 whitespace-nowrap min-h-[32px] px-3 py-1 text-xs font-bold rounded-lg transition-all cursor-pointer ${
                 filterStatus === 'pending'
+                  ? 'bg-[var(--surface)] text-[var(--fg)] shadow-xs border border-[var(--border)]'
+                  : 'text-[var(--fg-muted)] hover:text-[var(--fg)]'
+              }`}
+            >
+              Pendente
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setFilterStatus('due_soon');
+                setPayablesPage(1);
+              }}
+              className={`shrink-0 whitespace-nowrap min-h-[32px] px-3 py-1 text-xs font-bold rounded-lg transition-all cursor-pointer ${
+                filterStatus === 'due_soon'
                   ? 'bg-[var(--surface)] text-amber-600 dark:text-amber-400 shadow-xs border border-[var(--border)]'
                   : 'text-[var(--fg-muted)] hover:text-[var(--fg)]'
               }`}
             >
-              A Vencer
+              Próximo
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setFilterStatus('partially_paid');
+                setPayablesPage(1);
+              }}
+              className={`shrink-0 whitespace-nowrap min-h-[32px] px-3 py-1 text-xs font-bold rounded-lg transition-all cursor-pointer ${
+                filterStatus === 'partially_paid'
+                  ? 'bg-[var(--surface)] text-sky-600 dark:text-sky-400 shadow-xs border border-[var(--border)]'
+                  : 'text-[var(--fg-muted)] hover:text-[var(--fg)]'
+              }`}
+            >
+              Parcial
             </button>
             <button
               type="button"
@@ -703,9 +796,10 @@ export const PayablesTab: React.FC = () => {
                       R$ {p.amount.toFixed(2)}
                     </td>
                     <td className="py-3.5 px-4 text-center">
-                      <Badge variant={p.status === 'paid' ? 'success' : isOverdue ? 'danger' : 'warning'} size="xs">
-                        {p.status === 'paid' ? 'Pago' : isOverdue ? 'Vencido' : 'A Vencer'}
-                      </Badge>
+                      {(() => {
+                        const st = getDisplayStatus(p);
+                        return <Badge variant={st.variant} size="xs">{st.label}</Badge>;
+                      })()}
                     </td>
                     <td className="py-3.5 px-4 text-right">
                       <div className="flex items-center justify-end gap-2">

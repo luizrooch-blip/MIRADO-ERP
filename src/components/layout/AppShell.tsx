@@ -98,10 +98,32 @@ export const AppShell: React.FC<AppShellProps> = ({
           initial={{ opacity: 0, y: 6 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
-          className="px-4 sm:px-6 lg:px-8 py-5 sm:py-6 max-w-[1480px] w-full mx-auto flex-1 pb-24 lg:pb-10 print:p-0 print:max-w-none"
+          className="px-4 sm:px-6 lg:px-8 py-5 sm:py-6 max-w-[1480px] w-full mx-auto flex-1 pb-24 lg:pb-6 print:p-0 print:max-w-none"
         >
           {children}
         </motion.main>
+
+        <footer className="hidden lg:flex items-center justify-between gap-4 px-8 py-3.5 border-t border-[var(--border-subtle)] text-[11px] text-[var(--fg-subtle)] print:hidden">
+          <span>© {new Date().getFullYear()} MIRADO — ERP &amp; Ateliê Católico</span>
+          <div className="flex items-center gap-4">
+            <a
+              href="/privacidade"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="hover:text-[var(--fg)] transition-colors"
+            >
+              Política de Privacidade
+            </a>
+            <a
+              href="/termos"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="hover:text-[var(--fg)] transition-colors"
+            >
+              Termos de Uso
+            </a>
+          </div>
+        </footer>
       </div>
 
       {!isFirstSetup && (

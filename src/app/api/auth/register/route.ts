@@ -10,7 +10,9 @@ import { BillingService } from '../../../../domain/billing/BillingService';
 import { buildRbacPresetMatrix } from '../../../../domain/types/rbac';
 import { createSupabaseAdminClient } from '../../../../lib/supabase/admin';
 import {
+  createStripeCheckoutSession,
   ensureAndLinkStripeCustomerForAccount,
+  findAndClaimStripeSubscriptionByEmail,
   syncSubscriptionToSupabase,
 } from '../../../../lib/stripe/service';
 import { sendTransactionalEmail } from '../../../../lib/email/resend';
@@ -21,7 +23,7 @@ const VALID_CYCLES = new Set<BillingCycle>(['monthly', 'quarterly', 'semiannual'
 
 export async function POST(request: Request) {
   const body = await request.json().catch(() => ({}));
-  const { name, email, password, companyName, planId, billingCycle, phone } = body;
+  const { name, email, password, companyName, planId, billingCycle, phone, startCheckout } = body;
 
   const cleanName = String(name || '').trim();
   const cleanEmail = String(email || '').trim().toLowerCase();
@@ -142,21 +144,43 @@ export async function POST(request: Request) {
     }
   }
 
+  // Check if this e-mail already has an unclaimed active/trialing Stripe subscription
+  const claimedSub = await findAndClaimStripeSubscriptionByEmail({
+    tenantId: newTenantId,
+    ownerUserId: createdUserId,
+    email: cleanEmail,
+  });
+
   const baseSub = BillingService.createTrialSubscription(newTenantId, createdUserId, now);
-  const newSubscription = trialAlreadyUsed
+  const newSubscription = claimedSub.claimed
     ? {
         ...baseSub,
-        billingCycle: resolvedCycle,
-        status: 'expired' as const,
-        canonicalStatus: 'TRIAL_EXPIRED' as const,
-        currentPeriodEnd: now.toISOString(),
-        trialEndsAt: now.toISOString(),
+        billingCycle: claimedSub.billingCycle || resolvedCycle,
+        status: claimedSub.status || ('active' as const),
+        canonicalStatus: claimedSub.canonicalStatus || ('ACTIVE' as const),
+        price: claimedSub.priceBrl || baseSub.price,
+        currentPeriodStart: claimedSub.currentPeriodStart || now.toISOString(),
+        currentPeriodEnd: claimedSub.currentPeriodEnd || baseSub.currentPeriodEnd,
+        trialEndsAt: claimedSub.trialEndsAt || undefined,
         trialUsed: true,
+        provider: 'stripe' as const,
+        providerCustomerId: claimedSub.customerId,
+        providerSubscriptionId: claimedSub.subscriptionId,
       }
-    : {
-        ...baseSub,
-        billingCycle: resolvedCycle,
-      };
+    : trialAlreadyUsed
+      ? {
+          ...baseSub,
+          billingCycle: resolvedCycle,
+          status: 'expired' as const,
+          canonicalStatus: 'TRIAL_EXPIRED' as const,
+          currentPeriodEnd: now.toISOString(),
+          trialEndsAt: now.toISOString(),
+          trialUsed: true,
+        }
+      : {
+          ...baseSub,
+          billingCycle: resolvedCycle,
+        };
 
   const newTenant = {
     id: newTenantId,
@@ -170,7 +194,7 @@ export async function POST(request: Request) {
     address: '',
     primaryColor: '#B88E4A',
     planId: resolvedPlanId,
-    status: trialAlreadyUsed ? 'suspended' : 'trial',
+    status: claimedSub.claimed ? 'active' : trialAlreadyUsed ? 'suspended' : 'trial',
     ownerId: createdUserId,
     createdAt: now.toISOString(),
   };
@@ -196,25 +220,28 @@ export async function POST(request: Request) {
   };
 
   // Guarantee authoritative correlation in Supabase (tenants + profiles + subscriptions + trial_eligibility)
-  let stripeCustomerId: string | null = null;
-  let stripeLinked = false;
+  let stripeCustomerId: string | null = claimedSub.customerId || null;
+  let stripeLinked = Boolean(claimedSub.claimed && claimedSub.customerId);
   if (supabaseAdmin) {
     const syncRes = await syncSubscriptionToSupabase({
       tenantId: newTenantId,
       tenantName: resolvedCompanyName,
       tenantEmail: cleanEmail,
       tenantSlug,
-      tenantStatus: trialAlreadyUsed ? 'suspended' : 'trial',
+      tenantStatus: claimedSub.claimed ? 'active' : trialAlreadyUsed ? 'suspended' : 'trial',
       ownerUserId: createdUserId,
       planId: resolvedPlanId,
       status: newSubscription.status,
       canonicalStatus: newSubscription.canonicalStatus,
       billingCycle: newSubscription.billingCycle,
-      priceBrl: 0,
+      priceBrl: claimedSub.claimed ? claimedSub.priceBrl || 0 : 0,
+      stripeCustomerId: claimedSub.customerId || null,
+      stripeSubscriptionId: claimedSub.subscriptionId || null,
+      stripePriceId: claimedSub.priceId || null,
       currentPeriodStart: newSubscription.currentPeriodStart,
       currentPeriodEnd: newSubscription.currentPeriodEnd,
-      trialStartedAt: trialAlreadyUsed ? null : newSubscription.trialStartedAt || null,
-      trialEndsAt: trialAlreadyUsed ? null : newSubscription.trialEndsAt || null,
+      trialStartedAt: claimedSub.claimed || trialAlreadyUsed ? null : newSubscription.trialStartedAt || null,
+      trialEndsAt: claimedSub.claimed ? claimedSub.trialEndsAt || null : trialAlreadyUsed ? null : newSubscription.trialEndsAt || null,
       trialUsed: true,
     });
     supabaseSynced = syncRes.synced;
@@ -242,7 +269,7 @@ export async function POST(request: Request) {
       console.error('[api/auth/register] Erro ao garantir profile owner:', profErr.message);
     }
 
-    if (!trialAlreadyUsed) {
+    if (!trialAlreadyUsed && !claimedSub.claimed) {
       const { error: eligErr } = await supabaseAdmin.from('trial_eligibility').upsert(
         {
           identity_key: cleanEmail,
@@ -258,18 +285,48 @@ export async function POST(request: Request) {
       }
     }
 
-    // Immediately correlate registered account with a Stripe Customer
-    const stripeLink = await ensureAndLinkStripeCustomerForAccount({
-      tenantId: newTenantId,
-      ownerUserId: createdUserId,
-      email: cleanEmail,
-      name: resolvedCompanyName,
-    });
-    stripeCustomerId = stripeLink.customerId;
-    stripeLinked = stripeLink.linked;
-    if (stripeCustomerId) {
-      newSubscription.provider = 'stripe';
-      newSubscription.providerCustomerId = stripeCustomerId;
+    // Immediately correlate registered account with a Stripe Customer if not already claimed
+    if (!stripeCustomerId) {
+      const stripeLink = await ensureAndLinkStripeCustomerForAccount({
+        tenantId: newTenantId,
+        ownerUserId: createdUserId,
+        email: cleanEmail,
+        name: resolvedCompanyName,
+      });
+      stripeCustomerId = stripeLink.customerId;
+      stripeLinked = stripeLink.linked;
+      if (stripeCustomerId) {
+        newSubscription.provider = 'stripe';
+        newSubscription.providerCustomerId = stripeCustomerId;
+      }
+    }
+  }
+
+  // Optional direct Stripe Checkout immediately on signup (when no prior subscription was claimed)
+  let checkoutUrl: string | null = null;
+  let checkoutProvider: 'stripe' | 'sandbox' | undefined;
+  if (Boolean(startCheckout) && !claimedSub.claimed) {
+    try {
+      const requestOrigin = new URL(request.url).origin;
+      const origin = (
+        request.headers.get('origin') ||
+        process.env.NEXT_PUBLIC_APP_URL ||
+        requestOrigin
+      ).replace(/\/$/, '');
+      const checkout = await createStripeCheckoutSession({
+        mode: 'subscription',
+        tenantId: newTenantId,
+        ownerUserId: createdUserId,
+        customerEmail: cleanEmail,
+        customerName: resolvedCompanyName,
+        billingCycle: resolvedCycle,
+        successUrl: `${origin}/?checkout=success&cycle=${resolvedCycle}&session_id={CHECKOUT_SESSION_ID}`,
+        cancelUrl: `${origin}/?checkout=cancelled&cycle=${resolvedCycle}`,
+      });
+      checkoutUrl = checkout.url;
+      checkoutProvider = checkout.provider;
+    } catch (chkErr) {
+      console.error('[api/auth/register] Erro ao abrir checkout Stripe no cadastro:', chkErr);
     }
   }
 
@@ -360,7 +417,10 @@ export async function POST(request: Request) {
       subscription: newSubscription,
       stripeCustomerId,
       stripeLinked,
-      trialStarted: !trialAlreadyUsed,
+      stripeClaimed: claimedSub.claimed,
+      checkoutUrl,
+      checkoutProvider,
+      trialStarted: !trialAlreadyUsed && !claimedSub.claimed,
       trialAlreadyUsed,
       supabaseSynced,
       accessToken: signJwt(payload, 3600),

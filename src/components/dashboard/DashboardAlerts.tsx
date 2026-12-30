@@ -1,4 +1,5 @@
 import React, { useMemo } from 'react';
+import { motion } from 'motion/react';
 import {
   AlertTriangle,
   Hammer,
@@ -71,7 +72,7 @@ export const DashboardAlerts: React.FC<DashboardAlertsProps> = ({
   };
 
   return (
-    <Card padding="md" hoverable className="space-y-3.5 no-print">
+    <Card padding="md" hoverable className="space-y-4 no-print">
       <div className="flex items-center justify-between gap-2 border-b border-[var(--border-subtle)] pb-2.5">
         <div>
           <h3 className="font-bold text-sm sm:text-[15px] tracking-[-0.015em] text-[var(--fg)]">
@@ -100,42 +101,52 @@ export const DashboardAlerts: React.FC<DashboardAlertsProps> = ({
           <span>Operação em conformidade — nenhum alerta crítico no momento.</span>
         </div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
-          {alertsList.map((alert) => {
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+          {alertsList.map((alert, idx) => {
             const borderClass =
               alert.severity === 'critical'
                 ? 'border-l-rose-500'
                 : alert.severity === 'warning'
                 ? 'border-l-amber-500'
                 : 'border-l-[var(--primary)]';
+            const pillClass =
+              alert.severity === 'critical'
+                ? 'bg-rose-500/12 text-rose-600 dark:text-rose-400 border-rose-500/25'
+                : alert.severity === 'warning'
+                ? 'bg-amber-500/12 text-amber-700 dark:text-amber-300 border-amber-500/25'
+                : 'bg-[var(--primary-soft)] text-[var(--primary-ink)] border-[var(--primary-soft-border)]';
             const severityText =
               alert.severity === 'critical'
                 ? 'Crítico'
                 : alert.severity === 'warning'
                 ? 'Atenção'
                 : 'Info';
-            const severityColor =
-              alert.severity === 'critical'
-                ? 'text-rose-600 dark:text-rose-400'
-                : alert.severity === 'warning'
-                ? 'text-amber-700 dark:text-amber-400'
-                : 'text-[var(--primary-ink)]';
 
             return (
-              <div
+              <motion.div
                 key={alert.id}
-                className={`flashlight-card group p-4 rounded-xl border border-l-4 ${borderClass} border-[var(--border)] bg-[var(--surface-subtle)] flex flex-col justify-between gap-3 text-xs erp-card-hover`}
+                initial={{ opacity: 0, y: 10 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{
+                  duration: 0.28,
+                  delay: Math.min(idx * 0.045, 0.25),
+                  ease: [0.22, 1, 0.36, 1],
+                }}
+                whileHover={{ y: -2 }}
+                className={`flashlight-card group p-4 sm:p-4.5 rounded-2xl border border-l-4 ${borderClass} border-[var(--border)] bg-[var(--surface-subtle)] flex flex-col justify-between gap-3.5 text-xs transition-shadow hover:shadow-[var(--shadow-card)]`}
               >
                 <div className="flashlight-border" />
-                <div className="space-y-1.5 relative z-10">
-                  <div className="flex items-center justify-between gap-2">
+                <div className="space-y-2 relative z-10">
+                  <div className="flex items-start justify-between gap-2.5">
                     <div className="flex items-center gap-2 min-w-0">
-                      {renderIcon(alert)}
-                      <span className="font-semibold text-[var(--fg)] truncate">
+                      <span className="w-7 h-7 rounded-lg bg-[var(--surface)] border border-[var(--border-subtle)] flex items-center justify-center shrink-0">
+                        {renderIcon(alert)}
+                      </span>
+                      <span className="font-bold text-[var(--fg)] leading-snug line-clamp-2">
                         {alert.title}
                       </span>
                     </div>
-                    <span className={`inline-flex items-center gap-1.5 text-[11px] font-semibold shrink-0 ${severityColor}`}>
+                    <span className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full border text-[10.5px] font-bold shrink-0 ${pillClass}`}>
                       {alert.severity === 'critical' && <LiveStatusDot tone="danger" size="sm" />}
                       {severityText}
                     </span>
@@ -148,12 +159,12 @@ export const DashboardAlerts: React.FC<DashboardAlertsProps> = ({
                 <button
                   type="button"
                   onClick={() => onViewChange(alert.targetView, alert.targetParams)}
-                  className="relative z-10 inline-flex items-center gap-1 min-h-[34px] text-xs font-semibold text-[var(--fg-secondary)] hover:text-[var(--primary)] transition-colors cursor-pointer self-start group/btn"
+                  className="relative z-10 inline-flex items-center gap-1.5 min-h-[34px] text-xs font-bold text-[var(--fg-secondary)] hover:text-[var(--primary)] transition-colors cursor-pointer self-start group/btn"
                 >
                   <span>{alert.actionLabel}</span>
-                  <ArrowRight size={12} className="kinetic-arrow-shift" />
+                  <ArrowRight size={13} className="transition-transform duration-200 group-hover/btn:translate-x-1" />
                 </button>
-              </div>
+              </motion.div>
             );
           })}
         </div>

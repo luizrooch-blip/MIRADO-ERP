@@ -353,6 +353,130 @@ export interface ProductionTask {
 
 export type TransactionType = 'income' | 'expense';
 
+export type FinancialAccountType =
+  | 'cash'
+  | 'checking'
+  | 'savings'
+  | 'digital_wallet'
+  | 'card_settlement'
+  | 'other';
+
+export interface FinancialAccount {
+  id: string;
+  tenantId?: string;
+  name: string;
+  type: FinancialAccountType;
+  institution?: string;
+  initialBalance: number;
+  initialBalanceDate: string;
+  isDefault?: boolean;
+  isActive: boolean;
+  color?: string;
+  notes?: string;
+  isDeleted?: boolean;
+  createdAt: string;
+  updatedAt?: string;
+}
+
+export type FinancialCategoryGroup =
+  | 'revenue'
+  | 'direct_cost'
+  | 'indirect_cost'
+  | 'admin_expense'
+  | 'commercial_expense'
+  | 'financial_expense'
+  | 'loss'
+  | 'pro_labore'
+  | 'profit_distribution'
+  | 'extraordinary_withdrawal'
+  | 'tax'
+  | 'transfer'
+  | 'adjustment';
+
+export type CostBehavior = 'fixed' | 'variable';
+export type FinancialRecurrence = 'none' | 'weekly' | 'monthly' | 'quarterly' | 'yearly';
+
+export interface FinancialCategory {
+  id: string;
+  tenantId?: string;
+  name: string;
+  group: FinancialCategoryGroup;
+  behavior: CostBehavior;
+  defaultRecurrence?: FinancialRecurrence;
+  description?: string;
+  isSystem?: boolean;
+  isActive: boolean;
+  createdAt: string;
+}
+
+export type TransactionMovementKind =
+  | 'revenue'
+  | 'expense'
+  | 'transfer'
+  | 'adjustment'
+  | 'reversal'
+  | 'pro_labore'
+  | 'profit_distribution'
+  | 'extraordinary_withdrawal';
+
+export type OwnerDrawKind = 'pro_labore' | 'profit_distribution' | 'extraordinary_withdrawal';
+
+export interface OwnerDraw {
+  id: string;
+  tenantId?: string;
+  kind: OwnerDrawKind;
+  month: string; // YYYY-MM
+  plannedAmount?: number;
+  amount: number;
+  chargesAmount?: number;
+  date: string;
+  accountId?: string;
+  paymentMethod?: string;
+  status: 'planned' | 'paid' | 'cancelled';
+  transactionId?: string;
+  notes?: string;
+  isDeleted?: boolean;
+  createdAt: string;
+}
+
+export type FinancialLossType =
+  | 'waste'
+  | 'damaged'
+  | 'production_error'
+  | 'rework'
+  | 'discarded_product';
+
+export interface FinancialLossRecord {
+  id: string;
+  tenantId?: string;
+  date: string;
+  lossType: FinancialLossType;
+  sourceModule: 'inventory' | 'production' | 'manual';
+  sourceId?: string;
+  productId?: string;
+  productName?: string;
+  inventoryItemId?: string;
+  inventoryItemName?: string;
+  orderId?: string;
+  orderNumber?: string;
+  quantity: number;
+  unitCost: number;
+  totalCost: number;
+  reason: string;
+  isDeleted?: boolean;
+  createdAt: string;
+}
+
+export interface FinancialSettings {
+  plannedMonthlyProLabore: number;
+  proLaboreChargesPercent: number;
+  workingCapitalReserve: number;
+  dueSoonWarningDays: number;
+  maxCommitmentPercent: number;
+  maxWastePercent: number;
+  defaultAccountId?: string;
+}
+
 export type FinancialStatus = 'pending' | 'paid' | 'partially_paid' | 'overdue' | 'cancelled';
 export type ReceivableStatus = 'pending' | 'received' | 'partially_received' | 'overdue' | 'cancelled';
 
@@ -363,6 +487,13 @@ export interface AccountPayable {
   supplierName: string;
   supplierId?: string;
   category: string;
+  categoryGroup?: FinancialCategoryGroup;
+  costBehavior?: CostBehavior;
+  recurrence?: FinancialRecurrence;
+  recurrenceSourceId?: string;
+  purchaseId?: string;
+  purchaseNumber?: string;
+  accountId?: string;
   issueDate: string;
   dueDate: string;
   amount: number;
@@ -374,6 +505,8 @@ export interface AccountPayable {
   pixKey?: string;
   paymentDate?: string;
   paymentMethod?: string;
+  attachmentName?: string;
+  attachmentUrl?: string;
   notes?: string;
   reconciled?: boolean;
   isDeleted?: boolean;
@@ -392,11 +525,17 @@ export interface AccountReceivable {
   issueDate: string;
   dueDate: string;
   amount: number;
+  downPayment?: number;
+  grossAmount?: number;
+  discountAmount?: number;
+  feeAmount?: number;
+  netAmount?: number;
   receivedAmount: number;
   installmentNumber: number;
   totalInstallments: number;
   status: ReceivableStatus;
   paymentMethod?: string;
+  accountId?: string;
   receiptDate?: string;
   paymentLink?: string;
   pixQrCode?: string;
@@ -448,21 +587,44 @@ export interface FinancialTransaction {
  id: string;
  tenantId?: string;
  type: TransactionType;
+ movementKind?: TransactionMovementKind;
+ isTransfer?: boolean;
+ transferGroupId?: string;
+ accountId?: string;
+ destinationAccountId?: string;
  category: string;
+ categoryGroup?: FinancialCategoryGroup;
+ costBehavior?: CostBehavior;
  contactName: string; // client name or supplier name
  value: number;
+ grossAmount?: number;
+ discountAmount?: number;
+ feeAmount?: number;
+ netAmount?: number;
  date: string;
  paymentMethod: string;
  notes?: string;
+ isAdjustment?: boolean;
+ isReversal?: boolean;
+ reversedTransactionId?: string;
+ reversalReason?: string;
+ status?: 'posted' | 'reversed';
+ orderId?: string;
+ orderNumber?: string;
+ purchaseId?: string;
+ productionTaskId?: string;
+ attachmentName?: string;
+ attachmentUrl?: string;
  isDeleted?: boolean;
  createdAt: string;
  reconciled?: boolean;
  reconciledToId?: string;
- reconciledToType?: 'order' | 'purchase' | 'payable' | 'receivable' | 'manual';
+ reconciledToType?: 'order' | 'purchase' | 'payable' | 'receivable' | 'manual' | 'owner_draw' | 'transfer' | 'adjustment';
  reconciledToNumber?: string;
  payableId?: string;
  receivableId?: string;
  chargeId?: string;
+ ownerDrawId?: string;
 }
 
 export interface SystemSettings {
@@ -582,7 +744,7 @@ export interface SystemNotification {
  tenantId?: string;
  title: string;
  message: string;
- type: 'low_stock' | 'critical_stock' | 'delayed_order' | 'due_soon' | 'quote_expiring' | 'stalled_order' | 'restock' | 'studio_request' | 'support_reply' | 'warning' | 'error' | 'info' | 'success';
+ type: 'low_stock' | 'critical_stock' | 'delayed_order' | 'due_soon' | 'quote_expiring' | 'stalled_order' | 'restock' | 'studio_request' | 'warning' | 'error' | 'info' | 'success';
  date: string;
  read: boolean;
  link?: string;
@@ -661,57 +823,5 @@ export interface PurchaseRecord {
   items: PurchaseItemRecord[];
   createdBy?: string;
   createdAt: string;
-}
-
-export type SupportCategory =
-  | 'tecnico'
-  | 'duvidas'
-  | 'financeiro'
-  | 'estoque_compras'
-  | 'studio_2d'
-  | 'orcamentos_pedidos'
-  | 'sugestoes';
-
-export type SupportStatus = 'open' | 'in_progress' | 'waiting_user' | 'resolved' | 'closed';
-
-export interface SupportAttachment {
-  id: string;
-  originalName: string;
-  mimeType: string;
-  sizeBytes: number;
-  dataUrl?: string;
-  storagePath?: string;
-  createdAt: string;
-}
-
-export interface SupportMessage {
-  id: string;
-  ticketId: string;
-  senderType: 'tenant_user' | 'support_agent';
-  senderId?: string;
-  senderName: string;
-  body: string;
-  attachments?: SupportAttachment[];
-  createdAt: string;
-}
-
-export interface SupportTicket {
-  id: string;
-  tenantId: string;
-  ticketNumber: string;
-  createdById?: string;
-  createdByName?: string;
-  createdByEmail?: string;
-  category: SupportCategory;
-  subject: string;
-  status: SupportStatus;
-  priority: 'low' | 'normal' | 'high' | 'urgent';
-  unreadForTenant: number;
-  unreadForSupport: number;
-  lastMessageAt: string;
-  resolvedAt?: string;
-  createdAt: string;
-  updatedAt: string;
-  messages?: SupportMessage[];
 }
 

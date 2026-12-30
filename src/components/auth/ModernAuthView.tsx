@@ -113,6 +113,7 @@ export const ModernAuthView: React.FC<ModernAuthViewProps> = ({
   const [regPassword, setRegPassword] = useState('');
   const [showRegPassword, setShowRegPassword] = useState(false);
   const [selectedCycle, setSelectedCycle] = useState<BillingCycle>(initialBillingCycle);
+  const [signupAction, setSignupAction] = useState<'trial' | 'checkout'>('trial');
   const [acceptTerms, setAcceptTerms] = useState(true);
 
   // Recover / Verify / Reset fields (video-inspired 3-step flow)
@@ -413,12 +414,15 @@ export const ModernAuthView: React.FC<ModernAuthViewProps> = ({
 
     setSubmitting(true);
     try {
+      const wantsCheckout = signupAction === 'checkout';
       const res = await register({
         name: regName.trim(),
         email: regEmail.trim().toLowerCase(),
         password: regPassword,
         companyName: regAtelier.trim() || `${regName.trim()} Ateliê`,
         planId: initialPlanId,
+        billingCycle: selectedCycle,
+        startCheckout: wantsCheckout,
         acceptTerms: true,
       });
 
@@ -427,15 +431,48 @@ export const ModernAuthView: React.FC<ModernAuthViewProps> = ({
         return;
       }
 
-      // Automatic 20-day free trial begins immediately upon account + workspace creation (no charge during trial)
-      pushNotice(
-        'success',
-        'Conta criada! Seus 20 dias gratuitos começaram agora.',
-        2800
-      );
+      // If Stripe already had an active subscription bound to this e-mail, it was claimed automatically!
+      if (res.stripeClaimed) {
+        pushNotice(
+          'success',
+          'Conta criada e assinatura Stripe vinculada automaticamente ao seu e-mail!',
+          3200
+        );
+        window.setTimeout(() => {
+          if (onSuccess) onSuccess();
+        }, 650);
+        return;
+      }
+
+      // If user chose direct Stripe Checkout (or already used trial before), redirect to Stripe
+      if (res.checkoutUrl) {
+        pushNotice('info', 'Conta criada! Redirecionando para o checkout seguro da Stripe...', 4000);
+        window.location.href = res.checkoutUrl;
+        return;
+      }
+
+      if (wantsCheckout && !stripeConfigured) {
+        pushNotice(
+          'info',
+          'Conta criada! Checkout Stripe ainda não está configurado neste ambiente — acesso liberado no painel.',
+          3600
+        );
+      } else if (res.trialAlreadyUsed) {
+        pushNotice(
+          'info',
+          'Conta criada! Este e-mail já utilizou o período gratuito. Finalize sua assinatura em Assinatura & Plano.',
+          3800
+        );
+      } else {
+        pushNotice(
+          'success',
+          'Conta criada! Seus 20 dias gratuitos começaram agora.',
+          2800
+        );
+      }
       window.setTimeout(() => {
         if (onSuccess) onSuccess();
-      }, 480);
+      }, 520);
     } finally {
       setSubmitting(false);
     }
@@ -704,7 +741,7 @@ export const ModernAuthView: React.FC<ModernAuthViewProps> = ({
       <main className="relative z-20 flex-1 flex items-center justify-center px-4 py-8 sm:py-10">
         <div
           className={`w-full transition-all duration-300 ${
-            mode === 'register' ? 'max-w-[468px]' : 'max-w-[412px]'
+            mode === 'register' ? 'max-w-[540px]' : 'max-w-[412px]'
           }`}
         >
           <div
@@ -906,9 +943,9 @@ export const ModernAuthView: React.FC<ModernAuthViewProps> = ({
                   exit={{ opacity: 0, y: -10, filter: 'blur(6px)' }}
                   transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
                   onSubmit={handleRegisterSubmit}
-                  className="space-y-3"
+                  className="space-y-4"
                 >
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div className="space-y-1">
                       <label
                         className={`block text-[10.5px] font-bold uppercase tracking-[0.09em] ${
@@ -1039,24 +1076,121 @@ export const ModernAuthView: React.FC<ModernAuthViewProps> = ({
                     )}
                   </div>
 
-                  {/* 20-Day Free Trial Summary (no charge during trial) */}
-                  <div
-                    className={`rounded-2xl border px-3.5 py-2.5 text-[11.5px] flex items-center justify-between gap-2 ${
-                      isDark
-                        ? 'bg-[#211B13] border-[#634C26] text-[#EAD7B2]'
-                        : 'bg-[#FAF4E8] border-[#E6D5B6] text-[#5A4421]'
-                    }`}
-                  >
-                    <span className="inline-flex items-center gap-1.5 font-semibold">
-                      <Check size={13} className="text-[#B88E4A] shrink-0" strokeWidth={2.5} />
-                      20 dias gratuitos · Acesso completo
-                    </span>
-                    <a
-                      href="/planos"
-                      className="text-[11px] font-bold text-[#9A7231] dark:text-[#DFC186] hover:underline whitespace-nowrap shrink-0"
+                  {/* Plan & Billing Cycle Selector + Stripe Checkout Option */}
+                  <div className="space-y-2 pt-0.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <label
+                        className={`text-[10.5px] font-bold uppercase tracking-[0.09em] ${
+                          isDark ? 'text-[#BFB2A0]' : 'text-[#6D6357]'
+                        }`}
+                      >
+                        Escolha seu plano
+                      </label>
+                      <a
+                        href="/planos"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="text-[10.5px] font-bold text-[#9A7231] dark:text-[#DFC186] hover:underline"
+                      >
+                        Comparar benefícios
+                      </a>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2.5">
+                      {BILLING_CYCLES.map((c) => {
+                        const pricing = BillingService.getCyclePrice(c.id);
+                        const isSelected = selectedCycle === c.id;
+                        return (
+                          <button
+                            key={c.id}
+                            type="button"
+                            onClick={() => setSelectedCycle(c.id)}
+                            className={`text-left rounded-2xl border p-3 transition-all cursor-pointer relative ${
+                              isSelected
+                                ? isDark
+                                  ? 'bg-[#261F14] border-[#C69E58] ring-1 ring-[#C69E58]/50 text-[#F5E8CE]'
+                                  : 'bg-[#FAF3E6] border-[#B88E4A] ring-1 ring-[#B88E4A]/40 text-[#2E2416]'
+                                : isDark
+                                  ? 'bg-white/[0.03] border-white/10 text-[#CBBCA6] hover:border-white/25'
+                                  : 'bg-white border-[#E5DAC8] text-[#5B4F40] hover:border-[#CBB692]'
+                            }`}
+                          >
+                            <div className="flex items-center justify-between gap-1">
+                              <span className="text-[11.5px] font-bold">{c.label}</span>
+                              {c.badge && (
+                                <span
+                                  className={`text-[9.5px] font-bold px-1.5 py-0.5 rounded-full ${
+                                    c.id === 'semiannual'
+                                      ? 'bg-[#B88E4A] text-white'
+                                      : isDark
+                                        ? 'bg-emerald-500/20 text-emerald-300'
+                                        : 'bg-emerald-500/12 text-emerald-700'
+                                  }`}
+                                >
+                                  {c.badge}
+                                </span>
+                              )}
+                            </div>
+                            <div className="mt-1 flex items-baseline gap-1">
+                              <span className="text-[13px] font-bold font-mono tabular-nums">
+                                {formatBRL(pricing.monthlyEquivalent)}
+                              </span>
+                              <span className="text-[10px] opacity-70">/mês</span>
+                            </div>
+                            <div className="text-[10px] opacity-70 font-mono tabular-nums">
+                              {c.id === 'monthly'
+                                ? 'Cobrança mensal'
+                                : `Total: ${formatBRL(pricing.total)}`}
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    {/* Choice: 20-day free trial vs direct Stripe Checkout */}
+                    <div className="grid grid-cols-2 gap-1.5 pt-0.5">
+                      <button
+                        type="button"
+                        onClick={() => setSignupAction('trial')}
+                        className={`min-h-[34px] px-2.5 py-1.5 rounded-xl border text-[11px] font-bold flex items-center justify-center gap-1.5 cursor-pointer transition-all ${
+                          signupAction === 'trial'
+                            ? isDark
+                              ? 'bg-emerald-500/15 border-emerald-500/45 text-emerald-300'
+                              : 'bg-emerald-500/10 border-emerald-500/40 text-emerald-800'
+                            : isDark
+                              ? 'bg-white/[0.02] border-white/10 text-[#9F9281]'
+                              : 'bg-white border-[#E5DAC8] text-[#7A6E5E]'
+                        }`}
+                      >
+                        <Check size={12} strokeWidth={2.5} />
+                        <span>Testar 20 dias grátis</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => setSignupAction('checkout')}
+                        className={`min-h-[34px] px-2.5 py-1.5 rounded-xl border text-[11px] font-bold flex items-center justify-center gap-1.5 cursor-pointer transition-all ${
+                          signupAction === 'checkout'
+                            ? isDark
+                              ? 'bg-[#261F14] border-[#C69E58] text-[#F1D499]'
+                              : 'bg-[#FAF3E6] border-[#B88E4A] text-[#7A5820]'
+                            : isDark
+                              ? 'bg-white/[0.02] border-white/10 text-[#9F9281]'
+                              : 'bg-white border-[#E5DAC8] text-[#7A6E5E]'
+                        }`}
+                      >
+                        <CreditCard size={12} />
+                        <span>Assinar via Stripe</span>
+                      </button>
+                    </div>
+
+                    <p
+                      className={`text-[10.5px] leading-snug ${
+                        isDark ? 'text-[#9F9281]' : 'text-[#7A6E5E]'
+                      }`}
                     >
-                      Ver planos
-                    </a>
+                      Já assinou com este e-mail? Sua assinatura será vinculada automaticamente ao concluir o cadastro.
+                    </p>
                   </div>
 
                   <label
@@ -1071,7 +1205,25 @@ export const ModernAuthView: React.FC<ModernAuthViewProps> = ({
                       className="mt-0.5 rounded border-[#CBBBA0] accent-[#B88E4A]"
                     />
                     <span>
-                      Concordo com os Termos de Uso e Política de Privacidade (LGPD).
+                      Concordo com os{' '}
+                      <a
+                        href="/termos"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="underline underline-offset-2 hover:text-[#B88E4A]"
+                      >
+                        Termos de Uso
+                      </a>{' '}
+                      e{' '}
+                      <a
+                        href="/privacidade"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="underline underline-offset-2 hover:text-[#B88E4A]"
+                      >
+                        Política de Privacidade
+                      </a>{' '}
+                      (LGPD).
                     </span>
                   </label>
 
@@ -1086,7 +1238,11 @@ export const ModernAuthView: React.FC<ModernAuthViewProps> = ({
                         <RefreshCw size={15} className="animate-spin" />
                       ) : (
                         <>
-                          <span>Criar minha conta gratuitamente</span>
+                          <span>
+                            {signupAction === 'checkout'
+                              ? `Criar conta e ir para Stripe (${BillingService.getCyclePrice(selectedCycle).label})`
+                              : 'Criar minha conta gratuitamente'}
+                          </span>
                           <ArrowRight size={15} />
                         </>
                       )}
@@ -1098,7 +1254,9 @@ export const ModernAuthView: React.FC<ModernAuthViewProps> = ({
                       isDark ? 'text-[#B4A796]' : 'text-[#716454]'
                     }`}
                   >
-                    Sem cobrança durante o período experimental.
+                    {signupAction === 'checkout'
+                      ? 'Pagamento seguro processado pela Stripe. Cancele quando quiser.'
+                      : 'Sem cobrança durante os 20 dias gratuitos.'}
                   </p>
 
                   <p
@@ -1454,11 +1612,19 @@ export const ModernAuthView: React.FC<ModernAuthViewProps> = ({
       </main>
 
       <footer
-        className={`relative z-20 pb-5 text-center text-[11px] ${
+        className={`relative z-20 pb-5 px-4 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-center text-[11px] ${
           isDark ? 'text-[#7E7263]' : 'text-[#8C8070]'
         }`}
       >
-        © {new Date().getFullYear()} MIRADO — ERP &amp; Ateliê Católico · Tecnologia, fé e propósito
+        <span>© {new Date().getFullYear()} MIRADO — ERP &amp; Ateliê Católico</span>
+        <span aria-hidden="true">·</span>
+        <a href="/privacidade" target="_blank" rel="noopener noreferrer" className="hover:underline">
+          Política de Privacidade
+        </a>
+        <span aria-hidden="true">·</span>
+        <a href="/termos" target="_blank" rel="noopener noreferrer" className="hover:underline">
+          Termos de Uso
+        </a>
       </footer>
     </div>
   );

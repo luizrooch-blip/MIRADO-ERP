@@ -84,7 +84,7 @@ export const DashboardStockGoals: React.FC<DashboardStockGoalsProps> = ({
 
   return (
     <div className="space-y-5 sm:space-y-6">
-      <Card padding="md" hoverable flashlight corners className="space-y-3.5">
+      <Card padding="md" hoverable flashlight corners className="space-y-4">
         <div className="flex items-center justify-between border-b border-[var(--border-subtle)] pb-2.5">
           <div>
             <h3 className="font-bold text-sm sm:text-[15px] tracking-[-0.015em] text-[var(--fg)]">
@@ -205,7 +205,7 @@ export const DashboardStockGoals: React.FC<DashboardStockGoalsProps> = ({
         </div>
       </Card>
 
-      <Card padding="md" hoverable flashlight className="space-y-3.5">
+      <Card padding="md" hoverable flashlight className="space-y-4">
         <div className="border-b border-[var(--border-subtle)] pb-2.5">
           <h3 className="font-bold text-sm sm:text-[15px] tracking-[-0.015em] text-[var(--fg)]">Metas do Mês</h3>
           <p className="text-[11.5px] text-[var(--fg-muted)] mt-0.5">

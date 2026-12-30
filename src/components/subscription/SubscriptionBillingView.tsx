@@ -161,7 +161,9 @@ export const SubscriptionBillingView: React.FC<SubscriptionBillingViewProps> = (
           ? 90
           : 30;
 
-  const progressPercent = Math.min(100, Math.max(5, Math.round((currentDaysLeft / totalDaysInCurrentCycle) * 100)));
+  const progressPercent = isExpired || currentDaysLeft <= 0
+    ? 0
+    : Math.min(100, Math.max(4, Math.round((currentDaysLeft / totalDaysInCurrentCycle) * 100)));
 
   const formatDateBR = (iso?: string) => formatSafeDateBR(iso, '--/--/----');
 
@@ -461,26 +463,36 @@ export const SubscriptionBillingView: React.FC<SubscriptionBillingViewProps> = (
               </div>
 
               <div className="space-y-2">
-                <div className="flex justify-between text-xs font-medium">
+                <div className="flex items-center justify-between text-xs font-medium">
                   <span className="text-[var(--fg-muted)]">Tempo restante no ciclo</span>
                   <span
                     className={`font-mono tabular-nums font-bold ${
-                      isExpired ? 'text-amber-600 dark:text-amber-400' : 'text-[var(--fg)]'
+                      isExpired
+                        ? 'text-rose-600 dark:text-rose-400'
+                        : currentDaysLeft <= 5
+                          ? 'text-amber-600 dark:text-amber-400'
+                          : 'text-[var(--fg)]'
                     }`}
                   >
-                    {isExpired ? 'Expirado' : `${currentDaysLeft} de ${totalDaysInCurrentCycle} dias`}
+                    {isExpired ? 'Expirado (0 dias)' : `${currentDaysLeft} de ${totalDaysInCurrentCycle} dias`}
                   </span>
                 </div>
-                <div className="w-full h-3 bg-[var(--surface-subtle)] rounded-full overflow-hidden p-0.5 border border-[var(--border)]">
+                <div
+                  className={`w-full h-3 rounded-full overflow-hidden p-0.5 border ${
+                    isExpired
+                      ? 'bg-rose-500/10 border-rose-500/30'
+                      : 'bg-[var(--surface-subtle)] border-[var(--border)]'
+                  }`}
+                >
                   <div
-                    className={`h-full rounded-full transition-all duration-500 ${
+                    className={`h-full rounded-full transition-all duration-700 ease-out ${
                       isExpired
-                        ? 'bg-amber-500 w-full'
+                        ? 'bg-rose-500'
                         : currentDaysLeft <= 5
-                          ? 'bg-amber-500'
-                          : 'bg-[var(--primary)]'
+                          ? 'bg-gradient-to-r from-rose-500 to-amber-500'
+                          : 'bg-gradient-to-r from-[var(--primary)] to-emerald-500'
                     }`}
-                    style={{ width: isExpired ? '100%' : `${progressPercent}%` }}
+                    style={{ width: `${progressPercent}%` }}
                   />
                 </div>
               </div>

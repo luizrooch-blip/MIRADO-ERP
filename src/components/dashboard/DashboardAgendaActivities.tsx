@@ -220,7 +220,7 @@ export const DashboardAgendaActivities: React.FC<DashboardAgendaActivitiesProps>
       padding="md"
       hoverable
       flashlight
-      className="space-y-3.5"
+      className="space-y-4"
       id="dashboard_agenda_activities_section"
     >
       <div className="flex items-center justify-between gap-2">
@@ -263,9 +263,9 @@ export const DashboardAgendaActivities: React.FC<DashboardAgendaActivitiesProps>
       </div>
 
       {panelTab === 'agenda' ? (
-        <div className="space-y-3.5" id="agenda_diaria_widget">
+        <div className="space-y-4" id="agenda_diaria_widget">
           {/* High-contrast Featured Commitment Card */}
-          <div className="relative overflow-hidden rounded-2xl bento-sky border text-[var(--bento-sky-ink)] p-4 space-y-3">
+          <div className="relative overflow-hidden rounded-2xl bento-sky border text-[var(--bento-sky-ink)] p-4 sm:p-5 space-y-3.5">
             {nextPendingActivity ? (
               <>
                 <div className="flex items-start justify-between gap-2">
@@ -322,7 +322,7 @@ export const DashboardAgendaActivities: React.FC<DashboardAgendaActivitiesProps>
               </>
             ) : (
               <>
-                <div className="space-y-1">
+                <div className="space-y-1.5">
                   <span className="text-[11px] font-semibold text-[var(--primary-ink)] block">
                     Agenda do Ateliê
                   </span>
@@ -396,11 +396,11 @@ export const DashboardAgendaActivities: React.FC<DashboardAgendaActivitiesProps>
             </form>
           )}
 
-          <div className="flex items-center justify-between text-xs border-b border-[var(--border-subtle)] pb-2">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs border-b border-[var(--border-subtle)] pb-2.5 pt-1">
             <span className="font-semibold text-[var(--fg)]">
               Compromissos
             </span>
-            <div className="flex items-center gap-2 text-[11px]" id="agenda_tabs">
+            <div className="flex items-center gap-3 text-[11px]" id="agenda_tabs">
               <button
                 type="button"
                 onClick={() => {

@@ -17,7 +17,6 @@ import {
   Wand2,
   Sparkles,
   FileBarChart2,
-  LifeBuoy,
   type LucideIcon,
 } from 'lucide-react';
 import { useAuth } from '../hooks/useAuth';
@@ -65,7 +64,7 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
 
   const hasAuthContextUser = Boolean(authUser);
   const canViewModule = (moduleId: string): boolean => {
-    if (moduleId === 'settings' || moduleId === 'support') return true;
+    if (moduleId === 'settings') return true;
     if (!hasAuthContextUser) return true;
     return canAccessModule(moduleId);
   };
@@ -206,13 +205,6 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
           desc: 'Análises e exportação CSV/PDF',
           icon: FileBarChart2,
           color: 'bg-indigo-500/12 text-indigo-600 dark:text-indigo-400 border-indigo-500/25',
-        },
-        {
-          id: 'support',
-          label: 'Suporte',
-          desc: 'Chat e chamados online',
-          icon: LifeBuoy,
-          color: 'bg-sky-500/12 text-sky-600 dark:text-sky-400 border-sky-500/25',
         },
         {
           id: 'settings',

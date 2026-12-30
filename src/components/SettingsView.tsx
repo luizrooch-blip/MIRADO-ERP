@@ -64,7 +64,8 @@ export type SettingsTabId =
   | 'system'
   | 'profile'
   | 'security'
-  | 'subscription';
+  | 'subscription'
+  | 'legal';
 
 interface SettingsViewProps {
   onViewChange?: (view: string, params?: Record<string, any>) => void;
@@ -107,7 +108,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     !hasAuthContextUser || hasPermission('subscription:manage');
 
   const isTabAllowed = (tab: SettingsTabId): boolean => {
-    if (tab === 'profile' || tab === 'security') return true;
+    if (tab === 'profile' || tab === 'security' || tab === 'legal') return true;
     if (tab === 'subscription') return canManageSubscription;
     return canManageSettings;
   };
@@ -660,6 +661,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         icon: CreditCard,
       });
     }
+    accountItems.push({
+      id: 'legal',
+      label: 'Privacidade & Termos',
+      icon: FileText,
+    });
 
     const atelierItems: Array<{
       id: SettingsTabId;
@@ -1476,12 +1482,17 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     </label>
                     <input
                       type="number"
+                      min={0}
+                      max={100}
                       value={defaultMarginPercent}
                       onChange={(e) =>
-                        setDefaultMarginPercent(Number(e.target.value))
+                        setDefaultMarginPercent(Math.max(0, Math.min(100, Number(e.target.value) || 0)))
                       }
                       className={`${inputBaseClass} font-mono tabular-nums`}
                     />
+                    <span className="text-[10.5px] text-[var(--fg-subtle)] block mt-1">
+                      Margem sobre a venda (0–100%). Ex.: 50% de margem = 2× o custo (100% de markup).
+                    </span>
                   </div>
 
                   <div>
@@ -1490,9 +1501,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     </label>
                     <input
                       type="number"
+                      min={0}
+                      max={100}
                       value={minMarginPercent}
                       onChange={(e) =>
-                        setMinMarginPercent(Number(e.target.value))
+                        setMinMarginPercent(Math.max(0, Math.min(100, Number(e.target.value) || 0)))
                       }
                       className={`${inputBaseClass} font-mono tabular-nums`}
                     />
@@ -1504,9 +1517,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     </label>
                     <input
                       type="number"
+                      min={0}
+                      max={100}
                       value={idealMarginPercent}
                       onChange={(e) =>
-                        setIdealMarginPercent(Number(e.target.value))
+                        setIdealMarginPercent(Math.max(0, Math.min(100, Number(e.target.value) || 0)))
                       }
                       className={`${inputBaseClass} font-mono tabular-nums`}
                     />
@@ -2228,6 +2243,68 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           {/* TAB 10: AUDITORIA & LOGS */}
           {activeTab === 'audit' && canManageSettings && (
             <AuditLogsTab />
+          )}
+
+          {/* TAB 11: PRIVACIDADE, TERMOS & CONTATO */}
+          {activeTab === 'legal' && (
+            <div className="space-y-4">
+              <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5 sm:p-6 space-y-4">
+                <div>
+                  <h3 className="text-base font-bold text-[var(--fg)]">
+                    Documentos Legais &amp; Privacidade (LGPD)
+                  </h3>
+                  <p className="text-xs text-[var(--fg-muted)] mt-1 leading-relaxed">
+                    Consulte como o MIRADO ERP protege os dados do seu ateliê e as condições de uso da plataforma.
+                  </p>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <a
+                    href="/privacidade"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="rounded-xl border border-[var(--border)] bg-[var(--surface-subtle)] hover:bg-[var(--surface-hover)] p-4 transition-colors space-y-1"
+                  >
+                    <div className="text-xs font-bold text-[var(--fg)]">
+                      Política de Privacidade
+                    </div>
+                    <p className="text-[11px] text-[var(--fg-muted)]">
+                      Dados coletados, isolamento multi-tenant, infraestrutura e direitos LGPD.
+                    </p>
+                  </a>
+
+                  <a
+                    href="/termos"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="rounded-xl border border-[var(--border)] bg-[var(--surface-subtle)] hover:bg-[var(--surface-hover)] p-4 transition-colors space-y-1"
+                  >
+                    <div className="text-xs font-bold text-[var(--fg)]">
+                      Termos de Uso
+                    </div>
+                    <p className="text-[11px] text-[var(--fg-muted)]">
+                      Regras da assinatura, período de teste, conteúdo e responsabilidades.
+                    </p>
+                  </a>
+                </div>
+              </div>
+
+              <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5 sm:p-6 space-y-2">
+                <h4 className="text-sm font-bold text-[var(--fg)]">
+                  Dúvidas ou solicitações
+                </h4>
+                <p className="text-xs text-[var(--fg-muted)] leading-relaxed">
+                  Caso tenha alguma dúvida sobre o funcionamento da plataforma, privacidade ou solicitações relacionadas aos seus dados, envie um e-mail para{' '}
+                  <a
+                    href="mailto:artsllumos@gmail.com"
+                    className="font-semibold text-[var(--primary)] hover:underline underline-offset-2"
+                  >
+                    artsllumos@gmail.com
+                  </a>
+                  .
+                </p>
+              </div>
+            </div>
           )}
         </div>
       </MotionReveal>

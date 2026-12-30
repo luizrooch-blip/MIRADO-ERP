@@ -934,7 +934,7 @@ export const LandingPageView: React.FC<LandingPageViewProps> = ({
                   <ArrowRight size={15} />
                 </button>
                 <a
-                  href="/planos"
+                  href={isAuthenticated ? '/?view=subscription' : '/planos'}
                   className="h-11 px-6 rounded-full bg-white hover:bg-[#FCFBF8] border border-[#D9CBB2] text-[#1F1C18] text-[13.5px] font-semibold transition-all inline-flex items-center justify-center gap-2 whitespace-nowrap"
                 >
                   <span>Conhecer planos</span>
@@ -2029,8 +2029,8 @@ export const LandingPageView: React.FC<LandingPageViewProps> = ({
           </span>
           <span className="hidden sm:inline text-[#DFD2BC]">|</span>
           <span className="inline-flex items-center gap-2">
-            <Headphones size={15} className="text-[#B88E4A]" />
-            Suporte especializado
+            <ShieldCheck size={15} className="text-[#B88E4A]" />
+            Conformidade LGPD
           </span>
           <span className="hidden sm:inline text-[#DFD2BC]">|</span>
           <span className="inline-flex items-center gap-2">
@@ -2045,9 +2045,11 @@ export const LandingPageView: React.FC<LandingPageViewProps> = ({
               <span className="hidden md:inline text-[#DFD2BC]">|</span>
               <span className="hidden md:inline">© {new Date().getFullYear()} Todos os direitos reservados</span>
             </div>
-            <div className="flex items-center gap-5">
-              <a href="/planos" className="hover:text-[#1F1C18]">Planos e Assinaturas</a>
+            <div className="flex flex-wrap items-center justify-center gap-5">
+              <a href={isAuthenticated ? '/?view=subscription' : '/planos'} className="hover:text-[#1F1C18]">Planos e Assinaturas</a>
               <a href="/studio" className="hover:text-[#1F1C18]">Studio Virtual</a>
+              <a href="/privacidade" className="hover:text-[#1F1C18]">Política de Privacidade</a>
+              <a href="/termos" className="hover:text-[#1F1C18]">Termos de Uso</a>
               <button
                 type="button"
                 onClick={isAuthenticated ? onOpenApp : onLogin}

@@ -403,7 +403,7 @@ export const DashboardProduction: React.FC<DashboardProductionProps> = ({
         </div>
       </Card>
 
-      <Card padding="md" hoverable flashlight className="space-y-3.5">
+      <Card padding="md" hoverable flashlight className="space-y-4">
         {subView === 'timeline' ? (
           <div className="space-y-4">
             <div className="flex items-center justify-between">

@@ -48,6 +48,8 @@ export interface PricingCalculationResult {
   targetMarginPercent: number;
   estimatedNetProfit: number;
   markupPercent: number;
+  markupDivisor: number;
+  markupMultiplier: number;
   isValid: boolean;
   errorMessage?: string;
 }
@@ -65,31 +67,35 @@ export function calculateOfficialProductPrice(
 
   // Validação: Impedir percentuais cuja soma seja igual ou superior a 100%
   if (deductionsSum >= 0.999) {
-    // Fallback defensivo com markup padrão para não quebrar a tela, mas alertando
-    const safeMarkupPrice = totalCostBase * (1 + marginFrac) / Math.max(0.1, (1 - taxFrac));
+    // Teto técnico contínuo (divisor mínimo 0.01 = 100×) para nunca dividir por zero nem cair abaixo de 95%
+    const divisor = 0.01;
+    const cappedPrice = totalCostBase / divisor;
     return {
-      suggestedPrice: Number(safeMarkupPrice.toFixed(2)),
-      manufacturingCost: mfgCost,
-      allocatedFixedCosts: fixedCost,
+      suggestedPrice: Number(cappedPrice.toFixed(2)),
+      manufacturingCost: Number(mfgCost.toFixed(2)),
+      allocatedFixedCosts: Number(fixedCost.toFixed(2)),
       totalCostBase: Number(totalCostBase.toFixed(2)),
       variableTaxesPercent: input.variableTaxesPercent,
-      variableTaxesAmount: Number((safeMarkupPrice * taxFrac).toFixed(2)),
+      variableTaxesAmount: Number((cappedPrice * taxFrac).toFixed(2)),
       targetMarginPercent: input.targetMarginPercent,
-      estimatedNetProfit: Number((safeMarkupPrice - (totalCostBase + safeMarkupPrice * taxFrac)).toFixed(2)),
-      markupPercent: totalCostBase > 0 ? Number((((safeMarkupPrice - totalCostBase) / totalCostBase) * 100).toFixed(1)) : 0,
+      estimatedNetProfit: Number((cappedPrice - (totalCostBase + cappedPrice * taxFrac)).toFixed(2)),
+      markupPercent: totalCostBase > 0 ? Number((((cappedPrice - totalCostBase) / totalCostBase) * 100).toFixed(1)) : 0,
+      markupDivisor: divisor,
+      markupMultiplier: totalCostBase > 0 ? Number((cappedPrice / totalCostBase).toFixed(2)) : 0,
       isValid: false,
-      errorMessage: `A soma de taxas variáveis (${input.variableTaxesPercent}%) e margem desejada (${input.targetMarginPercent}%) atinge ${Number((deductionsSum * 100).toFixed(1))}%, o que excede o limite de 99.9%.`
+      errorMessage: `A soma de taxas variáveis (${input.variableTaxesPercent}%) e margem desejada (${input.targetMarginPercent}%) atinge ${Number((deductionsSum * 100).toFixed(1))}%, excedendo o limite de 99,9%. Aplicado teto técnico de 100× o custo.`
     };
   }
 
-  // Fórmula solicitada:
+  // Fórmula oficial SEBRAE (Markup Divisor / Gross-Up):
   // Preço de venda = (custo de fabricação + custos fixos alocados) ÷ (1 − taxas variáveis − margem desejada)
-  const divisor = 1 - deductionsSum;
+  const divisor = Math.max(0.01, 1 - deductionsSum);
   const suggestedPrice = totalCostBase / divisor;
   const variableTaxesAmount = suggestedPrice * taxFrac;
   const totalWithTax = totalCostBase + variableTaxesAmount;
   const estimatedNetProfit = suggestedPrice - totalWithTax;
   const markupPercent = totalCostBase > 0 ? ((suggestedPrice - totalCostBase) / totalCostBase) * 100 : 0;
+  const markupMultiplier = totalCostBase > 0 ? suggestedPrice / totalCostBase : 0;
 
   return {
     suggestedPrice: Number(suggestedPrice.toFixed(2)),
@@ -101,6 +107,8 @@ export function calculateOfficialProductPrice(
     targetMarginPercent: input.targetMarginPercent,
     estimatedNetProfit: Number(estimatedNetProfit.toFixed(2)),
     markupPercent: Number(markupPercent.toFixed(1)),
+    markupDivisor: Number(divisor.toFixed(4)),
+    markupMultiplier: Number(markupMultiplier.toFixed(2)),
     isValid: true
   };
 }

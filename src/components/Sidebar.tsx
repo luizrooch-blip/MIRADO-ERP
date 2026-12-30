@@ -21,7 +21,6 @@ import {
   ShoppingBag,
   Wand2,
   FileBarChart2,
-  LifeBuoy,
   PanelLeftClose,
   PanelLeftOpen,
   type LucideIcon,
@@ -86,7 +85,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
   const hasAuthContextUser = Boolean(authUser);
   const canViewModule = (moduleId: string): boolean => {
-    if (moduleId === 'settings' || moduleId === 'support') return true;
+    if (moduleId === 'settings') return true;
     if (!hasAuthContextUser) return true;
     return canAccessModule(moduleId);
   };
@@ -156,7 +155,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
           items: [
             { id: 'financial', label: 'Financeiro', icon: TrendingUp },
             { id: 'reports', label: 'Relatórios', icon: FileBarChart2 },
-            { id: 'support', label: 'Suporte', icon: LifeBuoy },
             { id: 'settings', label: 'Configurações', icon: Settings },
           ],
         },

@@ -3,7 +3,7 @@ import { useDb } from '../context/DbContext';
 import {
   Search, X, Package, ShoppingCart, FileText, Users,
   Hammer, TrendingUp, CreditCard, Settings, ArrowRight,
-  CornerDownLeft, Sparkles, AlertCircle, Wand2, LifeBuoy, type LucideIcon
+  CornerDownLeft, Sparkles, AlertCircle, Wand2, type LucideIcon
 } from 'lucide-react';
 import { formatDateBR } from '../utils/date';
 
@@ -115,14 +115,6 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
       icon: TrendingUp,
       category: 'Navegação do Sistema',
       action: () => { onNavigate('reports'); onClose(); }
-    },
-    {
-      id: 'action-support',
-      title: 'Central de Atendimento & Suporte Online',
-      subtitle: 'Abrir chamados, conversar com o suporte e enviar imagens',
-      icon: LifeBuoy,
-      category: 'Ajuda & Suporte',
-      action: () => { onNavigate('support'); onClose(); }
     },
     {
       id: 'action-organizations',

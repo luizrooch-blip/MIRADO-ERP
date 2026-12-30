@@ -42,6 +42,24 @@ const cardToneStyles = {
   glass: 'mirado-glass text-[var(--fg)]',
 };
 
+const INNER_LAYOUT_TOKEN_RE =
+  /^(?:[a-z0-9-]+:)*(?:space-[xy]-|divide-|gap-|flex$|inline-flex$|flex-(?:col|row|wrap|nowrap|col-reverse|row-reverse)$|grid$|grid-cols-|grid-rows-|auto-(?:rows|cols)-|items-|justify-|content-)/;
+
+function splitCardClasses(className?: string): { outer: string; inner: string } {
+  if (!className) return { outer: '', inner: '' };
+  const outerTokens: string[] = [];
+  const innerTokens: string[] = [];
+  for (const raw of className.split(/\s+/)) {
+    if (!raw) continue;
+    if (INNER_LAYOUT_TOKEN_RE.test(raw)) {
+      innerTokens.push(raw);
+    } else {
+      outerTokens.push(raw);
+    }
+  }
+  return { outer: outerTokens.join(' '), inner: innerTokens.join(' ') };
+}
+
 export const Card = React.forwardRef<HTMLDivElement, CardProps>(({
   children,
   hoverable = false,
@@ -55,18 +73,25 @@ export const Card = React.forwardRef<HTMLDivElement, CardProps>(({
   className = '',
   ...props
 }, ref) => {
+  const hasDecor = Boolean(
+    pattern !== 'none' || glow || flashlight || corners || ribbon
+  );
+  const { outer, inner } = hasDecor
+    ? splitCardClasses(className)
+    : { outer: className, inner: '' };
+
   return (
     <div
       ref={ref}
       className={cn(
         'rounded-[22px] border shadow-[var(--shadow-card)] relative transition-colors',
         cardToneStyles[tone],
-        (flashlight || corners || ribbon || pattern !== 'none' || glow) && 'group overflow-hidden',
+        hasDecor && 'group overflow-hidden',
         flashlight && 'flashlight-card',
         hoverable && 'erp-card-hover',
         glow && 'hover:shadow-[var(--glow-primary-md)]',
         paddingStyles[padding],
-        className
+        outer
       )}
       {...props}
     >
@@ -85,9 +110,13 @@ export const Card = React.forwardRef<HTMLDivElement, CardProps>(({
       {flashlight && <div className="flashlight-border" />}
       {corners && <CornerBrackets />}
       {ribbon && <StatusRibbon label={ribbon} />}
-      <div className={pattern !== 'none' || glow ? 'relative z-10' : 'contents'}>
-        {children}
-      </div>
+      {hasDecor ? (
+        <div className={cn('relative z-10 h-full', inner)}>
+          {children}
+        </div>
+      ) : (
+        children
+      )}
     </div>
   );
 });
