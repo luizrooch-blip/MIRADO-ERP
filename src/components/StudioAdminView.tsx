@@ -62,12 +62,15 @@ export function StudioAdminView({
     if (initialTab) setTab(initialTab);
   }, [initialTab]);
 
-  // Fingerprint tracks photo/name/status/qty changes (not just inventory.length!)
+  // Fingerprint tracks photo/name/status/qty changes (length + head + tail for data URLs!)
   const inventoryFingerprint = React.useMemo(
     () =>
       inventory
         .filter((i) => i && !i.isDeleted && (!i.tenantId || i.tenantId === currentTenantId))
-        .map((i) => `${i.id}:${i.quantity}:${i.status}:${i.name}:${(i.imageUrl || '').slice(-16)}`)
+        .map((i) => {
+          const img = i.imageUrl || '';
+          return `${i.id}:${i.quantity}:${i.status}:${i.name}:${img.length}:${img.slice(0, 24)}:${img.slice(-24)}`;
+        })
         .join('|'),
     [inventory, currentTenantId]
   );
@@ -189,14 +192,7 @@ export function StudioAdminView({
       const localActive = inventory.filter(
         (i) => i && !i.isDeleted && (!i.tenantId || i.tenantId === currentTenantId)
       );
-      if (localActive.length > 0) {
-        await fetch('/api/studio/admin/sync', {
-          method: 'POST',
-          headers,
-          credentials: 'include',
-          body: JSON.stringify({ inventory: localActive, settings }),
-        }).catch(() => {});
-      }
+      const localById = new Map(localActive.map((i) => [i.id, i]));
 
       const [adminRes, reqRes] = await Promise.all([
         fetch('/api/studio/admin', { headers, credentials: 'include', cache: 'no-store' }),
@@ -211,17 +207,66 @@ export function StudioAdminView({
           rules: DEFAULT_STUDIO_RULES,
         };
         setConfig(nextCfg);
-        const incomingRows: AdminInventoryRow[] =
-          Array.isArray(data.inventory) && data.inventory.length > 0
-            ? data.inventory
+        const serverRows: AdminInventoryRow[] = Array.isArray(data.inventory) ? data.inventory : [];
+        const serverById = new Map(serverRows.map((r) => [r.id, r]));
+
+        // Merge fresh photos from ERP Inventory into Central Studio and sync only missing/changed items
+        const itemsToSync = localActive.filter((localItem) => {
+          const srv = serverById.get(localItem.id);
+          if (!srv) return true;
+          const localImg = (localItem.imageUrl || '').trim();
+          const srvImg = (srv.imageUrl || '').trim();
+          if (localImg && localImg !== srvImg) return true;
+          if (localItem.name !== srv.name || Number(localItem.quantity) !== Number(srv.quantity)) return true;
+          return false;
+        });
+
+        if (itemsToSync.length > 0) {
+          // Send in small batches to avoid 413 payload errors with base64 images
+          for (const item of itemsToSync) {
+            await fetch('/api/studio/admin/sync', {
+              method: 'POST',
+              headers,
+              credentials: 'include',
+              body: JSON.stringify({ inventory: [item] }),
+            }).catch(() => {});
+          }
+        }
+
+        const mergedBaseRows: AdminInventoryRow[] =
+          serverRows.length > 0
+            ? serverRows.map((srv) => {
+                const localItem = localById.get(srv.id);
+                const localImg = (localItem?.imageUrl || '').trim();
+                const srvImg = (srv.imageUrl || '').trim();
+                if (localItem && localImg && localImg !== srvImg) {
+                  return {
+                    ...srv,
+                    name: localItem.name,
+                    imageUrl: localImg,
+                    studioConfig: {
+                      ...srv.studioConfig,
+                      // Photo changed in Estoque: discard stale cutout so new photo displays immediately
+                      cutoutDataUrl: undefined,
+                    },
+                  };
+                }
+                return srv;
+              })
             : buildLocalRows(nextCfg);
+
+        // Append any newly created local items not yet returned by server
+        const seenIds = new Set(mergedBaseRows.map((r) => r.id));
+        const localOnlyRows = buildLocalRows(nextCfg).filter((r) => !seenIds.has(r.id));
+        const incomingRows = [...localOnlyRows, ...mergedBaseRows];
+
         const currentDirty = new Set(dirtyIdsRef.current);
         if (currentDirty.size > 0) {
-          const localById = new Map(adminInventoryRef.current.map((r) => [r.id, r]));
+          const prevLocalById = new Map(adminInventoryRef.current.map((r) => [r.id, r]));
           setAdminInventory(
             incomingRows.map((row) =>
-              currentDirty.has(row.id) && localById.has(row.id)
-                ? { ...row, studioConfig: localById.get(row.id)!.studioConfig }
+              currentDirty.has(row.id) && prevLocalById.has(row.id)
+                ? { ...row, studioConfig: prevLocalById.get(row.id)!.studioConfig }
                 : row
             )
           );
@@ -329,12 +374,20 @@ export function StudioAdminView({
     const localActive = inventory.filter(
       (i) => i && !i.isDeleted && (!i.tenantId || i.tenantId === currentTenantId)
     );
-    if (localActive.length > 0) {
+    for (const item of localActive) {
       await fetch('/api/studio/admin/sync', {
         method: 'POST',
         headers,
         credentials: 'include',
-        body: JSON.stringify({ inventory: localActive, settings }),
+        body: JSON.stringify({ inventory: [item] }),
+      }).catch(() => {});
+    }
+    if (settings) {
+      await fetch('/api/studio/admin/sync', {
+        method: 'POST',
+        headers,
+        credentials: 'include',
+        body: JSON.stringify({ settings }),
       }).catch(() => {});
     }
   }, [inventory, currentTenantId, buildAuthHeaders, settings]);

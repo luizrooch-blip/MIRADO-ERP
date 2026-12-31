@@ -2,6 +2,7 @@
 
 import React, { createContext, useContext, useState, useEffect, useMemo } from 'react';
 import { applyThemeColors, applyThemeMode } from '../utils/theme';
+import { broadcastStudioCatalogUpdated } from '../lib/studio/workflow';
 import { 
   Tenant,
   Atelier,
@@ -797,16 +798,19 @@ export const DbProvider: React.FC<{ children: React.ReactNode }> = ({ children }
   quotes?: Quote[];
   clients?: Client[];
   settings?: Partial<SystemSettings>;
- }) => {
-  if (!getAuthToken()) return;
+ }, options?: { broadcastCatalog?: boolean }) => {
   const tid = currentTenantId || 'tenant_atelie_sagrado';
   fetch('/api/studio/admin/sync', {
    method: 'POST',
    headers: getAuthHeaders(tid),
+   credentials: 'include',
    body: JSON.stringify(payload),
   })
    .then((res) => (res.ok ? res.json() : null))
    .then((data) => {
+    if (options?.broadcastCatalog && data?.synced) {
+     broadcastStudioCatalogUpdated(tid);
+    }
     if (data?.studioQuotes?.length) {
      setQuotes((prev) => {
       const map = new Map<string, Quote>();
@@ -1142,7 +1146,7 @@ export const DbProvider: React.FC<{ children: React.ReactNode }> = ({ children }
  const updated = [newItem, ...inventory];
  setInventory(updated);
  saveToLocal('inventory', updated);
- pushStudioSync({ inventory: updated });
+ pushStudioSync({ inventory: [newItem] }, { broadcastCatalog: true });
  };
 
  const updateInventoryItem = (id: string, updatedFields: Partial<InventoryItem>) => {
@@ -1158,9 +1162,13 @@ export const DbProvider: React.FC<{ children: React.ReactNode }> = ({ children }
    sanitizedFields.minQuantity = roundQty(Math.max(0, safeNumber(sanitizedFields.minQuantity, 0)));
   }
   const updated = inventory.map(i => i.id === id ? { ...i, ...sanitizedFields } : i);
+  const updatedItem = updated.find(i => i.id === id);
   setInventory(updated);
   saveToLocal('inventory', updated);
-  pushStudioSync({ inventory: updated });
+  pushStudioSync(
+   { inventory: updatedItem ? [updatedItem] : updated },
+   { broadcastCatalog: true }
+  );
 
   const itemAfter = updated.find(i => i.id === id);
   if (itemBefore && itemAfter && updatedFields.quantity !== undefined && updatedFields.quantity !== itemBefore.quantity) {

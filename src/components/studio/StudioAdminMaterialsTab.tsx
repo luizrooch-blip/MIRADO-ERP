@@ -444,7 +444,7 @@ export function StudioAdminMaterialsTab({
                               className="w-2.5 h-2.5 rounded-full border border-black/20"
                               style={{ backgroundColor: solidHex }}
                             />
-                            <span>{cfg.colorName || 'Definir cor'}</span>
+                            <span>{cfg.colorName || 'Extrair cor da foto'}</span>
                           </button>
                         )}
                       </div>
@@ -533,17 +533,58 @@ export function StudioAdminMaterialsTab({
                       value={solidHex}
                       colorName={cfg.colorName}
                       sampleImageUrl={row.imageUrl}
-                      onChange={(hex) =>
+                      onChange={(hex, source) => {
+                        const switchToSolid =
+                          useSolid || source === 'photo' || source === 'eyedropper' || source === 'native';
                         onUpdateRow(
                           row,
-                          { ...(useSolid ? { useSolidColor: true } : {}), hexColor: hex },
-                          { debounceMs: 350, silent: true }
-                        )
-                      }
+                          {
+                            useSolidColor: switchToSolid,
+                            hexColor: hex,
+                          },
+                          source === 'photo' || source === 'eyedropper'
+                            ? { silent: false }
+                            : { debounceMs: 350, silent: true }
+                        );
+                      }}
                       onColorNameChange={(name) =>
                         onUpdateRow(row, { colorName: name }, { debounceMs: 500, silent: true })
                       }
                     />
+                    {row.imageUrl && (
+                      <div className="flex flex-wrap items-center gap-2 pt-1">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onUpdateRow(
+                              row,
+                              { useSolidColor: true, hexColor: solidHex, colorName: cfg.colorName },
+                              { silent: false }
+                            )
+                          }
+                          className={`px-3 py-1.5 rounded-lg text-[11px] font-semibold border transition-colors cursor-pointer ${
+                            useSolid
+                              ? 'bg-[var(--primary)] text-white border-[var(--primary)]'
+                              : 'bg-white text-[var(--fg-secondary)] border-[var(--border)] hover:border-[var(--primary)]'
+                          }`}
+                        >
+                          Usar cor sólida no Studio ({solidHex})
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onUpdateRow(row, { useSolidColor: false }, { silent: false })
+                          }
+                          className={`px-3 py-1.5 rounded-lg text-[11px] font-semibold border transition-colors cursor-pointer ${
+                            !useSolid
+                              ? 'bg-[#12151E] text-white border-[#12151E]'
+                              : 'bg-white text-[var(--fg-secondary)] border-[var(--border)] hover:border-[#12151E]'
+                          }`}
+                        >
+                          Usar foto no Studio
+                        </button>
+                      </div>
+                    )}
                   </div>
                 )}
               </Card>

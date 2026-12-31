@@ -56,26 +56,47 @@ export async function GET(request: Request) {
   }
 
   try {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 8000);
-    const upstream = await fetch(parsed.toString(), {
-      signal: controller.signal,
-      redirect: 'manual',
-      headers: {
-        'User-Agent': 'MIRADO-StudioImageProcessor/1.0',
-        Accept: 'image/jpeg,image/png,image/webp,image/gif',
-      },
-    });
-    clearTimeout(timer);
+    let targetUrl = parsed;
+    let upstream: Response | null = null;
+    for (let hop = 0; hop <= 3; hop++) {
+      if (targetUrl.protocol !== 'http:' && targetUrl.protocol !== 'https:') {
+        return Response.json({ error: 'Protocolo não permitido' }, { status: 400 });
+      }
+      if (isBlockedHost(targetUrl.hostname)) {
+        return Response.json({ error: 'Host não permitido' }, { status: 403 });
+      }
 
-    if (upstream.status >= 300 && upstream.status < 400) {
-      return Response.json(
-        { error: 'Redirecionamento não permitido para imagens externas' },
-        { status: 403 }
-      );
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 8000);
+      upstream = await fetch(targetUrl.toString(), {
+        signal: controller.signal,
+        redirect: 'manual',
+        headers: {
+          'User-Agent': 'MIRADO-StudioImageProcessor/1.0',
+          Accept: 'image/jpeg,image/png,image/webp,image/gif,*/*',
+        },
+      });
+      clearTimeout(timer);
+
+      if (upstream.status >= 300 && upstream.status < 400) {
+        const loc = upstream.headers.get('location');
+        if (!loc || hop === 3) {
+          return Response.json(
+            { error: 'Redirecionamento inválido ou excessivo para imagem externa' },
+            { status: 403 }
+          );
+        }
+        try {
+          targetUrl = new URL(loc, targetUrl);
+        } catch {
+          return Response.json({ error: 'URL de redirecionamento inválida' }, { status: 403 });
+        }
+        continue;
+      }
+      break;
     }
 
-    if (!upstream.ok) {
+    if (!upstream || !upstream.ok) {
       return Response.json({ error: 'Falha ao carregar imagem remota' }, { status: 502 });
     }
 

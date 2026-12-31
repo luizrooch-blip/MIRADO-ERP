@@ -25,7 +25,7 @@ interface EyeDropperLike {
 
 interface StudioColorPickerProps {
   value: string;
-  onChange: (hex: string) => void;
+  onChange: (hex: string, source?: 'hex' | 'eyedropper' | 'photo' | 'native') => void;
   colorName?: string;
   onColorNameChange?: (name: string) => void;
   /** Registered photo URL to sample solid color pixels directly from the image */
@@ -67,6 +67,7 @@ export function StudioColorPicker({
   const [samplerOpen, setSamplerOpen] = useState(false);
   const [samplerError, setSamplerError] = useState('');
   const [hoverHex, setHoverHex] = useState<string | null>(null);
+  const [pickedHex, setPickedHex] = useState<string | null>(null);
 
   const nativeColorRef = useRef<HTMLInputElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -90,7 +91,9 @@ export function StudioColorPicker({
 
     const safeUrl = resolveCorsSafeImageUrl(sampleImageUrl);
     const img = new Image();
-    img.crossOrigin = 'anonymous';
+    if (!safeUrl.startsWith('data:') && !safeUrl.startsWith('blob:')) {
+      img.crossOrigin = 'anonymous';
+    }
     img.onload = () => {
       if (cancelled) return;
       const canvas = canvasRef.current;
@@ -149,7 +152,7 @@ export function StudioColorPicker({
     const normalized = normalizeHexColor(raw);
     if (normalized) {
       setInvalidHex(false);
-      onChange(normalized);
+      onChange(normalized, 'hex');
     } else {
       setInvalidHex(formatted.length > 1);
     }
@@ -160,7 +163,7 @@ export function StudioColorPicker({
     if (normalized) {
       setHexDraft(normalized);
       setInvalidHex(false);
-      onChange(normalized);
+      onChange(normalized, 'hex');
     } else {
       setHexDraft(safeValue);
       setInvalidHex(false);
@@ -176,7 +179,8 @@ export function StudioColorPicker({
         if (normalized) {
           setHexDraft(normalized);
           setInvalidHex(false);
-          onChange(normalized);
+          setPickedHex(normalized);
+          onChange(normalized, 'eyedropper');
         }
         return;
       } catch {
@@ -210,7 +214,8 @@ export function StudioColorPicker({
               if (normalized) {
                 setHexDraft(normalized);
                 setInvalidHex(false);
-                onChange(normalized);
+                setPickedHex(normalized);
+                onChange(normalized, 'native');
               }
             }}
             aria-label={label || 'Selecionar cor sólida'}
@@ -323,7 +328,8 @@ export function StudioColorPicker({
                   if (hex) {
                     setHexDraft(hex);
                     setInvalidHex(false);
-                    onChange(hex);
+                    setPickedHex(hex);
+                    onChange(hex, 'photo');
                   }
                 }}
                 className="block max-w-full h-auto cursor-crosshair"
@@ -338,6 +344,15 @@ export function StudioColorPicker({
                 </div>
               )}
             </div>
+          )}
+          {pickedHex && (
+            <p className="text-[11px] font-semibold text-emerald-700 flex items-center gap-1.5">
+              <span
+                className="w-3 h-3 rounded-full border border-black/15"
+                style={{ backgroundColor: pickedHex }}
+              />
+              Cor capturada e aplicada: {pickedHex}
+            </p>
           )}
         </div>
       )}
