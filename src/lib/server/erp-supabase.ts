@@ -789,12 +789,12 @@ export async function computeInventoryAvailabilityAsync(
       .eq('is_deleted', false),
     supabase
       .from('products')
-      .select('id, composition')
+      .select('id, erp_id, composition')
       .eq('tenant_id', tenantId)
       .eq('is_deleted', false),
     supabase
       .from('quotes')
-      .select('id, status, items')
+      .select('id, erp_id, status, items')
       .eq('tenant_id', tenantId)
       .eq('is_deleted', false)
       .in('status', ['pending', 'analysis', 'approved']),
@@ -802,11 +802,14 @@ export async function computeInventoryAvailabilityAsync(
 
   const inventoryRows = invRows || [];
   const productMap = new Map<string, any>();
-  (prodRows || []).forEach((p: any) => productMap.set(p.id, p));
+  (prodRows || []).forEach((p: any) => {
+    productMap.set(p.id, p);
+    if (p.erp_id) productMap.set(p.erp_id, p);
+  });
 
   const reservedMap = new Map<string, number>();
   (quoteRows || [])
-    .filter((q: any) => q.id !== excludeQuoteId)
+    .filter((q: any) => q.id !== excludeQuoteId && q.erp_id !== excludeQuoteId)
     .forEach((q: any) => {
       (Array.isArray(q.items) ? q.items : []).forEach((qi: any) => {
         const comp = Array.isArray(qi.customComposition)
@@ -822,11 +825,17 @@ export async function computeInventoryAvailabilityAsync(
 
   const availableMap = new Map<string, number>();
   inventoryRows.forEach((item: any) => {
-    const quoteReserved = reservedMap.get(item.id) || 0;
+    const erpKey = item.erp_id || item.id;
+    const quoteReserved = Math.max(
+      reservedMap.get(item.id) || 0,
+      reservedMap.get(erpKey) || 0
+    );
     const storedReserved = excludeQuoteId ? 0 : Number(item.reserved || 0);
     const effectiveReserved = Math.max(quoteReserved, storedReserved);
     const qty = Number(item.quantity || 0);
-    availableMap.set(item.id, Math.max(0, Number((qty - effectiveReserved).toFixed(2))));
+    const avail = Math.max(0, Number((qty - effectiveReserved).toFixed(2)));
+    availableMap.set(item.id, avail);
+    if (item.erp_id) availableMap.set(item.erp_id, avail);
   });
 
   return { availableMap, inventoryRows, productMap };
