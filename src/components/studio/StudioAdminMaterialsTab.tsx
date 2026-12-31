@@ -18,6 +18,7 @@ import type {
   StudioMaterialFinish,
 } from '../../types/studio';
 import { resolveCorsSafeImageUrl } from '../../lib/studio/imageProcessor';
+import { getMaterialAllowedRoles, isBeadRole } from '../../lib/studio/catalogHelpers';
 import { StudioColorPicker } from './StudioColorPicker';
 import { Badge, Button, Card, EmptyState } from '../ui';
 
@@ -39,7 +40,10 @@ const ROLES: Array<{ id: StudioComponentRole; label: string }> = [
   { id: 'pai_nosso', label: 'Conta Pai-Nosso' },
   { id: 'entremeio', label: 'Entremeio / Medalha' },
   { id: 'crucifixo', label: 'Crucifixo / Cruz' },
-  { id: 'separador', label: 'Separador / Tulipa' },
+  { id: 'tulipa', label: 'Tulipa' },
+  { id: 'passante', label: 'Passante' },
+  { id: 'contra_pino', label: 'Contra pino' },
+  { id: 'separador', label: 'Separador / Rondel' },
   { id: 'fio_corrente', label: 'Fio / Corrente' },
   { id: 'embalagem', label: 'Embalagem' },
 ];
@@ -53,6 +57,8 @@ const FINISHES: Array<{ id: StudioMaterialFinish; label: string }> = [
   { id: 'madeira', label: 'Madeira Nobre' },
   { id: 'pedra_natural', label: 'Pedra Natural' },
   { id: 'resina', label: 'Resina' },
+  { id: 'fio_encerado', label: 'Fio Encerado' },
+  { id: 'fio_torcido', label: 'Fio Torcido' },
   { id: 'cordao', label: 'Cordão / Fio' },
   { id: 'corrente', label: 'Corrente Metálica' },
 ];
@@ -63,7 +69,10 @@ const SHAPES: Array<{ id: StudioBeadShape; label: string }> = [
   { id: 'baroque', label: 'Barroca' },
   { id: 'oval', label: 'Oval' },
   { id: 'cylinder', label: 'Cilíndrica' },
-  { id: 'rondelle', label: 'Rondel / Tulipa' },
+  { id: 'tulipa', label: 'Tulipa' },
+  { id: 'passante', label: 'Passante' },
+  { id: 'eye_pin', label: 'Contra pino' },
+  { id: 'rondelle', label: 'Rondel' },
   { id: 'medal', label: 'Medalha / Entremeio' },
   { id: 'cross', label: 'Crucifixo' },
   { id: 'cord', label: 'Fio / Corrente' },
@@ -80,7 +89,7 @@ interface StudioAdminMaterialsTabProps {
   onUpdateRow: (
     row: AdminInventoryRow,
     patch: Partial<StudioMaterialConfig>,
-    options?: { stageOnly?: boolean; silent?: boolean }
+    options?: { stageOnly?: boolean; debounceMs?: number; silent?: boolean }
   ) => void;
   onBatchCircular: () => void;
   onSaveAndSync: () => void;
@@ -166,8 +175,10 @@ export function StudioAdminMaterialsTab({
             <Badge variant="success" size="sm">{counts.enabled} publicados</Badge>
             {counts.noPhoto > 0 && <Badge variant="warning" size="sm">{counts.noPhoto} sem foto</Badge>}
             {counts.out > 0 && <Badge variant="danger" size="sm">{counts.out} sem estoque</Badge>}
-            {dirtyIds.length > 0 && (
-              <Badge variant="info" size="sm">{dirtyIds.length} não salva(s)</Badge>
+            {dirtyIds.length > 0 ? (
+              <Badge variant="info" size="sm">Salvando / {dirtyIds.length} pendente(s)</Badge>
+            ) : (
+              <Badge variant="success" size="sm">Sincronizado</Badge>
             )}
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -244,13 +255,32 @@ export function StudioAdminMaterialsTab({
         <div className="space-y-3">
           {filtered.map((row) => {
             const cfg = row.studioConfig;
-            const isBead = cfg.role === 'ave_maria' || cfg.role === 'pai_nosso';
+            const isBead = isBeadRole(cfg.role);
+            const allowedRoles = getMaterialAllowedRoles(cfg);
+            const canBeAm = allowedRoles.includes('ave_maria');
+            const canBePn = allowedRoles.includes('pai_nosso');
             const useSolid = Boolean(cfg.useSolidColor || !row.imageUrl);
             const isDirty = dirtyIds.includes(row.id);
             const solidHex = cfg.hexColor || '#D4A039';
             const thumb = useSolid
               ? ''
               : cfg.cutoutDataUrl || resolveCorsSafeImageUrl(row.imageUrl || '');
+
+            const toggleBeadRole = (target: 'ave_maria' | 'pai_nosso') => {
+              let next: StudioComponentRole[];
+              if (allowedRoles.includes(target)) {
+                next = allowedRoles.filter((r) => r !== target);
+                if (next.length === 0) return; // keep at least one role active
+              } else {
+                next = [...allowedRoles.filter((r) => isBeadRole(r)), target];
+              }
+              const nextPrimary: StudioComponentRole = next.includes(cfg.role) ? cfg.role : next[0];
+              onUpdateRow(
+                row,
+                { role: nextPrimary, allowedRoles: next },
+                { silent: true }
+              );
+            };
 
             return (
               <Card
@@ -305,7 +335,7 @@ export function StudioAdminMaterialsTab({
                           <input
                             type="checkbox"
                             checked={cfg.enabled !== false}
-                            onChange={(e) => onUpdateRow(row, { enabled: e.target.checked }, { stageOnly: true })}
+                            onChange={(e) => onUpdateRow(row, { enabled: e.target.checked }, { silent: true })}
                           />
                           Publicar
                         </label>
@@ -314,7 +344,7 @@ export function StudioAdminMaterialsTab({
                           <button
                             type="button"
                             disabled={!row.imageUrl}
-                            onClick={() => onUpdateRow(row, { useSolidColor: false }, { stageOnly: true })}
+                            onClick={() => onUpdateRow(row, { useSolidColor: false }, { silent: true })}
                             className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md transition-colors ${
                               !useSolid
                                 ? 'bg-[var(--surface)] text-[var(--fg)] shadow-2xs'
@@ -327,7 +357,15 @@ export function StudioAdminMaterialsTab({
                           <button
                             type="button"
                             onClick={() =>
-                              onUpdateRow(row, { useSolidColor: true, hexColor: solidHex }, { stageOnly: true })
+                              onUpdateRow(
+                                row,
+                                {
+                                  useSolidColor: true,
+                                  hexColor: solidHex,
+                                  colorName: cfg.colorName,
+                                },
+                                { silent: true }
+                              )
                             }
                             className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md transition-colors cursor-pointer ${
                               useSolid
@@ -339,6 +377,38 @@ export function StudioAdminMaterialsTab({
                             Cor
                           </button>
                         </div>
+
+                        {isBead && (
+                          <div
+                            className="inline-flex items-center rounded-lg border border-[var(--border)] bg-[var(--surface-subtle)] p-0.5 text-[10.5px] font-bold"
+                            title="Define onde esta conta aparece no Studio: Ave-Maria, Pai-Nosso ou ambas"
+                          >
+                            <button
+                              type="button"
+                              aria-pressed={canBeAm}
+                              onClick={() => toggleBeadRole('ave_maria')}
+                              className={`px-2 py-0.5 rounded-md transition-colors cursor-pointer ${
+                                canBeAm
+                                  ? 'bg-[var(--primary)] text-white shadow-2xs'
+                                  : 'text-[var(--fg-muted)] hover:text-[var(--fg)]'
+                              }`}
+                            >
+                              AM
+                            </button>
+                            <button
+                              type="button"
+                              aria-pressed={canBePn}
+                              onClick={() => toggleBeadRole('pai_nosso')}
+                              className={`px-2 py-0.5 rounded-md transition-colors cursor-pointer ${
+                                canBePn
+                                  ? 'bg-[#12151E] text-white shadow-2xs'
+                                  : 'text-[var(--fg-muted)] hover:text-[var(--fg)]'
+                              }`}
+                            >
+                              PN
+                            </button>
+                          </div>
+                        )}
 
                         {onUploadPhoto && (
                           <label className="inline-flex items-center gap-1 text-[11px] font-bold text-[var(--primary)] hover:underline cursor-pointer">
@@ -385,9 +455,13 @@ export function StudioAdminMaterialsTab({
                     <select
                       aria-label={`Função de ${row.name}`}
                       value={cfg.role}
-                      onChange={(e) =>
-                        onUpdateRow(row, { role: e.target.value as StudioComponentRole }, { stageOnly: true })
-                      }
+                      onChange={(e) => {
+                        const nextRole = e.target.value as StudioComponentRole;
+                        const nextAllowed: StudioComponentRole[] = isBeadRole(nextRole)
+                          ? Array.from(new Set([...(cfg.allowedRoles?.filter((r) => isBeadRole(r)) || ['ave_maria', 'pai_nosso']), nextRole]))
+                          : [nextRole];
+                        onUpdateRow(row, { role: nextRole, allowedRoles: nextAllowed }, { silent: true });
+                      }}
                       className={inputCompactClass}
                     >
                       {ROLES.map((r) => (
@@ -398,7 +472,7 @@ export function StudioAdminMaterialsTab({
                       aria-label={`Acabamento de ${row.name}`}
                       value={cfg.finish}
                       onChange={(e) =>
-                        onUpdateRow(row, { finish: e.target.value as StudioMaterialFinish }, { stageOnly: true })
+                        onUpdateRow(row, { finish: e.target.value as StudioMaterialFinish }, { silent: true })
                       }
                       className={inputCompactClass}
                     >
@@ -410,7 +484,7 @@ export function StudioAdminMaterialsTab({
                       aria-label={`Formato de ${row.name}`}
                       value={cfg.shape || 'sphere'}
                       onChange={(e) =>
-                        onUpdateRow(row, { shape: e.target.value as StudioBeadShape }, { stageOnly: true })
+                        onUpdateRow(row, { shape: e.target.value as StudioBeadShape }, { silent: true })
                       }
                       className={inputCompactClass}
                     >
@@ -421,11 +495,11 @@ export function StudioAdminMaterialsTab({
                     <input
                       aria-label={`Tamanho em mm de ${row.name}`}
                       type="number"
-                      min={2}
+                      min={1}
                       max={80}
                       value={cfg.beadSizeMm || 8}
                       onChange={(e) =>
-                        onUpdateRow(row, { beadSizeMm: Number(e.target.value) || 8 }, { stageOnly: true })
+                        onUpdateRow(row, { beadSizeMm: Number(e.target.value) || 8 }, { debounceMs: 500, silent: true })
                       }
                       className={`${inputCompactClass} font-mono`}
                     />
@@ -441,7 +515,7 @@ export function StudioAdminMaterialsTab({
                           type="text"
                           value={cfg.displayName ?? row.name}
                           onChange={(e) =>
-                            onUpdateRow(row, { displayName: e.target.value }, { stageOnly: true })
+                            onUpdateRow(row, { displayName: e.target.value }, { debounceMs: 500, silent: true })
                           }
                           placeholder={row.name}
                           className={inputCompactClass}
@@ -449,7 +523,7 @@ export function StudioAdminMaterialsTab({
                       </label>
                       <div className="text-[11px] text-[var(--fg-muted)] flex items-end pb-2">
                         {useSolid
-                          ? 'Modo cor sólida: esta cor será renderizada diretamente no terço 2D.'
+                          ? 'Modo cor sólida: salva automaticamente e renderiza no terço 2D.'
                           : 'A cor e o nome abaixo alimentam o filtro de cores no Estúdio do Cliente.'}
                       </div>
                     </div>
@@ -463,11 +537,11 @@ export function StudioAdminMaterialsTab({
                         onUpdateRow(
                           row,
                           { ...(useSolid ? { useSolidColor: true } : {}), hexColor: hex },
-                          { stageOnly: true }
+                          { debounceMs: 350, silent: true }
                         )
                       }
                       onColorNameChange={(name) =>
-                        onUpdateRow(row, { colorName: name }, { stageOnly: true })
+                        onUpdateRow(row, { colorName: name }, { debounceMs: 500, silent: true })
                       }
                     />
                   </div>

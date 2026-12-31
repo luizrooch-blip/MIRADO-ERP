@@ -172,7 +172,15 @@ export const RosaryVisualAssembler = forwardRef<
   }, []);
 
   const focusRole = useCallback((role: StudioComponentRole | 'all') => {
-    if (role === 'all' || role === 'fio_corrente' || role === 'embalagem' || role === 'separador') {
+    if (
+      role === 'all' ||
+      role === 'fio_corrente' ||
+      role === 'embalagem' ||
+      role === 'separador' ||
+      role === 'tulipa' ||
+      role === 'passante' ||
+      role === 'contra_pino'
+    ) {
       resetView();
       return;
     }

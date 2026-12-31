@@ -38,6 +38,8 @@ import {
   DEFAULT_ROSARY_TEMPLATES,
   DEFAULT_STUDIO_RULES,
   DEMO_SHOWCASE_MATERIALS,
+  isBeadRole,
+  materialSupportsRole,
 } from '../../lib/studio/catalogHelpers';
 import { processInventoryImage } from '../../lib/studio/imageProcessor';
 import {
@@ -78,6 +80,9 @@ const ROLE_LABELS: Record<string, string> = {
   entremeio: 'Entremeio',
   crucifixo: 'Crucifixo',
   separador: 'Separador',
+  tulipa: 'Tulipa',
+  passante: 'Passante',
+  contra_pino: 'Contra pino',
   fio_corrente: 'Fio / Corrente',
   embalagem: 'Embalagem',
 };
@@ -157,7 +162,11 @@ export function StudioVirtualApp({
   // Wizard UI state
   const [activeStep, setActiveStep] = useState<WizardStepId>('model');
   const [beadTarget, setBeadTarget] = useState<'ave_maria' | 'pai_nosso'>('ave_maria');
-  const [extraTarget, setExtraTarget] = useState<'fio_corrente' | 'separador' | 'embalagem'>('fio_corrente');
+  const [beadScope, setBeadScope] = useState<'global' | 'decade' | 'single'>('global');
+  const [selectedDecadeIdx, setSelectedDecadeIdx] = useState<number>(0);
+  const [extraTarget, setExtraTarget] = useState<
+    'fio_corrente' | 'tulipa' | 'passante' | 'contra_pino' | 'separador' | 'embalagem'
+  >('fio_corrente');
   const [selectedSlotKey, setSelectedSlotKey] = useState<string | null>('ave_maria');
   const [catalogSearch, setCatalogSearch] = useState('');
   const [activeColorFilter, setActiveColorFilter] = useState<string>('all');
@@ -220,9 +229,12 @@ export function StudioVirtualApp({
     if (!options?.silent) setLoading(true);
     setLoadError('');
     try {
-      const res = await fetch(`/api/studio/catalog?tenantId=${encodeURIComponent(initialTenantId)}`, {
-        cache: 'no-store',
-      });
+      const res = await fetch(
+        `/api/studio/catalog?tenantId=${encodeURIComponent(initialTenantId)}&_t=${Date.now()}`,
+        {
+          cache: 'no-store',
+        }
+      );
       const data = await res.json();
       if (!res.ok) {
         setLoadError(data.message || 'Não foi possível carregar o catálogo do ateliê.');
@@ -271,9 +283,14 @@ export function StudioVirtualApp({
         mats = DEMO_SHOWCASE_MATERIALS.map((m) => ({ ...m, estimatedUnitPrice: undefined }));
       }
       setRawMaterials(mats);
-      if (options?.silent) {
-        setProcessedCutouts({});
-      }
+      setProcessedCutouts((prev) => {
+        if (options?.silent) return {};
+        const next: Record<string, string> = {};
+        for (const m of mats) {
+          if (!m.useSolidColor && prev[m.id]) next[m.id] = prev[m.id];
+        }
+        return next;
+      });
 
       // Priority: ?cfg= shareable URL token, then local draft
       let sharedCfg: ReturnType<typeof decodeStudioConfigLink> = null;
@@ -372,7 +389,7 @@ export function StudioVirtualApp({
     let lastSilentSyncAt = 0;
     const handleSilentSync = (force = false) => {
       const now = Date.now();
-      if (!force && now - lastSilentSyncAt < 5_000) return;
+      if (!force && now - lastSilentSyncAt < 800) return;
       lastSilentSyncAt = now;
       fetchCatalog({ silent: true });
     };
@@ -522,13 +539,20 @@ export function StudioVirtualApp({
         focusRole: 'entremeio',
       });
     }
-    if (canEdit('fio_corrente') || canEdit('separador') || canEdit('embalagem')) {
+    if (
+      canEdit('fio_corrente') ||
+      canEdit('tulipa') ||
+      canEdit('passante') ||
+      canEdit('contra_pino') ||
+      canEdit('separador') ||
+      canEdit('embalagem')
+    ) {
       list.push({
         id: 'extras',
         label: 'Acabamentos',
         shortLabel: 'Extras',
-        title: 'Fio, separadores e embalagem',
-        hint: 'Etapa opcional para refinar a estética e a apresentação da peça.',
+        title: 'Fio, contra pino, tulipa e passante',
+        hint: 'Etapa opcional para escolher fio encerado, torcido, corrente, tulipa, passante, contra pino e embalagem.',
         optional: true,
         focusRole: 'all',
       });
@@ -570,9 +594,9 @@ export function StudioVirtualApp({
     if (activeStep === 'centerpiece') return 'entremeio';
     if (activeStep === 'extras') {
       if (editableRoleSet && !editableRoleSet.has(extraTarget)) {
-        const fallback = (['fio_corrente', 'separador', 'embalagem'] as const).find((r) =>
-          editableRoleSet.has(r)
-        );
+        const fallback = (
+          ['fio_corrente', 'tulipa', 'passante', 'contra_pino', 'separador', 'embalagem'] as const
+        ).find((r) => editableRoleSet.has(r));
         return fallback || extraTarget;
       }
       return extraTarget;
@@ -616,7 +640,10 @@ export function StudioVirtualApp({
         inventoryId: m.id,
         enabled: true,
         role: m.role,
+        allowedRoles: m.allowedRoles,
         displayName: m.displayName,
+        colorName: m.colorName,
+        hexColor: m.hexColor,
         finish: m.finish,
         cutoutDataUrl: m.cutoutDataUrl,
         useSolidColor: m.useSolidColor,
@@ -634,10 +661,23 @@ export function StudioVirtualApp({
     );
   }, [materials, currentTemplate, slots, rules]);
 
-  const roleMaterialsInStock = useMemo(
-    () => compatibleMaterials.filter((m) => m.role === activeRoleForCatalog && m.availableStock > 0),
-    [compatibleMaterials, activeRoleForCatalog]
-  );
+  const roleMaterialsInStock = useMemo(() => {
+    if (activeStep === 'beads') {
+      if (beadScope === 'single') {
+        return compatibleMaterials.filter(
+          (m) =>
+            m.availableStock > 0 &&
+            (isBeadRole(m.role) ||
+              materialSupportsRole(m, 'ave_maria') ||
+              materialSupportsRole(m, 'pai_nosso'))
+        );
+      }
+      return compatibleMaterials.filter(
+        (m) => m.availableStock > 0 && materialSupportsRole(m, activeRoleForCatalog)
+      );
+    }
+    return compatibleMaterials.filter((m) => m.role === activeRoleForCatalog && m.availableStock > 0);
+  }, [compatibleMaterials, activeRoleForCatalog, activeStep, beadScope]);
 
   const roleColorFilters = useMemo(() => {
     const names = Array.from(
@@ -752,12 +792,15 @@ export function StudioVirtualApp({
         if (slotKey === 'crucifixo' || role === 'crucifixo') next.crucifixo = { materialId };
         else if (slotKey === 'entremeio' || role === 'entremeio') next.entremeio = { materialId };
         else if (slotKey === 'separador' || role === 'separador') next.separador = { materialId };
+        else if (slotKey === 'tulipa' || role === 'tulipa') next.tulipa = { materialId };
+        else if (slotKey === 'passante' || role === 'passante') next.passante = { materialId };
+        else if (slotKey === 'contra_pino' || role === 'contra_pino') next.contraPino = { materialId };
         else if (slotKey === 'fio_corrente' || role === 'fio_corrente') next.fioCorrente = { materialId };
         else if (slotKey === 'embalagem' || role === 'embalagem') next.embalagem = { materialId };
         else if (slotKey === 'ave_maria') next.aveMaria = { materialId };
         else if (slotKey === 'pai_nosso') next.paiNosso = { materialId };
         else if (slotKey.startsWith('decade-') || slotKey.startsWith('stem-')) {
-          if (rules.allowPerDecadeCustomization) {
+          if (rules.allowPerDecadeCustomization !== false) {
             next.customBeadOverrides = { ...(next.customBeadOverrides || {}), [slotKey]: materialId };
           } else if (role === 'pai_nosso') next.paiNosso = { materialId };
           else next.aveMaria = { materialId };
@@ -771,7 +814,16 @@ export function StudioVirtualApp({
   const handleAssignMaterialToSlot = useCallback(
     (slotKey: string, role: StudioComponentRole, materialId: string) => {
       const targetRole: StudioComponentRole =
-        slotKey === 'crucifixo' || slotKey === 'entremeio' || slotKey === 'separador' || slotKey === 'fio_corrente' || slotKey === 'embalagem' || slotKey === 'ave_maria' || slotKey === 'pai_nosso'
+        slotKey === 'crucifixo' ||
+        slotKey === 'entremeio' ||
+        slotKey === 'separador' ||
+        slotKey === 'tulipa' ||
+        slotKey === 'passante' ||
+        slotKey === 'contra_pino' ||
+        slotKey === 'fio_corrente' ||
+        slotKey === 'embalagem' ||
+        slotKey === 'ave_maria' ||
+        slotKey === 'pai_nosso'
           ? slotKey
           : role;
       const dupCheck = detectDuplicateSlotSelection(slots, targetRole, materialId);
@@ -796,8 +848,24 @@ export function StudioVirtualApp({
     setSelectedSlotKey(slotKey);
     const targetStep = stepForRole(role);
     setActiveStep(targetStep);
-    if (role === 'ave_maria' || role === 'pai_nosso') setBeadTarget(role);
-    if (role === 'fio_corrente' || role === 'separador' || role === 'embalagem') setExtraTarget(role);
+    if (role === 'ave_maria' || role === 'pai_nosso') {
+      setBeadTarget(role);
+      if (slotKey.startsWith('decade-') || slotKey.startsWith('stem-')) {
+        setBeadScope('single');
+        const decMatch = slotKey.match(/^decade-(\d+)-/);
+        if (decMatch) setSelectedDecadeIdx(Number(decMatch[1]));
+      }
+    }
+    if (
+      role === 'fio_corrente' ||
+      role === 'tulipa' ||
+      role === 'passante' ||
+      role === 'contra_pino' ||
+      role === 'separador' ||
+      role === 'embalagem'
+    ) {
+      setExtraTarget(role);
+    }
   }, []);
 
   const handleClientPhotoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -891,15 +959,22 @@ export function StudioVirtualApp({
 
   const activeAssignedId = useMemo(() => {
     if (activeStep === 'beads') {
-      if (selectedSlotKey && selectedSlotKey.includes('-ave-') && activeRoleForCatalog === 'ave_maria') {
-        return slots.customBeadOverrides?.[selectedSlotKey] || slots.aveMaria?.materialId;
+      if (beadScope === 'single' && selectedSlotKey && (selectedSlotKey.startsWith('decade-') || selectedSlotKey.startsWith('stem-'))) {
+        const direct = slots.customBeadOverrides?.[selectedSlotKey];
+        if (direct) return direct;
+        const decMatch = selectedSlotKey.match(/^decade-(\d+)-/);
+        if (decMatch) {
+          const decOv = slots.decadeOverrides?.[Number(decMatch[1])];
+          if (selectedSlotKey.endsWith('-pai')) return decOv?.paiNossoMaterialId || slots.paiNosso?.materialId;
+          return decOv?.aveMariaMaterialId || slots.aveMaria?.materialId;
+        }
+        return selectedSlotKey.startsWith('stem-pai') ? slots.paiNosso?.materialId : slots.aveMaria?.materialId;
       }
-      if (
-        selectedSlotKey &&
-        (selectedSlotKey.endsWith('-pai') || selectedSlotKey.startsWith('stem-pai')) &&
-        activeRoleForCatalog === 'pai_nosso'
-      ) {
-        return slots.customBeadOverrides?.[selectedSlotKey] || slots.paiNosso?.materialId;
+      if (beadScope === 'decade') {
+        const decOv = slots.decadeOverrides?.[selectedDecadeIdx];
+        return activeRoleForCatalog === 'pai_nosso'
+          ? decOv?.paiNossoMaterialId || slots.paiNosso?.materialId
+          : decOv?.aveMariaMaterialId || slots.aveMaria?.materialId;
       }
       return activeRoleForCatalog === 'pai_nosso'
         ? slots.paiNosso?.materialId
@@ -908,10 +983,32 @@ export function StudioVirtualApp({
     if (activeRoleForCatalog === 'crucifixo') return slots.crucifixo?.materialId;
     if (activeRoleForCatalog === 'entremeio') return slots.entremeio?.materialId;
     if (activeRoleForCatalog === 'separador') return slots.separador?.materialId;
+    if (activeRoleForCatalog === 'tulipa') return slots.tulipa?.materialId;
+    if (activeRoleForCatalog === 'passante') return slots.passante?.materialId;
+    if (activeRoleForCatalog === 'contra_pino') return slots.contraPino?.materialId;
     if (activeRoleForCatalog === 'fio_corrente') return slots.fioCorrente?.materialId;
     if (activeRoleForCatalog === 'embalagem') return slots.embalagem?.materialId;
     return undefined;
-  }, [activeStep, activeRoleForCatalog, selectedSlotKey, slots]);
+  }, [activeStep, activeRoleForCatalog, beadScope, selectedDecadeIdx, selectedSlotKey, slots]);
+
+  const formatBeadSlotLabel = useCallback((slotKey: string | null): string => {
+    if (!slotKey) return 'Nenhuma conta';
+    const aveM = slotKey.match(/^decade-(\d+)-ave-(\d+)$/);
+    if (aveM) return `${Number(aveM[1]) + 1}ª Dezena · Ave-Maria ${Number(aveM[2]) + 1}`;
+    const paiM = slotKey.match(/^decade-(\d+)-pai$/);
+    if (paiM) return `${Number(paiM[1]) + 1}º Mistério (Pai-Nosso)`;
+    const stemAveM = slotKey.match(/^stem-ave-(\d+)$/);
+    if (stemAveM) return `Haste · Ave-Maria ${Number(stemAveM[1]) + 1}`;
+    if (slotKey === 'stem-pai-0') return 'Haste · Pai-Nosso Inicial';
+    if (slotKey === 'stem-pai-1') return 'Haste · Pai-Nosso Final';
+    if (slotKey === 'ave_maria') return 'Todas as Ave-Marias';
+    if (slotKey === 'pai_nosso') return 'Todos os Pai-Nossos';
+    return 'Conta selecionada';
+  }, []);
+
+  const customOverridesCount =
+    Object.keys(slots.customBeadOverrides || {}).length +
+    Object.keys(slots.decadeOverrides || {}).length;
 
   const activeModeId: StudioConstructionMode =
     slots.constructionMode || currentTemplate.constructionMode || 'chain';
@@ -923,7 +1020,16 @@ export function StudioVirtualApp({
     if (stepId === 'beads') return Boolean(slots.aveMaria?.materialId);
     if (stepId === 'crucifix') return Boolean(slots.crucifixo?.materialId);
     if (stepId === 'centerpiece') return Boolean(slots.entremeio?.materialId);
-    if (stepId === 'extras') return Boolean(slots.fioCorrente?.materialId || slots.separador?.materialId || slots.embalagem?.materialId);
+    if (stepId === 'extras') {
+      return Boolean(
+        slots.fioCorrente?.materialId ||
+          slots.tulipa?.materialId ||
+          slots.passante?.materialId ||
+          slots.contraPino?.materialId ||
+          slots.separador?.materialId ||
+          slots.embalagem?.materialId
+      );
+    }
     if (stepId === 'personalize') {
       return Boolean(
         personalization.engravingText ||
@@ -936,15 +1042,60 @@ export function StudioVirtualApp({
   };
 
   const selectMaterialCard = (mat: StudioCatalogMaterial) => {
-    const targetKey =
-      selectedSlotKey &&
-      ((selectedSlotKey.includes('-ave-') && mat.role === 'ave_maria') ||
-        ((selectedSlotKey.endsWith('-pai') || selectedSlotKey.startsWith('stem-pai')) &&
-          mat.role === 'pai_nosso'))
-        ? selectedSlotKey
-        : mat.role;
-    handleAssignMaterialToSlot(targetKey, mat.role, mat.id);
-    setSelectedSlotKey(targetKey);
+    if (activeStep === 'beads') {
+      if (beadScope === 'single') {
+        const effectiveKey =
+          selectedSlotKey &&
+          (selectedSlotKey.startsWith('decade-') || selectedSlotKey.startsWith('stem-'))
+            ? selectedSlotKey
+            : 'decade-0-ave-0';
+        const effectiveRole: StudioComponentRole =
+          effectiveKey.endsWith('-pai') || effectiveKey.startsWith('stem-pai')
+            ? 'pai_nosso'
+            : 'ave_maria';
+        commitSlots((prev) => ({
+          ...prev,
+          customBeadOverrides: { ...(prev.customBeadOverrides || {}), [effectiveKey]: mat.id },
+        }));
+        setSelectedSlotKey(effectiveKey);
+        setBeadTarget(effectiveRole);
+        return;
+      }
+      if (beadScope === 'decade') {
+        commitSlots((prev) => {
+          const prevDecs = { ...(prev.decadeOverrides || {}) };
+          const cur = { ...(prevDecs[selectedDecadeIdx] || {}) };
+          if (activeRoleForCatalog === 'pai_nosso') cur.paiNossoMaterialId = mat.id;
+          else cur.aveMariaMaterialId = mat.id;
+          prevDecs[selectedDecadeIdx] = cur;
+          // Clear conflicting single-bead overrides in this decade for the targeted role
+          const nextCustom = prev.customBeadOverrides ? { ...prev.customBeadOverrides } : undefined;
+          if (nextCustom) {
+            Object.keys(nextCustom).forEach((k) => {
+              if (
+                activeRoleForCatalog === 'pai_nosso'
+                  ? k === `decade-${selectedDecadeIdx}-pai`
+                  : k.startsWith(`decade-${selectedDecadeIdx}-ave-`)
+              ) {
+                delete nextCustom[k];
+              }
+            });
+          }
+          return {
+            ...prev,
+            decadeOverrides: prevDecs,
+            customBeadOverrides: nextCustom && Object.keys(nextCustom).length > 0 ? nextCustom : undefined,
+          };
+        });
+        return;
+      }
+      handleAssignMaterialToSlot(activeRoleForCatalog, activeRoleForCatalog, mat.id);
+      setSelectedSlotKey(activeRoleForCatalog);
+      return;
+    }
+
+    handleAssignMaterialToSlot(mat.role, mat.role, mat.id);
+    setSelectedSlotKey(mat.role);
   };
 
   if (loading) {
@@ -1433,53 +1584,209 @@ export function StudioVirtualApp({
                     <div className="space-y-4">
                       {/* Sub-selector for Beads */}
                       {activeStep === 'beads' && (
-                        <div className="space-y-2.5">
-                          <div className="grid grid-cols-2 gap-2 p-1 rounded-2xl bg-[#F4F6FA] border border-[#E2E7F0]">
+                        <div className="space-y-3">
+                          {/* Customization Scope: Global / Decade / Single Bead */}
+                          <div className="flex flex-wrap items-center gap-1.5">
                             {(
                               [
-                                { id: 'ave_maria', label: 'Ave-Marias' },
-                                { id: 'pai_nosso', label: 'Pai-Nossos' },
+                                { id: 'global', label: 'Geral (AM / PN)' },
+                                { id: 'decade', label: 'Por dezena' },
+                                { id: 'single', label: 'Conta a conta' },
                               ] as const
-                            ).map((t) => {
-                              const disabled = editableRoleSet ? !editableRoleSet.has(t.id) : false;
-                              const active = activeRoleForCatalog === t.id;
-                              return (
-                                <button
-                                  key={t.id}
-                                  type="button"
-                                  disabled={disabled}
-                                  onClick={() => {
-                                    setBeadTarget(t.id);
-                                    setSelectedSlotKey(t.id);
-                                  }}
-                                  className={`min-h-[38px] rounded-xl text-xs font-bold transition-all cursor-pointer disabled:opacity-40 ${
-                                    active
-                                      ? 'bg-white text-[#12151E] shadow-xs'
-                                      : 'text-[#5B6679] hover:text-[#12151E]'
-                                  }`}
-                                >
-                                  {t.label}
-                                </button>
-                              );
-                            })}
-                          </div>
-
-                          {activeRoleForCatalog === 'pai_nosso' &&
-                            slots.aveMaria?.materialId &&
-                            slots.paiNosso?.materialId !== slots.aveMaria.materialId && (
+                            ).map((mode) => (
+                              <button
+                                key={mode.id}
+                                type="button"
+                                onClick={() => {
+                                  setBeadScope(mode.id);
+                                  if (mode.id === 'single' && (!selectedSlotKey || (!selectedSlotKey.startsWith('decade-') && !selectedSlotKey.startsWith('stem-')))) {
+                                    setSelectedSlotKey(`decade-${selectedDecadeIdx}-ave-0`);
+                                  }
+                                }}
+                                className={`px-3 py-1.5 rounded-full text-[11px] font-bold border transition-all cursor-pointer ${
+                                  beadScope === mode.id
+                                    ? 'bg-[#12151E] text-white border-[#12151E]'
+                                    : 'bg-[#F4F6FA] text-[#5B6679] border-[#E2E7F0] hover:text-[#12151E]'
+                                }`}
+                              >
+                                {mode.label}
+                              </button>
+                            ))}
+                            {customOverridesCount > 0 && (
                               <button
                                 type="button"
                                 onClick={() =>
                                   commitSlots((prev) => ({
                                     ...prev,
-                                    paiNosso: prev.aveMaria ? { ...prev.aveMaria } : prev.paiNosso,
+                                    decadeOverrides: undefined,
+                                    customBeadOverrides: undefined,
                                   }))
                                 }
-                                className="text-xs font-semibold text-[var(--primary)] hover:underline cursor-pointer"
+                                className="ml-auto text-[11px] font-semibold text-rose-600 hover:underline cursor-pointer"
                               >
-                                Usar a mesma conta das Ave-Marias nos Pai-Nossos
+                                Limpar individuais ({customOverridesCount})
                               </button>
                             )}
+                          </div>
+
+                          {beadScope === 'single' ? (
+                            <div className="rounded-2xl border border-[#E2E7F0] bg-[#F8FAFC] p-3 space-y-2.5">
+                              <div className="flex items-center justify-between gap-2 text-xs">
+                                <span className="font-bold text-[#12151E]">
+                                  Editando: <span className="text-[var(--primary)]">{formatBeadSlotLabel(selectedSlotKey)}</span>
+                                </span>
+                                <span className="text-[10.5px] text-[#5B6679]">Clique no terço ou abaixo</span>
+                              </div>
+                              <div className="flex items-center gap-1 overflow-x-auto no-scrollbar pb-0.5">
+                                {Array.from({ length: currentTemplate.decadesCount }).map((_, idx) => (
+                                  <button
+                                    key={idx}
+                                    type="button"
+                                    onClick={() => {
+                                      setSelectedDecadeIdx(idx);
+                                      setSelectedSlotKey(`decade-${idx}-ave-0`);
+                                    }}
+                                    className={`shrink-0 px-2.5 py-1 rounded-lg text-[10.5px] font-bold border cursor-pointer ${
+                                      selectedDecadeIdx === idx
+                                        ? 'bg-white border-[var(--primary)] text-[var(--primary-ink)] shadow-2xs'
+                                        : 'bg-transparent border-transparent text-[#5B6679] hover:bg-white'
+                                    }`}
+                                  >
+                                    {idx + 1}ª dez.
+                                  </button>
+                                ))}
+                              </div>
+                              <div className="flex flex-wrap gap-1">
+                                {Array.from({ length: currentTemplate.avePerDecade }).map((_, b) => {
+                                  const key = `decade-${selectedDecadeIdx}-ave-${b}`;
+                                  const isCur = selectedSlotKey === key;
+                                  const hasOv = Boolean(slots.customBeadOverrides?.[key]);
+                                  return (
+                                    <button
+                                      key={key}
+                                      type="button"
+                                      onClick={() => setSelectedSlotKey(key)}
+                                      className={`w-7 h-7 rounded-full text-[10.5px] font-bold border transition-all cursor-pointer ${
+                                        isCur
+                                          ? 'bg-[var(--primary)] text-white border-[var(--primary)] scale-110'
+                                          : hasOv
+                                          ? 'bg-amber-100 text-amber-900 border-amber-400'
+                                          : 'bg-white text-[#334155] border-[#CBD5E1] hover:border-[var(--primary)]'
+                                      }`}
+                                      title={`Ave-Maria ${b + 1}`}
+                                    >
+                                      {b + 1}
+                                    </button>
+                                  );
+                                })}
+                                {selectedDecadeIdx < currentTemplate.decadesCount - 1 && (
+                                  <button
+                                    type="button"
+                                    onClick={() => setSelectedSlotKey(`decade-${selectedDecadeIdx}-pai`)}
+                                    className={`px-2.5 h-7 rounded-full text-[10.5px] font-bold border transition-all cursor-pointer ${
+                                      selectedSlotKey === `decade-${selectedDecadeIdx}-pai`
+                                        ? 'bg-[#12151E] text-white border-[#12151E]'
+                                        : slots.customBeadOverrides?.[`decade-${selectedDecadeIdx}-pai`]
+                                        ? 'bg-amber-100 text-amber-900 border-amber-400'
+                                        : 'bg-white text-[#12151E] border-[#CBD5E1] hover:border-[#12151E]'
+                                    }`}
+                                    title="Pai-Nosso após esta dezena"
+                                  >
+                                    PN
+                                  </button>
+                                )}
+                              </div>
+                            </div>
+                          ) : (
+                            <>
+                              {beadScope === 'decade' && (
+                                <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+                                  {Array.from({ length: currentTemplate.decadesCount }).map((_, idx) => {
+                                    const hasOv = Boolean(slots.decadeOverrides?.[idx]);
+                                    const active = selectedDecadeIdx === idx;
+                                    return (
+                                      <button
+                                        key={idx}
+                                        type="button"
+                                        onClick={() => setSelectedDecadeIdx(idx)}
+                                        className={`shrink-0 px-3 py-1.5 rounded-xl text-[11px] font-bold border transition-all cursor-pointer ${
+                                          active
+                                            ? 'border-[var(--primary)] bg-[var(--primary-soft)] text-[var(--primary-ink)]'
+                                            : hasOv
+                                            ? 'border-amber-300 bg-amber-50 text-amber-900'
+                                            : 'border-[#E2E7F0] bg-[#F8FAFC] text-[#5B6679]'
+                                        }`}
+                                      >
+                                        {idx + 1}ª Dezena{hasOv ? ' •' : ''}
+                                      </button>
+                                    );
+                                  })}
+                                </div>
+                              )}
+
+                              <div className="grid grid-cols-2 gap-2 p-1 rounded-2xl bg-[#F4F6FA] border border-[#E2E7F0]">
+                                {(
+                                  [
+                                    { id: 'ave_maria', label: 'Ave-Marias' },
+                                    { id: 'pai_nosso', label: 'Pai-Nossos' },
+                                  ] as const
+                                ).map((t) => {
+                                  const disabled = editableRoleSet ? !editableRoleSet.has(t.id) : false;
+                                  const active = activeRoleForCatalog === t.id;
+                                  return (
+                                    <button
+                                      key={t.id}
+                                      type="button"
+                                      disabled={disabled}
+                                      onClick={() => {
+                                        setBeadTarget(t.id);
+                                        setSelectedSlotKey(t.id);
+                                      }}
+                                      className={`min-h-[38px] rounded-xl text-xs font-bold transition-all cursor-pointer disabled:opacity-40 ${
+                                        active
+                                          ? 'bg-white text-[#12151E] shadow-xs'
+                                          : 'text-[#5B6679] hover:text-[#12151E]'
+                                      }`}
+                                    >
+                                      {t.label}
+                                    </button>
+                                  );
+                                })}
+                              </div>
+
+                              {beadScope === 'global' && (
+                                <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                                  {activeRoleForCatalog === 'pai_nosso' && slots.aveMaria?.materialId ? (
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        commitSlots((prev) => ({
+                                          ...prev,
+                                          paiNosso: prev.aveMaria ? { ...prev.aveMaria } : prev.paiNosso,
+                                        }))
+                                      }
+                                      className="font-semibold text-[var(--primary)] hover:underline cursor-pointer"
+                                    >
+                                      Usar a mesma conta das Ave-Marias nos Pai-Nossos (AM + PN)
+                                    </button>
+                                  ) : activeRoleForCatalog === 'ave_maria' && slots.aveMaria?.materialId ? (
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        commitSlots((prev) => ({
+                                          ...prev,
+                                          paiNosso: prev.aveMaria ? { ...prev.aveMaria } : prev.paiNosso,
+                                        }))
+                                      }
+                                      className="font-semibold text-[var(--primary)] hover:underline cursor-pointer"
+                                    >
+                                      Aplicar esta bolinha também nos Pai-Nossos (AM + PN)
+                                    </button>
+                                  ) : null}
+                                </div>
+                              )}
+                            </>
+                          )}
                         </div>
                       )}
 
@@ -1489,6 +1796,9 @@ export function StudioVirtualApp({
                           {(
                             [
                               { id: 'fio_corrente', label: 'Fio / Corrente' },
+                              { id: 'tulipa', label: 'Tulipa' },
+                              { id: 'passante', label: 'Passante' },
+                              { id: 'contra_pino', label: 'Contra pino' },
                               { id: 'separador', label: 'Separadores' },
                               { id: 'embalagem', label: 'Embalagem' },
                             ] as const
@@ -1559,16 +1869,28 @@ export function StudioVirtualApp({
                           </div>
                         )}
 
-                        {(activeRoleForCatalog === 'separador' || activeRoleForCatalog === 'embalagem') &&
+                        {(activeRoleForCatalog === 'separador' ||
+                          activeRoleForCatalog === 'tulipa' ||
+                          activeRoleForCatalog === 'passante' ||
+                          activeRoleForCatalog === 'contra_pino' ||
+                          activeRoleForCatalog === 'embalagem') &&
                           activeAssignedId && (
                             <button
                               type="button"
-                              onClick={() =>
-                                commitSlots((prev) => ({ ...prev, [activeRoleForCatalog]: null }))
-                              }
+                              onClick={() => {
+                                const slotKeyMap: Record<string, keyof StudioRosarySlots> = {
+                                  separador: 'separador',
+                                  tulipa: 'tulipa',
+                                  passante: 'passante',
+                                  contra_pino: 'contraPino',
+                                  embalagem: 'embalagem',
+                                };
+                                const k = slotKeyMap[activeRoleForCatalog];
+                                if (k) commitSlots((prev) => ({ ...prev, [k]: null }));
+                              }}
                               className="text-xs font-semibold text-[#5B6679] hover:text-rose-600 underline cursor-pointer"
                             >
-                              Usar sem {activeRoleForCatalog === 'separador' ? 'separador' : 'embalagem'}
+                              Usar sem {ROLE_LABELS[activeRoleForCatalog]?.toLowerCase() || activeRoleForCatalog}
                             </button>
                           )}
                       </div>
@@ -1589,7 +1911,11 @@ export function StudioVirtualApp({
                             const isSelected = activeAssignedId === mat.id;
                             let badgeText: string | undefined;
                             if (activeStep === 'beads') {
-                              if (slots.aveMaria?.materialId === mat.id && slots.paiNosso?.materialId === mat.id) {
+                              if (beadScope === 'single' && isSelected) {
+                                badgeText = 'NESTA';
+                              } else if (beadScope === 'decade' && isSelected) {
+                                badgeText = `${selectedDecadeIdx + 1}ª DEZ`;
+                              } else if (slots.aveMaria?.materialId === mat.id && slots.paiNosso?.materialId === mat.id) {
                                 badgeText = 'AM + PN';
                               } else if (slots.aveMaria?.materialId === mat.id) {
                                 badgeText = 'AM';

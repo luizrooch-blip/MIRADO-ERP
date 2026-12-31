@@ -29,7 +29,10 @@ const ROLES: Array<{ id: StudioComponentRole; label: string }> = [
   { id: 'pai_nosso', label: 'Conta Pai-Nosso' },
   { id: 'entremeio', label: 'Entremeio / Medalha' },
   { id: 'crucifixo', label: 'Crucifixo / Cruz' },
-  { id: 'separador', label: 'Separador / Tulipa' },
+  { id: 'tulipa', label: 'Tulipa' },
+  { id: 'passante', label: 'Passante' },
+  { id: 'contra_pino', label: 'Contra pino' },
+  { id: 'separador', label: 'Separador / Rondel' },
   { id: 'fio_corrente', label: 'Fio / Corrente' },
   { id: 'embalagem', label: 'Embalagem' },
 ];

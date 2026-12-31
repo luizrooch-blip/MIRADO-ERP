@@ -104,10 +104,18 @@ export async function GET(request: Request) {
     address: settings.address || matchedTenant?.address || '',
   };
 
-  return Response.json({
-    atelier,
-    rules: publicRules,
-    templates: enabledTemplates,
-    materials,
-  });
+  return Response.json(
+    {
+      atelier,
+      rules: publicRules,
+      templates: enabledTemplates,
+      materials,
+    },
+    {
+      headers: {
+        'Cache-Control': 'no-store, no-cache, must-revalidate',
+        Pragma: 'no-cache',
+      },
+    }
+  );
 }

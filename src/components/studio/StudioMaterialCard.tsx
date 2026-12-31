@@ -109,6 +109,7 @@ export function StudioMaterialCard({
           ) : (
             <StudioMaterialSwatch
               role={material.role}
+              finish={material.finish}
               hexColor={material.hexColor}
               size="md"
             />

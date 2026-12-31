@@ -49,6 +49,13 @@ export interface AssembledLink2D {
   from: Point2D;
   to: Point2D;
   mode: StudioConstructionMode;
+  cordFinish?: 'fio_encerado' | 'fio_torcido' | 'cordao' | 'corrente';
+  hasContraPino?: boolean;
+  contraPinoColor?: string;
+  hasTulipa?: boolean;
+  tulipaColor?: string;
+  hasPassante?: boolean;
+  passanteColor?: string;
   spacerCount: number;
   spacerFrom?: Point2D;
   spacerTo?: Point2D;
@@ -817,6 +824,16 @@ export async function assembleRosaryScene2D(
     (getMat(slots.fioCorrente?.materialId)?.finish === 'cordao' ? 'cord' : 'chain');
 
   const cordMat = getMat(slots.fioCorrente?.materialId);
+  const cordFinish =
+    cordMat?.finish === 'fio_torcido'
+      ? 'fio_torcido'
+      : cordMat?.finish === 'fio_encerado'
+      ? 'fio_encerado'
+      : cordMat?.finish === 'corrente'
+      ? 'corrente'
+      : cordMat?.finish === 'cordao'
+      ? 'cordao'
+      : undefined;
   const metalColor =
     slots.metalTier === 'premium'
       ? '#C89D3D'
@@ -827,6 +844,9 @@ export async function assembleRosaryScene2D(
   const entMat = getMat(slots.entremeio?.materialId);
   const cruzMat = getMat(slots.crucifixo?.materialId);
   const spacerMat = slots.separador?.materialId ? getMat(slots.separador.materialId) : undefined;
+  const tulipaMat = slots.tulipa?.materialId ? getMat(slots.tulipa.materialId) : undefined;
+  const passanteMat = slots.passante?.materialId ? getMat(slots.passante.materialId) : undefined;
+  const contraPinoMat = slots.contraPino?.materialId ? getMat(slots.contraPino.materialId) : undefined;
 
   // Build exact sequence of loop beads (full real count!)
   interface SeqSpec {
@@ -891,7 +911,7 @@ export async function assembleRosaryScene2D(
   // Preload unique assets in parallel
   const needed = new Map<string, Promise<PreparedCanvasAsset>>();
   const assetKeyFor = (mat: StudioCatalogMaterial | undefined, role: StudioComponentRole) =>
-    `${role}:${mat?.id || 'default'}:${mat?.useSolidColor ? 'solid' : 'img'}:${mat?.hexColor || ''}:${mat?.finish || ''}:${mat?.shape || ''}:${mat?.beadSizeMm || ''}:${mat?.cutoutDataUrl ? mat.cutoutDataUrl.slice(-24) : mat?.imageUrl || ''}:${JSON.stringify(mat?.anchorProfile || {})}`;
+    `${role}:${mat?.id || 'default'}:${mat?.useSolidColor ? 'solid' : 'img'}:${mat?.hexColor || ''}:${mat?.colorName || ''}:${mat?.finish || ''}:${mat?.shape || ''}:${mat?.beadSizeMm || ''}:${mat?.cutoutDataUrl ? mat.cutoutDataUrl.slice(-24) : mat?.imageUrl || ''}:${JSON.stringify(mat?.anchorProfile || {})}`;
   const fetchAsset = (mat: StudioCatalogMaterial | undefined, role: StudioComponentRole) => {
     const id = assetKeyFor(mat, role);
     if (!needed.has(id)) {
@@ -1082,6 +1102,13 @@ export async function assembleRosaryScene2D(
         from: fromPt,
         to: toPt,
         mode,
+        cordFinish,
+        hasContraPino: Boolean(contraPinoMat),
+        contraPinoColor: contraPinoMat?.hexColor,
+        hasTulipa: Boolean(tulipaMat && besideHead),
+        tulipaColor: tulipaMat?.hexColor,
+        hasPassante: Boolean(passanteMat && item.role === 'pai_nosso'),
+        passanteColor: passanteMat?.hexColor,
         spacerCount:
           mode === 'wired' ? (besideHead && hasActiveSpacer ? 3 : 1) : 0,
         spacerFrom: [fromPt[0] + dir[0] * startOff, fromPt[1] + dir[1] * startOff],
@@ -1110,6 +1137,9 @@ export async function assembleRosaryScene2D(
     from: leftEnd.endPoint,
     to: rightEnd.endPoint,
     mode,
+    cordFinish,
+    hasContraPino: Boolean(contraPinoMat),
+    contraPinoColor: contraPinoMat?.hexColor,
     spacerCount: mode === 'wired' ? 1 : 0,
     spacerFrom: leftEnd.endPoint,
     spacerTo: rightEnd.endPoint,
@@ -1148,6 +1178,13 @@ export async function assembleRosaryScene2D(
       from: tailCursor,
       to: placed.point('top'),
       mode,
+      cordFinish,
+      hasContraPino: Boolean(contraPinoMat),
+      contraPinoColor: contraPinoMat?.hexColor,
+      hasTulipa: Boolean(tulipaMat && besideHead),
+      tulipaColor: tulipaMat?.hexColor,
+      hasPassante: Boolean(passanteMat && prevRole === 'entremeio'),
+      passanteColor: passanteMat?.hexColor,
       spacerCount: mode === 'wired' ? (besideHead ? 3 : 1) : 0,
       spacerFrom: [tailCursor[0], tailCursor[1] + startOff],
       spacerTo: [placed.point('top')[0], placed.point('top')[1] - endOff],
@@ -1188,6 +1225,9 @@ export async function assembleRosaryScene2D(
     from: tailCursor,
     to: cruzNode.point('top'),
     mode,
+    cordFinish,
+    hasContraPino: Boolean(contraPinoMat),
+    contraPinoColor: contraPinoMat?.hexColor,
     spacerCount: mode === 'wired' ? 1 : 0,
     spacerFrom: [tailCursor[0], tailCursor[1] + lastOff],
     spacerTo: [cruzNode.point('top')[0], cruzNode.point('top')[1] - cruzTopOff],
@@ -1263,7 +1303,22 @@ export function drawLink2D(ctx: CanvasRenderingContext2D, link: AssembledLink2D)
   ctx.translate(start[0], start[1]);
   ctx.rotate(Math.atan2(dy, dx) - Math.PI / 2);
 
-  if (link.mode === 'wired') {
+  if (link.hasContraPino && length > 2) {
+    const pinCol = link.contraPinoColor || link.color;
+    ctx.strokeStyle = pinCol;
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(0, -1);
+    ctx.lineTo(0, length + 1);
+    ctx.stroke();
+    // Eye loops at both ends of the contra pino
+    ctx.fillStyle = mixHex(pinCol, '#FFFFFF', 0.45);
+    ctx.beginPath();
+    ctx.arc(0, Math.min(2.2, length * 0.25), 1.9, 0, Math.PI * 2);
+    ctx.arc(0, Math.max(length - 2.2, length * 0.75), 1.9, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+  } else if (link.mode === 'wired') {
     // Thin metallic core wire
     ctx.strokeStyle = link.color;
     ctx.lineWidth = 1.4;
@@ -1289,7 +1344,7 @@ export function drawLink2D(ctx: CanvasRenderingContext2D, link: AssembledLink2D)
         ctx.fill();
       }
     }
-  } else if (link.mode === 'chain') {
+  } else if (link.mode === 'chain' && link.cordFinish !== 'fio_torcido' && link.cordFinish !== 'fio_encerado') {
     // Interlocking miniature oval chain links (doubled near Pai-Nosso)
     const linkStep = link.doubleLink ? 4.4 : 5.2;
     const count = Math.max(1, Math.round(length / linkStep));
@@ -1323,21 +1378,45 @@ export function drawLink2D(ctx: CanvasRenderingContext2D, link: AssembledLink2D)
       ctx.ellipse(0, midY, spR * 1.25, spR * 0.72, 0, 0, Math.PI * 2);
       ctx.fill();
     }
-  } else {
-    // Braided cord texture
-    ctx.strokeStyle = link.color;
-    ctx.lineWidth = 3.2;
+  } else if (link.cordFinish === 'fio_torcido') {
+    // Two-ply helical twisted cord
+    const dark = mixHex(link.color, '#120E0A', 0.32);
+    const light = mixHex(link.color, '#FFFFFF', 0.42);
+    ctx.strokeStyle = dark;
+    ctx.lineWidth = 3.8;
     ctx.lineCap = 'round';
     ctx.beginPath();
     ctx.moveTo(0, -1);
     ctx.lineTo(0, length + 1);
     ctx.stroke();
-    ctx.strokeStyle = 'rgba(255,255,255,0.28)';
-    ctx.lineWidth = 1.1;
-    ctx.setLineDash([3, 3]);
+
+    const step = 4.2;
+    const twists = Math.max(1, Math.round(length / step));
+    for (let i = 0; i < twists; i++) {
+      const y0 = i * step;
+      const y1 = Math.min(length, y0 + step);
+      ctx.strokeStyle = i % 2 === 0 ? light : link.color;
+      ctx.lineWidth = 2.0;
+      ctx.beginPath();
+      ctx.moveTo(-1.4, y0);
+      ctx.lineTo(1.4, y1);
+      ctx.stroke();
+    }
+  } else {
+    // Smooth waxed cord (fio encerado) or braided cord texture
+    ctx.strokeStyle = link.color;
+    ctx.lineWidth = link.cordFinish === 'fio_encerado' ? 2.6 : 3.2;
+    ctx.lineCap = 'round';
     ctx.beginPath();
-    ctx.moveTo(0, 0);
-    ctx.lineTo(0, length);
+    ctx.moveTo(0, -1);
+    ctx.lineTo(0, length + 1);
+    ctx.stroke();
+    ctx.strokeStyle = link.cordFinish === 'fio_encerado' ? 'rgba(255,255,255,0.42)' : 'rgba(255,255,255,0.28)';
+    ctx.lineWidth = 1.0;
+    if (link.cordFinish !== 'fio_encerado') ctx.setLineDash([3, 3]);
+    ctx.beginPath();
+    ctx.moveTo(link.cordFinish === 'fio_encerado' ? -0.5 : 0, 0);
+    ctx.lineTo(link.cordFinish === 'fio_encerado' ? -0.5 : 0, length);
     ctx.stroke();
     ctx.setLineDash([]);
 
@@ -1354,6 +1433,48 @@ export function drawLink2D(ctx: CanvasRenderingContext2D, link: AssembledLink2D)
       ctx.ellipse(0, midY, spR * 1.25, spR * 0.72, 0, 0, Math.PI * 2);
       ctx.fill();
     }
+  }
+
+  // Tulipa decorative floral bead cap framing Pai-Nosso joints
+  if (link.hasTulipa && length > 3) {
+    const tc = link.tulipaColor || '#D4A039';
+    const td = mixHex(tc, '#120E0A', 0.34);
+    const tl = mixHex(tc, '#FFFFFF', 0.48);
+    ctx.fillStyle = tl;
+    ctx.strokeStyle = td;
+    ctx.lineWidth = 0.85;
+    // Cap at start
+    ctx.beginPath();
+    ctx.moveTo(-4.8, 1.5);
+    ctx.quadraticCurveTo(0, 4.8, 4.8, 1.5);
+    ctx.lineTo(3.2, -0.5);
+    ctx.lineTo(-3.2, -0.5);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    // Cap at end
+    ctx.beginPath();
+    ctx.moveTo(-4.8, length - 1.5);
+    ctx.quadraticCurveTo(0, length - 4.8, 4.8, length - 1.5);
+    ctx.lineTo(3.2, length + 0.5);
+    ctx.lineTo(-3.2, length + 0.5);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+  }
+
+  // Passante metallic connector bar
+  if (link.hasPassante && length > 5) {
+    const pc = link.passanteColor || '#D4A039';
+    const pd = mixHex(pc, '#120E0A', 0.36);
+    const midY = length / 2;
+    ctx.fillStyle = pc;
+    ctx.strokeStyle = pd;
+    ctx.lineWidth = 0.9;
+    ctx.beginPath();
+    ctx.roundRect(-5.2, midY - 2.6, 10.4, 5.2, 2.5);
+    ctx.fill();
+    ctx.stroke();
   }
 
   ctx.restore();

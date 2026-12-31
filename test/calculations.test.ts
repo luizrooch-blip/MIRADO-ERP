@@ -26,9 +26,15 @@ import {
   isDateOverdue
 } from '../src/utils/date.ts';
 import {
+  buildStudioCatalogMaterial,
   calculateCreationBom,
   DEFAULT_ROSARY_TEMPLATES,
   DEFAULT_STUDIO_RULES,
+  getMaterialAllowedRoles,
+  inferBeadShape,
+  inferComponentRole,
+  inferMaterialFinish,
+  materialSupportsRole,
 } from '../src/lib/studio/catalogHelpers.ts';
 import {
   detectDuplicateSlotSelection,
@@ -893,6 +899,123 @@ assert(
     Number.isFinite(ceil100.suggestedPrice) &&
     ceil100.suggestedPrice >= ceil95.suggestedPrice,
   `100% margin triggers warning and stays finite >= 95% price (95%=${ceil95.suggestedPrice}, 100%=${ceil100.suggestedPrice})`
+);
+
+console.log('\n--- 16. STUDIO SYNC, AM/PN REUSE & NEW MATERIALS ---');
+
+const mintBeadItem = {
+  id: 'cp_001',
+  code: 'CP-001',
+  name: 'Bola Lisa Leitosa - verde menta',
+  category: 'Contas e Pérolas',
+  description: '',
+  supplier: '',
+  unit: 'unidade',
+  stockUnit: 'unidade',
+  consumptionUnit: 'unidade',
+  conversionFactor: 1,
+  weightG: 0.4,
+  quantity: 882,
+  minQuantity: 10,
+  unitValue: 0.5,
+  calcMethod: 'fixed' as const,
+  notes: '',
+  status: 'active' as const,
+  imageUrl: 'https://example.com/mint.jpg',
+  createdAt: '',
+};
+const mintSynced = buildStudioCatalogMaterial(
+  mintBeadItem,
+  {
+    inventoryId: 'cp_001',
+    enabled: true,
+    role: 'ave_maria',
+    displayName: 'Bola Lisa Leitosa - verde menta',
+    colorName: 'Verde Menta',
+    hexColor: '#E0FDCE',
+    finish: 'perola',
+    beadSizeMm: 8,
+    shape: 'sphere',
+    useSolidColor: true,
+    updatedAt: '',
+  },
+  882,
+  DEFAULT_STUDIO_RULES
+);
+assert(
+  mintSynced.useSolidColor === true &&
+    mintSynced.hexColor === '#E0FDCE' &&
+    mintSynced.colorName === 'Verde Menta',
+  'Studio catalog preserves explicit solid color mode, hex, and colorName over inferred photo/Verde Esmeralda'
+);
+assert(
+  materialSupportsRole(mintSynced, 'ave_maria') && materialSupportsRole(mintSynced, 'pai_nosso'),
+  'Bead defaults to AM + PN dual-role reuse when allowedRoles is omitted'
+);
+assert(
+  getMaterialAllowedRoles({ role: 'ave_maria', allowedRoles: ['ave_maria'] }).length === 1 &&
+    !materialSupportsRole({ role: 'ave_maria', allowedRoles: ['ave_maria'] }, 'pai_nosso'),
+  'Explicit allowedRoles restricts bead to only AM when configured'
+);
+
+const mkInv = (name: string) => ({ ...mintBeadItem, id: name, name, imageUrl: '' });
+assert(inferMaterialFinish(mkInv('Fio Encerado Preto'), 'fio_corrente') === 'fio_encerado', 'Infers Fio Encerado finish');
+assert(inferMaterialFinish(mkInv('Fio Torcido Dourado'), 'fio_corrente') === 'fio_torcido', 'Infers Fio Torcido finish');
+assert(inferComponentRole(mkInv('Contra pino 20mm dourado')) === 'contra_pino', 'Infers Contra pino role');
+assert(inferComponentRole(mkInv('Tulipa floral 8mm')) === 'tulipa', 'Infers Tulipa role');
+assert(inferComponentRole(mkInv('Passante trabalhado')) === 'passante', 'Infers Passante role');
+assert(inferBeadShape(mkInv('Tulipa floral'), 'tulipa') === 'tulipa', 'Infers Tulipa shape');
+assert(inferBeadShape(mkInv('Passante'), 'passante') === 'passante', 'Infers Passante shape');
+assert(inferBeadShape(mkInv('Contra pino'), 'contra_pino') === 'eye_pin', 'Infers Contra pino shape');
+
+const extEncoded = encodeStudioConfigLink({
+  templateId: 'tpl_mariano_tradicional',
+  slots: {
+    aveMaria: { materialId: 'ave_1' },
+    paiNosso: { materialId: 'ave_1' },
+    tulipa: { materialId: 'tul_1' },
+    passante: { materialId: 'pas_1' },
+    contraPino: { materialId: 'cp_1' },
+    decadeOverrides: { 0: { aveMariaMaterialId: 'ave_2' } },
+  },
+});
+const extDecoded = decodeStudioConfigLink(extEncoded);
+assert(
+  extDecoded?.slots?.tulipa?.materialId === 'tul_1' &&
+    extDecoded?.slots?.passante?.materialId === 'pas_1' &&
+    extDecoded?.slots?.contraPino?.materialId === 'cp_1' &&
+    extDecoded?.slots?.decadeOverrides?.[0]?.aveMariaMaterialId === 'ave_2',
+  'shareConfig round-trips tulipa, passante, contraPino, and decadeOverrides'
+);
+
+const newMatsBomInv = new Map<string, any>([
+  ...mockInv.entries(),
+  ['tul_1', { id: 'tul_1', name: 'Tulipa Ouro', code: 'TL-1', unit: 'unidade', stockUnit: 'unidade', unitValue: 1, weightG: 0.2, quantity: 50 }],
+  ['pas_1', { id: 'pas_1', name: 'Passante Ouro', code: 'PS-1', unit: 'unidade', stockUnit: 'unidade', unitValue: 2, weightG: 0.5, quantity: 20 }],
+  ['cp_1', { id: 'cp_1', name: 'Contra Pino Ouro', code: 'CP-1', unit: 'unidade', stockUnit: 'unidade', unitValue: 0.3, weightG: 0.1, quantity: 100 }],
+]);
+const newMatsBom = calculateCreationBom(
+  tplMariano,
+  {
+    aveMaria: { materialId: 'ave_1' },
+    paiNosso: { materialId: 'ave_1' },
+    entremeio: { materialId: 'ent_1' },
+    crucifixo: { materialId: 'cruz_1' },
+    fioCorrente: { materialId: 'fio_1' },
+    tulipa: { materialId: 'tul_1' },
+    passante: { materialId: 'pas_1' },
+    contraPino: { materialId: 'cp_1' },
+  },
+  newMatsBomInv,
+  new Map([['ave_1', 100], ['ent_1', 5], ['cruz_1', 5], ['fio_1', 10], ['tul_1', 50], ['pas_1', 20], ['cp_1', 100]]),
+  {},
+  DEFAULT_STUDIO_RULES
+);
+assert(
+  newMatsBom.bom.some((b) => b.role === 'tulipa' && b.quantity === 12) &&
+    newMatsBom.bom.some((b) => b.role === 'passante' && b.quantity === 6) &&
+    newMatsBom.bom.some((b) => b.role === 'contra_pino' && b.quantity === 59),
+  'BOM includes exact quantities for tulipa (12), passante (6), and contra_pino (59) on 5-decade rosary'
 );
 
 console.log(`\n========================================`);

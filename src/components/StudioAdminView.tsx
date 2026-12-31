@@ -89,6 +89,19 @@ export function StudioAdminView({
   const [copiedLink, setCopiedLink] = useState(false);
   const [dirtyMaterialIds, setDirtyMaterialIds] = useState<string[]>([]);
   const saveTimersRef = useRef<Record<string, number>>({});
+  const adminInventoryRef = useRef<AdminInventoryRow[]>([]);
+  const configRef = useRef<StudioTenantConfig>(config);
+  const dirtyIdsRef = useRef<string[]>([]);
+
+  useEffect(() => {
+    adminInventoryRef.current = adminInventory;
+  }, [adminInventory]);
+  useEffect(() => {
+    configRef.current = config;
+  }, [config]);
+  useEffect(() => {
+    dirtyIdsRef.current = dirtyMaterialIds;
+  }, [dirtyMaterialIds]);
 
   useEffect(() => {
     const timers = saveTimersRef.current;
@@ -198,13 +211,25 @@ export function StudioAdminView({
           rules: DEFAULT_STUDIO_RULES,
         };
         setConfig(nextCfg);
-        setAdminInventory(
+        const incomingRows: AdminInventoryRow[] =
           Array.isArray(data.inventory) && data.inventory.length > 0
             ? data.inventory
-            : buildLocalRows(nextCfg)
-        );
+            : buildLocalRows(nextCfg);
+        const currentDirty = new Set(dirtyIdsRef.current);
+        if (currentDirty.size > 0) {
+          const localById = new Map(adminInventoryRef.current.map((r) => [r.id, r]));
+          setAdminInventory(
+            incomingRows.map((row) =>
+              currentDirty.has(row.id) && localById.has(row.id)
+                ? { ...row, studioConfig: localById.get(row.id)!.studioConfig }
+                : row
+            )
+          );
+        } else {
+          setAdminInventory(incomingRows);
+        }
       } else {
-        setAdminInventory(buildLocalRows(config));
+        setAdminInventory(buildLocalRows(configRef.current));
       }
 
       if (reqRes.ok) {
@@ -213,7 +238,7 @@ export function StudioAdminView({
         setRequestCounts(rData.counts || {});
       }
     } catch {
-      setAdminInventory(buildLocalRows(config));
+      setAdminInventory(buildLocalRows(configRef.current));
     } finally {
       hasLoadedOnceRef.current = true;
       setLoading(false);
@@ -226,46 +251,77 @@ export function StudioAdminView({
     loadAll();
   }, [loadAll]);
 
+  const persistMaterialConfig = useCallback(
+    async (invId: string, label: string, cfgToSave: StudioMaterialConfig, silent?: boolean) => {
+      try {
+        const headers = await buildAuthHeaders();
+        const res = await fetch('/api/studio/admin', {
+          method: 'PATCH',
+          headers,
+          credentials: 'include',
+          body: JSON.stringify({ materialUpdate: cfgToSave }),
+        });
+        if (res.ok) {
+          const data = await res.json().catch(() => ({}));
+          if (data.config) setConfig(data.config);
+          setDirtyMaterialIds((prev) => prev.filter((id) => id !== invId));
+          broadcastStudioCatalogUpdated(currentTenantId);
+          if (!silent) {
+            toast.success('Material salvo', `${label} atualizado no Studio 2D.`);
+          }
+        } else {
+          const err = await res.json().catch(() => ({}));
+          toast.error('Erro ao salvar', err.message || err.error || 'Não foi possível atualizar o material.');
+        }
+      } catch {
+        toast.error('Erro', 'Não foi possível atualizar o material.');
+      }
+    },
+    [buildAuthHeaders, currentTenantId]
+  );
+
   const handleUpdateMaterial = async (
     row: AdminInventoryRow,
     patch: Partial<StudioMaterialConfig>,
-    options?: { stageOnly?: boolean; silent?: boolean }
+    options?: { stageOnly?: boolean; debounceMs?: number; silent?: boolean }
   ) => {
-    const existingRow = adminInventory.find((item) => item.id === row.id) || row;
+    const existingRow = adminInventoryRef.current.find((item) => item.id === row.id) || row;
     const updatedCfg: StudioMaterialConfig = {
       ...existingRow.studioConfig,
       ...patch,
       inventoryId: row.id,
       updatedAt: new Date().toISOString(),
     };
+    adminInventoryRef.current = adminInventoryRef.current.map((item) =>
+      item.id === row.id ? { ...item, studioConfig: updatedCfg } : item
+    );
     setAdminInventory((prev) =>
       prev.map((item) => (item.id === row.id ? { ...item, studioConfig: updatedCfg } : item))
     );
+    setConfig((prev) => ({
+      ...prev,
+      materials: { ...prev.materials, [row.id]: updatedCfg },
+    }));
     setDirtyMaterialIds((prev) => (prev.includes(row.id) ? prev : [...prev, row.id]));
 
     if (options?.stageOnly) return;
 
-    try {
-      const headers = await buildAuthHeaders();
-      const res = await fetch('/api/studio/admin', {
-        method: 'PATCH',
-        headers,
-        credentials: 'include',
-        body: JSON.stringify({ materialUpdate: updatedCfg }),
-      });
-      if (res.ok) {
-        setDirtyMaterialIds((prev) => prev.filter((id) => id !== row.id));
-        broadcastStudioCatalogUpdated(currentTenantId);
-        if (!options?.silent) {
-          toast.success('Material salvo', `${row.name} atualizado no Studio 2D.`);
-        }
-      } else {
-        const err = await res.json().catch(() => ({}));
-        toast.error('Erro ao salvar', err.message || err.error || 'Não foi possível atualizar o material.');
-      }
-    } catch {
-      toast.error('Erro', 'Não foi possível atualizar o material.');
+    if (saveTimersRef.current[row.id]) {
+      window.clearTimeout(saveTimersRef.current[row.id]);
+      delete saveTimersRef.current[row.id];
     }
+
+    if (options?.debounceMs && options.debounceMs > 0) {
+      saveTimersRef.current[row.id] = window.setTimeout(() => {
+        delete saveTimersRef.current[row.id];
+        const latest =
+          adminInventoryRef.current.find((item) => item.id === row.id)?.studioConfig || updatedCfg;
+        void persistMaterialConfig(row.id, row.name, latest, options.silent);
+      }, options.debounceMs);
+      return;
+    }
+
+    await persistMaterialConfig(row.id, row.name, updatedCfg, options?.silent);
   };
 
   const syncInventoryWithServer = useCallback(async () => {
@@ -292,7 +348,7 @@ export function StudioAdminView({
       const headers = await buildAuthHeaders();
       const nextMaterials: Record<string, StudioMaterialConfig> = { ...config.materials };
       const nowIso = new Date().toISOString();
-      adminInventory.forEach((row) => {
+      adminInventoryRef.current.forEach((row) => {
         nextMaterials[row.id] = {
           ...row.studioConfig,
           inventoryId: row.id,
@@ -414,12 +470,13 @@ export function StudioAdminView({
           }),
         });
       }
+      const latestRow = adminInventoryRef.current.find((item) => item.id === row.id) || row;
       const nextCfg: StudioMaterialConfig = {
-        ...row.studioConfig,
+        ...latestRow.studioConfig,
         inventoryId: row.id,
         useSolidColor: false,
         cutoutDataUrl: cutoutDataUrl || undefined,
-        hexColor: dominantHex || row.studioConfig.hexColor,
+        hexColor: dominantHex || latestRow.studioConfig.hexColor,
         updatedAt: new Date().toISOString(),
       };
       const res = await fetch('/api/studio/admin', {
@@ -429,6 +486,9 @@ export function StudioAdminView({
         body: JSON.stringify({ materialUpdate: nextCfg }),
       });
       if (res.ok) {
+        const data = await res.json().catch(() => ({}));
+        if (data.config) setConfig(data.config);
+        setDirtyMaterialIds((prev) => prev.filter((id) => id !== row.id));
         broadcastStudioCatalogUpdated(currentTenantId);
         toast.success(
           'Foto atualizada!',
@@ -519,6 +579,17 @@ export function StudioAdminView({
                 href={`/studio?tenant=${encodeURIComponent(currentTenantId)}`}
                 target="_blank"
                 rel="noopener noreferrer"
+                onClick={async (e) => {
+                  if (dirtyIdsRef.current.length > 0) {
+                    e.preventDefault();
+                    await handleSaveAndSyncMaterials();
+                    window.open(
+                      `/studio?tenant=${encodeURIComponent(currentTenantId)}`,
+                      '_blank',
+                      'noopener,noreferrer'
+                    );
+                  }
+                }}
                 className="inline-flex items-center gap-1.5 min-h-[40px] px-4 rounded-full bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-white text-xs font-semibold transition-colors"
               >
                 <ExternalLink className="w-3.5 h-3.5" />

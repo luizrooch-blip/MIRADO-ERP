@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useId } from 'react';
-import type { StudioComponentRole } from '../../types/studio';
+import type { StudioComponentRole, StudioMaterialFinish } from '../../types/studio';
 
 function mixHex(hexA: string, hexB: string, weight: number): string {
   const parse = (h: string): [number, number, number] => {
@@ -33,6 +33,7 @@ function mixHex(hexA: string, hexB: string, weight: number): string {
 
 interface StudioMaterialSwatchProps {
   role: StudioComponentRole;
+  finish?: StudioMaterialFinish;
   hexColor?: string;
   size?: 'sm' | 'md' | 'lg';
   className?: string;
@@ -40,6 +41,7 @@ interface StudioMaterialSwatchProps {
 
 export function StudioMaterialSwatch({
   role,
+  finish,
   hexColor,
   size = 'md',
   className = '',
@@ -119,6 +121,8 @@ export function StudioMaterialSwatch({
 
   if (role === 'fio_corrente') {
     const dim = size === 'sm' ? 'w-9 h-3' : size === 'lg' ? 'w-44 h-10' : 'w-4/5 h-5';
+    const isTwisted = finish === 'fio_torcido';
+    const isWaxed = finish === 'fio_encerado' || finish === 'cordao';
     return (
       <svg
         viewBox="0 0 120 28"
@@ -132,19 +136,109 @@ export function StudioMaterialSwatch({
             <stop offset="100%" stopColor={dark} />
           </linearGradient>
         </defs>
-        <rect x="4" y="8" width="112" height="12" rx="6" fill={`url(#cord-${gradId})`} stroke={dark} strokeWidth="0.9" />
-        {[18, 36, 54, 72, 90, 102].map((cx) => (
-          <ellipse
-            key={cx}
-            cx={cx}
-            cy="14"
-            rx="5.5"
-            ry="3.6"
-            fill="none"
-            stroke="rgba(255,255,255,0.48)"
-            strokeWidth="1.2"
-          />
-        ))}
+        <rect x="4" y="8" width="112" height={isWaxed ? '10' : '12'} rx="6" fill={`url(#cord-${gradId})`} stroke={dark} strokeWidth="0.9" />
+        {isTwisted ? (
+          [10, 22, 34, 46, 58, 70, 82, 94, 106].map((x) => (
+            <path
+              key={x}
+              d={`M ${x} 8 C ${x + 5} 12, ${x + 7} 16, ${x + 12} 20`}
+              fill="none"
+              stroke="rgba(255,255,255,0.62)"
+              strokeWidth="2.1"
+              strokeLinecap="round"
+            />
+          ))
+        ) : isWaxed ? (
+          <line x1="10" y1="11" x2="110" y2="11" stroke="rgba(255,255,255,0.52)" strokeWidth="1.8" strokeLinecap="round" />
+        ) : (
+          [18, 36, 54, 72, 90, 102].map((cx) => (
+            <ellipse
+              key={cx}
+              cx={cx}
+              cy="14"
+              rx="5.5"
+              ry="3.6"
+              fill="none"
+              stroke="rgba(255,255,255,0.48)"
+              strokeWidth="1.2"
+            />
+          ))
+        )}
+      </svg>
+    );
+  }
+
+  if (role === 'tulipa') {
+    const dim = size === 'sm' ? 'w-8 h-7' : size === 'lg' ? 'w-32 h-28' : 'w-14 h-12';
+    return (
+      <svg
+        viewBox="0 0 80 68"
+        aria-hidden="true"
+        className={`${dim} drop-shadow-xs transition-transform duration-200 group-hover:scale-105 ${className}`}
+      >
+        <defs>
+          <linearGradient id={`tulip-${gradId}`} x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor={light} />
+            <stop offset="52%" stopColor={base} />
+            <stop offset="100%" stopColor={dark} />
+          </linearGradient>
+        </defs>
+        <circle cx="40" cy="11" r="5" fill="none" stroke={dark} strokeWidth="2.2" />
+        <path
+          d="M12 46 Q20 22 40 16 Q60 22 68 46 Q60 39 54 49 Q46 39 40 52 Q34 39 26 49 Q20 39 12 46 Z"
+          fill={`url(#tulip-${gradId})`}
+          stroke={dark}
+          strokeWidth="1.4"
+          strokeLinejoin="round"
+        />
+        <path d="M40 18 L40 48 M28 24 L26 44 M52 24 L54 44" stroke="rgba(255,255,255,0.52)" strokeWidth="1.3" strokeLinecap="round" />
+      </svg>
+    );
+  }
+
+  if (role === 'passante') {
+    const dim = size === 'sm' ? 'w-9 h-6' : size === 'lg' ? 'w-36 h-24' : 'w-16 h-10';
+    return (
+      <svg
+        viewBox="0 0 96 52"
+        aria-hidden="true"
+        className={`${dim} drop-shadow-xs transition-transform duration-200 group-hover:scale-105 ${className}`}
+      >
+        <defs>
+          <linearGradient id={`pas-${gradId}`} x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor={light} />
+            <stop offset="48%" stopColor={base} />
+            <stop offset="100%" stopColor={dark} />
+          </linearGradient>
+        </defs>
+        <circle cx="11" cy="26" r="6" fill="none" stroke={base} strokeWidth="3.5" />
+        <circle cx="85" cy="26" r="6" fill="none" stroke={base} strokeWidth="3.5" />
+        <rect x="18" y="13" width="60" height="26" rx="10" fill={`url(#pas-${gradId})`} stroke={dark} strokeWidth="1.4" />
+        <rect x="26" y="19" width="44" height="14" rx="6" fill="none" stroke="rgba(255,255,255,0.56)" strokeWidth="1.4" />
+        <circle cx="48" cy="26" r="4" fill="rgba(255,250,232,0.85)" />
+      </svg>
+    );
+  }
+
+  if (role === 'contra_pino') {
+    const dim = size === 'sm' ? 'w-8 h-9' : size === 'lg' ? 'w-24 h-36' : 'w-12 h-16';
+    return (
+      <svg
+        viewBox="0 0 60 96"
+        aria-hidden="true"
+        className={`${dim} drop-shadow-xs transition-transform duration-200 group-hover:scale-105 ${className}`}
+      >
+        <defs>
+          <linearGradient id={`pin-${gradId}`} x1="0" y1="0" x2="1" y2="0">
+            <stop offset="0%" stopColor={dark} />
+            <stop offset="42%" stopColor={light} />
+            <stop offset="75%" stopColor={base} />
+            <stop offset="100%" stopColor={dark} />
+          </linearGradient>
+        </defs>
+        <circle cx="30" cy="18" r="10" fill="none" stroke={`url(#pin-${gradId})`} strokeWidth="5.5" />
+        <rect x="27" y="26" width="6" height="58" rx="3" fill={`url(#pin-${gradId})`} />
+        <circle cx="30" cy="84" r="4.5" fill={base} stroke={dark} strokeWidth="1" />
       </svg>
     );
   }

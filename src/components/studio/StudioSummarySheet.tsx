@@ -19,6 +19,9 @@ const ROLE_LABELS: Record<string, string> = {
   entremeio: 'Entremeio',
   crucifixo: 'Crucifixo',
   separador: 'Separador',
+  tulipa: 'Tulipa',
+  passante: 'Passante',
+  contra_pino: 'Contra pino',
   fio_corrente: 'Fio / Corrente',
   embalagem: 'Embalagem',
 };
@@ -153,6 +156,7 @@ export function StudioSummarySheet({
                       ) : (
                         <StudioMaterialSwatch
                           role={item.role}
+                          finish={linkedMat?.finish}
                           hexColor={linkedMat?.hexColor}
                           size="sm"
                         />

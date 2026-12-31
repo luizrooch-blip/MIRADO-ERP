@@ -363,6 +363,81 @@ export const DEMO_SHOWCASE_MATERIALS: StudioCatalogMaterial[] = [
     estimatedUnitPrice: 0.6,
   },
   {
+    id: 'demo_tulipa_ouro',
+    code: 'DEMO-TL01',
+    name: 'Tulipa Floral Dourada 8mm',
+    displayName: 'Tulipa Dourada',
+    category: 'Tulipas',
+    role: 'tulipa',
+    finish: 'metal_dourado',
+    shape: 'tulipa',
+    beadSizeMm: 8,
+    hexColor: '#D4A039',
+    colorName: 'Ouro 18k',
+    materialType: 'Metal Dourado',
+    dimensions: '8 mm',
+    description: 'Tulipa decorativa em pétalas que emoldura as contas de Pai-Nosso.',
+    imageUrl: '',
+    unit: 'un',
+    stockUnit: 'un',
+    consumptionUnit: 'un',
+    conversionFactor: 1,
+    weightG: 0.25,
+    availableStock: 140,
+    stockStatus: 'available',
+    estimatedUnitPrice: 0.75,
+  },
+  {
+    id: 'demo_passante_ouro',
+    code: 'DEMO-PS01',
+    name: 'Passante Clássico Dourado',
+    displayName: 'Passante Dourado',
+    category: 'Passantes',
+    role: 'passante',
+    finish: 'metal_dourado',
+    shape: 'passante',
+    beadSizeMm: 12,
+    hexColor: '#D4A039',
+    colorName: 'Ouro 18k',
+    materialType: 'Metal Dourado',
+    dimensions: '12 mm',
+    description: 'Passante metálico trabalhado para destaque entre as dezenas e haste.',
+    imageUrl: '',
+    unit: 'un',
+    stockUnit: 'un',
+    consumptionUnit: 'un',
+    conversionFactor: 1,
+    weightG: 0.6,
+    availableStock: 90,
+    stockStatus: 'available',
+    estimatedUnitPrice: 1.4,
+  },
+  {
+    id: 'demo_contrapino_ouro',
+    code: 'DEMO-CP01',
+    name: 'Contra Pino Dourado 20mm',
+    displayName: 'Contra Pino Dourado',
+    category: 'Contra Pinos',
+    role: 'contra_pino',
+    finish: 'metal_dourado',
+    shape: 'eye_pin',
+    beadSizeMm: 20,
+    hexColor: '#D4A039',
+    colorName: 'Ouro 18k',
+    materialType: 'Metal Dourado',
+    dimensions: '20 mm',
+    description: 'Contra pino metálico com argola para montagem articulada conta a conta.',
+    imageUrl: '',
+    unit: 'un',
+    stockUnit: 'un',
+    consumptionUnit: 'un',
+    conversionFactor: 1,
+    weightG: 0.18,
+    availableStock: 400,
+    stockStatus: 'available',
+    estimatedUnitPrice: 0.25,
+  },
+  {
     id: 'demo_corrente_ouro',
     code: 'DEMO-FI01',
     name: 'Corrente Elo Português Dourada',
@@ -376,7 +451,7 @@ export const DEMO_SHOWCASE_MATERIALS: StudioCatalogMaterial[] = [
     colorName: 'Ouro 18k',
     materialType: 'Corrente Metálica',
     dimensions: '1,8 m',
-    description: 'Corrente em elos ovais entrelaçados 3D.',
+    description: 'Corrente em elos ovais entrelaçados 2D.',
     imageUrl: '',
     unit: 'metro',
     stockUnit: 'metro',
@@ -388,20 +463,20 @@ export const DEMO_SHOWCASE_MATERIALS: StudioCatalogMaterial[] = [
     estimatedUnitPrice: 9.5,
   },
   {
-    id: 'demo_cordao_cru',
+    id: 'demo_fio_encerado',
     code: 'DEMO-FI02',
-    name: 'Cordão Encerado Cru / Marfim',
-    displayName: 'Cordão Marfim',
+    name: 'Fio Encerado Cru / Marfim',
+    displayName: 'Fio Encerado Marfim',
     category: 'Fios',
     role: 'fio_corrente',
-    finish: 'cordao',
+    finish: 'fio_encerado',
     shape: 'cord',
-    beadSizeMm: 2,
+    beadSizeMm: 1.5,
     hexColor: '#DFD4C0',
     colorName: 'Marfim',
-    materialType: 'Cordão',
+    materialType: 'Fio Encerado',
     dimensions: '1,8 m',
-    description: 'Cordão artesanal resistente com toque acetinado.',
+    description: 'Fio encerado liso de alta resistência com toque acetinado.',
     imageUrl: '',
     unit: 'metro',
     stockUnit: 'metro',
@@ -412,13 +487,69 @@ export const DEMO_SHOWCASE_MATERIALS: StudioCatalogMaterial[] = [
     stockStatus: 'available',
     estimatedUnitPrice: 4.5,
   },
+  {
+    id: 'demo_fio_torcido',
+    code: 'DEMO-FI03',
+    name: 'Fio Torcido Dourado / Bege',
+    displayName: 'Fio Torcido Bege',
+    category: 'Fios',
+    role: 'fio_corrente',
+    finish: 'fio_torcido',
+    shape: 'cord',
+    beadSizeMm: 2,
+    hexColor: '#C5A26B',
+    colorName: 'Bege Dourado',
+    materialType: 'Fio Torcido',
+    dimensions: '1,8 m',
+    description: 'Cordão torcido em dois cabos para acabamento artesanal clássico.',
+    imageUrl: '',
+    unit: 'metro',
+    stockUnit: 'metro',
+    consumptionUnit: 'metro',
+    conversionFactor: 1,
+    weightG: 4.0,
+    availableStock: 75,
+    stockStatus: 'available',
+    estimatedUnitPrice: 5.5,
+  },
 ];
+
+export function isBeadRole(role: StudioComponentRole): boolean {
+  return role === 'ave_maria' || role === 'pai_nosso';
+}
+
+export function getMaterialAllowedRoles(mat: {
+  role: StudioComponentRole;
+  allowedRoles?: StudioComponentRole[];
+}): StudioComponentRole[] {
+  if (Array.isArray(mat.allowedRoles) && mat.allowedRoles.length > 0) {
+    return Array.from(new Set(mat.allowedRoles));
+  }
+  if (isBeadRole(mat.role)) {
+    return ['ave_maria', 'pai_nosso'];
+  }
+  return [mat.role];
+}
+
+export function materialSupportsRole(
+  mat: { role: StudioComponentRole; allowedRoles?: StudioComponentRole[] },
+  targetRole: StudioComponentRole
+): boolean {
+  return getMaterialAllowedRoles(mat).includes(targetRole);
+}
 
 export function inferComponentRole(item: InventoryItem): StudioComponentRole {
   const haystack = `${item.category || ''} ${item.name || ''} ${item.materialType || ''} ${item.description || ''}`.toLowerCase();
   if (haystack.includes('crucifix') || haystack.includes('cruz')) return 'crucifixo';
-  if (haystack.includes('entremeio') || haystack.includes('medalha') || haystack.includes('passador')) return 'entremeio';
-  if (haystack.includes('separador') || haystack.includes('tulipa') || haystack.includes('rondel') || haystack.includes('strass'))
+  if (haystack.includes('contra pino') || haystack.includes('contrapino') || haystack.includes('contra-pino')) {
+    return 'contra_pino';
+  }
+  if (haystack.includes('tulipa') || haystack.includes('chapéu de conta') || haystack.includes('chapeu de conta')) {
+    return 'tulipa';
+  }
+  if (haystack.includes('passante') || haystack.includes('passador')) return 'passante';
+  if (haystack.includes('entremeio') || haystack.includes('medalha')) return 'entremeio';
+  if (haystack.includes('separador') || haystack.includes('rondel') || haystack.includes('strass'))
     return 'separador';
   if (
     haystack.includes('fio') ||
@@ -441,6 +572,8 @@ export function inferComponentRole(item: InventoryItem): StudioComponentRole {
 
 export function inferMaterialFinish(item: InventoryItem, role: StudioComponentRole): StudioMaterialFinish {
   const haystack = `${item.name || ''} ${item.materialType || ''} ${item.description || ''}`.toLowerCase();
+  if (haystack.includes('torcid')) return 'fio_torcido';
+  if (haystack.includes('encerad')) return 'fio_encerado';
   if (haystack.includes('pérola') || haystack.includes('perola') || haystack.includes('abs')) return 'perola';
   if (haystack.includes('cristal') || haystack.includes('vidro') || haystack.includes('tcheco') || haystack.includes('checo'))
     return 'cristal';
@@ -455,9 +588,19 @@ export function inferMaterialFinish(item: InventoryItem, role: StudioComponentRo
   if (haystack.includes('hematita') || haystack.includes('pedra') || haystack.includes('ônix') || haystack.includes('onix') || haystack.includes('ágata') || haystack.includes('agata') || haystack.includes('quartzo'))
     return 'pedra_natural';
   if (role === 'fio_corrente') {
-    return haystack.includes('corrente') || haystack.includes('elo') ? 'corrente' : 'cordao';
+    if (haystack.includes('corrente') || haystack.includes('elo')) return 'corrente';
+    return 'cordao';
   }
-  if (role === 'crucifixo' || role === 'entremeio' || role === 'separador') return 'metal_dourado';
+  if (
+    role === 'crucifixo' ||
+    role === 'entremeio' ||
+    role === 'separador' ||
+    role === 'tulipa' ||
+    role === 'passante' ||
+    role === 'contra_pino'
+  ) {
+    return 'metal_dourado';
+  }
   return 'resina';
 }
 
@@ -465,6 +608,9 @@ export function inferBeadShape(item: InventoryItem, role: StudioComponentRole): 
   const haystack = `${item.name || ''} ${item.description || ''} ${item.materialType || ''}`.toLowerCase();
   if (role === 'crucifixo') return 'cross';
   if (role === 'entremeio') return 'medal';
+  if (role === 'contra_pino') return 'eye_pin';
+  if (role === 'tulipa') return 'tulipa';
+  if (role === 'passante') return 'passante';
   if (role === 'separador') return 'rondelle';
   if (role === 'fio_corrente') return 'cord';
   if (haystack.includes('facetad') || haystack.includes('cristal')) return 'faceted';
@@ -483,6 +629,9 @@ export function inferBeadSizeMm(item: InventoryItem, role: StudioComponentRole):
   if (role === 'pai_nosso') return 10;
   if (role === 'ave_maria') return 8;
   if (role === 'separador') return 5;
+  if (role === 'tulipa') return 8;
+  if (role === 'passante') return 12;
+  if (role === 'contra_pino') return 20;
   if (role === 'crucifixo') return 45;
   if (role === 'entremeio') return 22;
   return 8;
@@ -563,6 +712,13 @@ export function buildStudioCatalogMaterial(
     estimatedUnitPrice = pricing.suggestedPrice;
   }
 
+  const trimmedColorName = config?.colorName?.trim();
+  const trimmedHexColor = config?.hexColor?.trim();
+  const resolvedAllowedRoles = getMaterialAllowedRoles({
+    role,
+    allowedRoles: config?.allowedRoles,
+  });
+
   return {
     id: item.id,
     code: item.code,
@@ -570,18 +726,24 @@ export function buildStudioCatalogMaterial(
     displayName: config?.displayName?.trim() || item.name,
     category: item.category,
     role,
+    allowedRoles: resolvedAllowedRoles,
     finish,
     shape,
     beadSizeMm,
-    hexColor: config?.hexColor || inferredColor.hexColor,
-    colorName: config?.colorName || inferredColor.colorName,
+    hexColor: trimmedHexColor || inferredColor.hexColor,
+    colorName: trimmedColorName || inferredColor.colorName,
     materialType: item.materialType || finish,
     dimensions: item.dimensions || `${beadSizeMm} mm`,
     description: item.description || '',
     imageUrl: item.imageUrl || '',
     cutoutDataUrl: config?.cutoutDataUrl,
     useOriginalPhoto: config?.useOriginalPhoto,
-    useSolidColor: config?.useSolidColor,
+    useSolidColor:
+      config?.useSolidColor === true
+        ? true
+        : config?.useSolidColor === false
+        ? false
+        : !item.imageUrl,
     unit: item.unit || 'unidade',
     stockUnit: item.stockUnit || item.unit || 'unidade',
     consumptionUnit: item.consumptionUnit || item.unit || 'unidade',
@@ -693,6 +855,22 @@ export function calculateCreationBom(
       }
     }
     addMat(slots.fioCorrente.materialId, cordQty, 'fio_corrente');
+  }
+
+  if (slots.tulipa?.materialId) {
+    const totalPai = Math.max(0, template.decadesCount - 1) + Math.max(0, template.stemPaiCount);
+    addMat(slots.tulipa.materialId, Math.max(2, totalPai * 2), 'tulipa');
+  }
+
+  if (slots.passante?.materialId) {
+    const totalPai = Math.max(0, template.decadesCount - 1) + Math.max(0, template.stemPaiCount);
+    addMat(slots.passante.materialId, Math.max(1, totalPai), 'passante');
+  }
+
+  if (slots.contraPino?.materialId) {
+    const totalAve = Math.max(0, template.decadesCount) * Math.max(0, template.avePerDecade) + Math.max(0, template.stemAveCount);
+    const totalPai = Math.max(0, template.decadesCount - 1) + Math.max(0, template.stemPaiCount);
+    addMat(slots.contraPino.materialId, totalAve + totalPai, 'contra_pino');
   }
 
   if (slots.embalagem?.materialId) {
@@ -856,12 +1034,30 @@ export function calculateCreationBom(
   const paiItem = slots.paiNosso?.materialId ? inventoryMap.get(slots.paiNosso.materialId) : null;
   const entItem = slots.entremeio?.materialId ? inventoryMap.get(slots.entremeio.materialId) : null;
   const cruzItem = slots.crucifixo?.materialId ? inventoryMap.get(slots.crucifixo.materialId) : null;
+  const tulipaItem = slots.tulipa?.materialId ? inventoryMap.get(slots.tulipa.materialId) : null;
+  const passanteItem = slots.passante?.materialId ? inventoryMap.get(slots.passante.materialId) : null;
+  const contraPinoItem = slots.contraPino?.materialId ? inventoryMap.get(slots.contraPino.materialId) : null;
   const prefixIfMissing = (prefix: string, label: string) =>
     label.toLowerCase().startsWith(prefix.toLowerCase()) ? label : `${prefix} ${label}`;
   if (aveItem) descParts.push(`Ave-Marias em ${materialConfigMap?.[aveItem.id]?.displayName || aveItem.name}`);
   if (paiItem) descParts.push(`Mistérios em ${materialConfigMap?.[paiItem.id]?.displayName || paiItem.name}`);
   if (entItem) descParts.push(prefixIfMissing('Entremeio', materialConfigMap?.[entItem.id]?.displayName || entItem.name));
   if (cruzItem) descParts.push(prefixIfMissing('Crucifixo', materialConfigMap?.[cruzItem.id]?.displayName || cruzItem.name));
+  if (tulipaItem) descParts.push(prefixIfMissing('Tulipa', materialConfigMap?.[tulipaItem.id]?.displayName || tulipaItem.name));
+  if (passanteItem) descParts.push(prefixIfMissing('Passante', materialConfigMap?.[passanteItem.id]?.displayName || passanteItem.name));
+  if (contraPinoItem) descParts.push(prefixIfMissing('Contra pino', materialConfigMap?.[contraPinoItem.id]?.displayName || contraPinoItem.name));
+  const customCount = Object.keys(slots.customBeadOverrides || {}).length;
+  const decadeCount = Object.keys(slots.decadeOverrides || {}).length;
+  if (customCount > 0 || decadeCount > 0) {
+    descParts.push(
+      [
+        decadeCount > 0 ? `${decadeCount} dezena(s) personalizada(s)` : '',
+        customCount > 0 ? `${customCount} conta(s) individual(is)` : '',
+      ]
+        .filter(Boolean)
+        .join(' · ')
+    );
+  }
 
   return {
     bom,

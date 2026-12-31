@@ -29,6 +29,9 @@ const ROLE_LABELS: Record<StudioComponentRole, string> = {
   entremeio: 'Entremeio',
   crucifixo: 'Crucifixo',
   separador: 'Separador',
+  tulipa: 'Tulipa',
+  passante: 'Passante',
+  contra_pino: 'Contra pino',
   fio_corrente: 'Fio / Corrente',
   embalagem: 'Embalagem',
 };
@@ -79,6 +82,9 @@ export function detectDuplicateSlotSelection(
     ['entremeio', slots.entremeio?.materialId],
     ['crucifixo', slots.crucifixo?.materialId],
     ['separador', slots.separador?.materialId],
+    ['tulipa', slots.tulipa?.materialId],
+    ['passante', slots.passante?.materialId],
+    ['contra_pino', slots.contraPino?.materialId],
     ['fio_corrente', slots.fioCorrente?.materialId],
     ['embalagem', slots.embalagem?.materialId],
   ];
@@ -172,6 +178,9 @@ export function validateStudioComposition(
   const allSlots: Array<[StudioComponentRole, string | undefined]> = [
     ...requiredRoles,
     ['separador', slots.separador?.materialId],
+    ['tulipa', slots.tulipa?.materialId],
+    ['passante', slots.passante?.materialId],
+    ['contra_pino', slots.contraPino?.materialId],
     ['embalagem', slots.embalagem?.materialId],
   ];
   for (const [role, id] of allSlots) {

@@ -16,6 +16,8 @@ const FINISH_LABELS: Record<string, string> = {
   pedra_natural: 'Pedra Natural',
   resina: 'Resina',
   cordao: 'Cordão / Fio',
+  fio_encerado: 'Fio Encerado',
+  fio_torcido: 'Fio Torcido',
   corrente: 'Corrente Metálica',
 };
 
@@ -97,6 +99,7 @@ export function StudioMaterialLightbox({
             ) : (
               <StudioMaterialSwatch
                 role={material.role}
+                finish={material.finish}
                 hexColor={material.hexColor}
                 size="lg"
               />

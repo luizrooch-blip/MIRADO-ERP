@@ -50,6 +50,9 @@ const ROLE_LABELS: Record<string, string> = {
   pai_nosso: 'Contas Pai-Nosso',
   ave_maria: 'Contas Ave-Maria',
   separador: 'Separadores',
+  tulipa: 'Tulipas',
+  passante: 'Passantes',
+  contra_pino: 'Contra pinos',
   fio_corrente: 'Fio / Corrente',
   embalagem: 'Embalagem',
 };
@@ -383,6 +386,7 @@ export function StudioShowcaseView({
                       ) : (
                         <StudioMaterialSwatch
                           role={item.role}
+                          finish={linkedMat?.finish}
                           hexColor={linkedMat?.hexColor}
                           size="sm"
                         />

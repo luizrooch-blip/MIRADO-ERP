@@ -4,6 +4,9 @@ export type StudioComponentRole =
   | 'entremeio'
   | 'crucifixo'
   | 'separador'
+  | 'tulipa'
+  | 'passante'
+  | 'contra_pino'
   | 'fio_corrente'
   | 'embalagem';
 
@@ -17,6 +20,8 @@ export type StudioMaterialFinish =
   | 'pedra_natural'
   | 'resina'
   | 'cordao'
+  | 'fio_encerado'
+  | 'fio_torcido'
   | 'corrente';
 
 export type StudioBeadShape =
@@ -28,6 +33,9 @@ export type StudioBeadShape =
   | 'cross'
   | 'medal'
   | 'rondelle'
+  | 'tulipa'
+  | 'passante'
+  | 'eye_pin'
   | 'cord';
 
 export type StudioConstructionMode = 'wired' | 'chain' | 'cord';
@@ -49,6 +57,7 @@ export interface StudioMaterialConfig {
   inventoryId: string;
   enabled: boolean;
   role: StudioComponentRole;
+  allowedRoles?: StudioComponentRole[];
   displayName?: string;
   colorName?: string;
   hexColor?: string;
@@ -72,6 +81,7 @@ export interface StudioCatalogMaterial {
   displayName: string;
   category: string;
   role: StudioComponentRole;
+  allowedRoles?: StudioComponentRole[];
   finish: StudioMaterialFinish;
   shape: StudioBeadShape;
   beadSizeMm: number;
@@ -233,6 +243,9 @@ export interface StudioRosarySlots {
   paiNosso?: StudioSlotSelection;
   aveMaria?: StudioSlotSelection;
   separador?: StudioSlotSelection | null;
+  tulipa?: StudioSlotSelection | null;
+  passante?: StudioSlotSelection | null;
+  contraPino?: StudioSlotSelection | null;
   fioCorrente?: StudioSlotSelection;
   embalagem?: StudioSlotSelection | null;
   constructionMode?: StudioConstructionMode;

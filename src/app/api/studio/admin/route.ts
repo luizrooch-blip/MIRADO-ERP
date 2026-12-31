@@ -74,22 +74,48 @@ export async function GET(request: Request) {
     return {
       ...item,
       available,
-      studioConfig: cfg || {
-        inventoryId: item.id,
-        enabled: item.status !== 'inactive',
-        role: preview.role,
-        displayName: preview.displayName,
-        colorName: preview.colorName,
-        hexColor: preview.hexColor,
-        finish: preview.finish,
-        beadSizeMm: preview.beadSizeMm,
-        shape: preview.shape,
-        updatedAt: item.createdAt || new Date().toISOString(),
-      },
+      studioConfig: cfg
+        ? {
+            ...cfg,
+            inventoryId: item.id,
+            enabled: cfg.enabled !== false,
+            role: preview.role,
+            allowedRoles: preview.allowedRoles,
+            displayName: cfg.displayName?.trim() || preview.displayName,
+            colorName: cfg.colorName?.trim() || preview.colorName,
+            hexColor: cfg.hexColor?.trim() || preview.hexColor,
+            finish: preview.finish,
+            beadSizeMm: preview.beadSizeMm,
+            shape: preview.shape,
+            useSolidColor:
+              cfg.useSolidColor === true
+                ? true
+                : cfg.useSolidColor === false
+                ? false
+                : !item.imageUrl,
+            updatedAt: cfg.updatedAt || item.createdAt || new Date().toISOString(),
+          }
+        : {
+            inventoryId: item.id,
+            enabled: item.status !== 'inactive',
+            role: preview.role,
+            allowedRoles: preview.allowedRoles,
+            displayName: preview.displayName,
+            colorName: preview.colorName,
+            hexColor: preview.hexColor,
+            finish: preview.finish,
+            beadSizeMm: preview.beadSizeMm,
+            shape: preview.shape,
+            useSolidColor: !item.imageUrl,
+            updatedAt: item.createdAt || new Date().toISOString(),
+          },
     };
   });
 
-  return Response.json({ config: studioConfig, inventory, creations, quotes });
+  return Response.json(
+    { config: studioConfig, inventory, creations, quotes },
+    { headers: { 'Cache-Control': 'no-store, no-cache, must-revalidate' } }
+  );
 }
 
 export async function PATCH(request: Request) {
@@ -110,21 +136,31 @@ export async function PATCH(request: Request) {
         : getTenantStudioConfig(db, tenantId);
       const invId = String(body.materialUpdate.inventoryId);
       const existingMat = current.materials[invId] || { inventoryId: invId };
+      const mergedMat = {
+        ...existingMat,
+        ...body.materialUpdate,
+        inventoryId: invId,
+        ...(typeof body.materialUpdate.useSolidColor === 'boolean'
+          ? { useSolidColor: body.materialUpdate.useSolidColor }
+          : {}),
+        ...(Array.isArray(body.materialUpdate.allowedRoles)
+          ? { allowedRoles: Array.from(new Set(body.materialUpdate.allowedRoles)) }
+          : {}),
+        updatedAt: new Date().toISOString(),
+      };
       const updatedMaterials = {
         ...current.materials,
-        [invId]: {
-          ...existingMat,
-          ...body.materialUpdate,
-          inventoryId: invId,
-          updatedAt: new Date().toISOString(),
-        },
+        [invId]: mergedMat,
       };
       const updated = supabase
         ? await updateTenantStudioConfigAsync(db, tenantId, { materials: updatedMaterials })
         : updateTenantStudioConfig(db, tenantId, { materials: updatedMaterials });
       if (!supabase) saveDb(db);
       await recordAuditLogAsync(db, user.email, 'Material Studio configurado', `Material ${invId} atualizado no Studio Virtual.`, tenantId);
-      return Response.json({ config: updated });
+      return Response.json(
+        { config: updated },
+        { headers: { 'Cache-Control': 'no-store, no-cache, must-revalidate' } }
+      );
     } catch (err: any) {
       return supabaseErrorResponse('studio:admin:PATCH', err);
     }
