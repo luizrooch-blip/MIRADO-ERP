@@ -1,5 +1,4 @@
 import crypto from 'node:crypto';
-import crypto from 'crypto';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { createSupabaseAdminClient } from '../supabase/admin';
 import { DEFAULT_ROSARY_TEMPLATES, DEFAULT_STUDIO_RULES } from '../studio/catalogHelpers';
