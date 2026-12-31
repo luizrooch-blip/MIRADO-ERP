@@ -222,14 +222,22 @@ export function StudioAdminView({
         });
 
         if (itemsToSync.length > 0) {
-          // Send in small batches to avoid 413 payload errors with base64 images
+          let syncFailures = 0;
+          // Send one item at a time to avoid 413 payload errors with base64 images
           for (const item of itemsToSync) {
-            await fetch('/api/studio/admin/sync', {
+            const syncRes = await fetch('/api/studio/admin/sync', {
               method: 'POST',
               headers,
               credentials: 'include',
               body: JSON.stringify({ inventory: [item] }),
-            }).catch(() => {});
+            }).catch(() => null);
+            if (!syncRes || !syncRes.ok) syncFailures++;
+          }
+          if (syncFailures > 0) {
+            toast.warning(
+              'Aviso de sincronização',
+              `Não foi possível enviar ${syncFailures} insumo(s) ao servidor. Tente novamente.`
+            );
           }
         }
 

@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import crypto from 'crypto';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { createSupabaseAdminClient } from '../supabase/admin';
 import { DEFAULT_ROSARY_TEMPLATES, DEFAULT_STUDIO_RULES } from '../studio/catalogHelpers';
@@ -13,6 +14,31 @@ import {
   type ErpDatabaseSchema,
 } from './erp-backend';
 import type { StudioRequest, StudioTenantConfig } from '../../types/studio';
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export function isUuid(value: unknown): value is string {
+  return typeof value === 'string' && UUID_RE.test(value.trim());
+}
+
+/**
+ * Deterministically converts an ERP string ID (e.g. "inv_1798586236181") into a
+ * valid RFC-4122 UUID scoped to the tenant so Postgres UUID primary keys never
+ * fail with 22P02 while preserving idempotent upserts across repeated syncs.
+ */
+export function resolveSupabaseUuid(tenantId: string, rawId: string): string {
+  const trimmed = String(rawId || '').trim();
+  if (isUuid(trimmed)) return trimmed;
+  const hash = crypto
+    .createHash('sha256')
+    .update(`mirado:${tenantId}:${trimmed}`)
+    .digest();
+  // Set version 5 (0101) and RFC-4122 variant (10xx)
+  hash[6] = (hash[6] & 0x0f) | 0x50;
+  hash[8] = (hash[8] & 0x3f) | 0x80;
+  const hex = hash.toString('hex').slice(0, 32);
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20, 32)}`;
+}
 
 export function getSupabaseDb(): SupabaseClient | null {
   return createSupabaseAdminClient();
@@ -195,7 +221,7 @@ export function toClientRow(input: Record<string, any>, tenantId: string, id?: s
 
 export function mapInventoryRow(row: any) {
   return {
-    id: row.id,
+    id: row.erp_id || row.id,
     tenantId: row.tenant_id,
     code: row.code || '',
     name: row.name,
@@ -242,7 +268,7 @@ export function mapInventoryRow(row: any) {
 
 export function mapProductRow(row: any) {
   return {
-    id: row.id,
+    id: row.erp_id || row.id,
     tenantId: row.tenant_id,
     sku: row.sku || '',
     name: row.name,
@@ -270,7 +296,7 @@ export function mapProductRow(row: any) {
 
 export function mapQuoteRow(row: any) {
   return {
-    id: row.id,
+    id: row.erp_id || row.id,
     tenantId: row.tenant_id,
     quoteNumber: row.quote_number || undefined,
     clientId: row.client_id || undefined,

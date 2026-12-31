@@ -104,12 +104,20 @@ export async function GET(request: Request) {
     address: settings.address || matchedTenant?.address || '',
   };
 
+  const publicMaterialConfigs: Record<string, any> = {};
+  Object.entries(studioConfig.materials || {}).forEach(([id, cfg]: [string, any]) => {
+    if (!cfg || typeof cfg !== 'object') return;
+    const { priceAddon: _ignoredAddon, ...safeCfg } = cfg;
+    publicMaterialConfigs[id] = safeCfg;
+  });
+
   return Response.json(
     {
       atelier,
       rules: publicRules,
       templates: enabledTemplates,
       materials,
+      materialConfigs: publicMaterialConfigs,
     },
     {
       headers: {

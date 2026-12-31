@@ -264,15 +264,21 @@ export function StudioVirtualApp({
                 )
               : [];
             if (activeLocal.length > 0) {
-              mats = activeLocal.map((item) =>
-                buildStudioCatalogMaterial(
-                  item,
-                  undefined,
-                  Math.max(0, Number(item.quantity ?? 0)),
-                  { ...(data.rules || DEFAULT_STUDIO_RULES), showPrices: false },
-                  {}
-                )
-              );
+              const cfgMap =
+                data.materialConfigs && typeof data.materialConfigs === 'object'
+                  ? data.materialConfigs
+                  : {};
+              mats = activeLocal
+                .filter((item) => cfgMap[item.id]?.enabled !== false)
+                .map((item) =>
+                  buildStudioCatalogMaterial(
+                    item,
+                    cfgMap[item.id],
+                    Math.max(0, Number(item.quantity ?? 0)),
+                    { ...(data.rules || DEFAULT_STUDIO_RULES), showPrices: false },
+                    {}
+                  )
+                );
             }
           }
         } catch {
